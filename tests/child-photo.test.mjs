@@ -1,5 +1,5 @@
 // Unit tests for js/child-photo.js: the path rules (mirroring the database CHECK in
-// supabase/migrations/20261205000000_carenest_child_photos.sql) and which photos an avatar shows.
+// supabase/migrations/20261206000000_carenest_child_photos.sql) and which photos an avatar shows.
 // No database needed: `npm run test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";

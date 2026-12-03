@@ -3042,7 +3042,7 @@ test("authenticated can execute only the pinned public functions; Realtime publi
     executable,
     [
       "accept_invite(text)",
-      // Granted by 20261205000000_carenest_child_photos.sql: the child-photos Storage policy
+      // Granted by 20261206000000_carenest_child_photos.sql: the child-photos Storage policy
       // helpers and the account-deletion list (see child-photos.test.mjs).
       "can_delete_child_photo(text)",
       "can_delete_photo(text,text)",

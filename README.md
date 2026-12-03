@@ -748,7 +748,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   ids to any subscriber of the table, though the app itself does not listen for task deletes.
   Clients must ignore events for shifts they are not showing.
 
-- **Child photos** (`20261205000000_carenest_child_photos.sql`): a separate private Storage bucket
+- **Child photos** (`20261206000000_carenest_child_photos.sql`): a separate private Storage bucket
   `child-photos` (2 MB, JPEG only; the app re-encodes every pick to a JPEG of at most 640px, which
   drops EXIF and location), not the shift-based `photos` bucket, whose hourly sweep would delete
   them. Objects live at `<household>/<child>/<random uuid>.jpg`. Any member of that family (parent

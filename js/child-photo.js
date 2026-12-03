@@ -1,5 +1,5 @@
 // Photos on avatars: a child's optional photo (real families: the private `child-photos`
-// bucket, see supabase/migrations/20261205000000_carenest_child_photos.sql) and, in the demo
+// bucket, see supabase/migrations/20261206000000_carenest_child_photos.sql) and, in the demo
 // only, the stock photos js/data.js gives its people (assets/demo/CREDITS.md).
 //
 // Every renderer keeps drawing initials and adds attr(person) to the avatar element. A page-wide

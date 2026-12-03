@@ -1,5 +1,5 @@
 // Authorization tests for child photos (round 2, PR 2 of 4): the `child-photos` Storage bucket,
-// its policies, and children.photo_path (supabase/migrations/20261205000000_carenest_child_photos.sql).
+// its policies, and children.photo_path (supabase/migrations/20261206000000_carenest_child_photos.sql).
 // Runs against the LOCAL Supabase stack only, in the same style as photos.test.mjs:
 //
 //   cd tests && npm run db:reset && npm run test:rls
