@@ -12,13 +12,15 @@
 // check the same rules as the database (stamp_care_log, stamp_care_log_edit, RLS). Parents read
 // the same pages (care-log.html?as=parent); only sitters add or edit.
 //
-// Load order: after js/care-log.js, js/store.js, js/shift-data.js, and js/app.js (CareNestUI).
+// Load order: after js/care-log.js, js/store.js, js/shift-data.js, js/shift-day.js, and js/app.js
+// (CareNestUI).
 (function () {
   const careLog = window.CareNestCareLog;
   const ui = window.CareNestUI;
   const shiftApi = window.CareNestShift;
+  const shiftDays = window.CareNestShiftDay;
   const auth = window.CareNestAuth;
-  if (!careLog || !ui || !shiftApi || !document.getElementById("session-log-list")) return;
+  if (!careLog || !ui || !shiftApi || !shiftDays || !document.getElementById("session-log-list")) return;
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -126,7 +128,9 @@
     function cardLine(st) {
       if (!st.visit) return "No session yet";
       const windowText = careLog.shiftWindowText(data.appointments);
-      const day = dayLabel(st.visit.date);
+      // The local day the shift started (js/shift-day.js), not visit.date: that is the UTC day, so
+      // an evening shift in the US would read as "Tomorrow".
+      const day = dayLabel(shiftDays.shiftDayKey(st.visit));
       if (windowText && day === "Today") return `${day}, ${windowText}`;
       const parts = [day];
       if (st.visit.startedAt) parts.push(`Started ${ui.shortTime(st.visit.startedAt)}`);
@@ -134,15 +138,9 @@
       return parts.filter(Boolean).join(" · ");
     }
 
-    // 'YYYY-MM-DD' -> "Today", "Yesterday", "Tomorrow", or "Mon, Nov 3". Demo shifts carry no date.
+    // 'YYYY-MM-DD' -> "Today", "Yesterday", "Tomorrow", or "Mon, Nov 3" (js/shift-day.js).
     function dayLabel(iso) {
-      if (!iso) return "Today";
-      const local = (offset) => localKey(Date.now() + offset * 86400000);
-      if (iso === local(0)) return "Today";
-      if (iso === local(-1)) return "Yesterday";
-      if (iso === local(1)) return "Tomorrow";
-      const d = new Date(`${iso}T12:00:00`);
-      return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+      return shiftDays.relativeDayLabel(iso);
     }
 
     function localKey(ms) {

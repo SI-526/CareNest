@@ -9402,3 +9402,23 @@ body[data-page="carelog"] .care-hub {
   padding-right: 0;
   padding-left: 0;
 }
+
+/* ---------------------------------------------------------------- Figma alignment, slice 2: section
+   order. Sitter Schedule (238:687): Current Shift, Schedule, Checklist, Upcoming Shifts. The
+   checklist now sits inside the body grid between the Schedule card and Upcoming. On a wide screen
+   it stays under the Schedule card in the left column and Upcoming keeps the right column. */
+body[data-page="schedule"] .schedule-body-grid > .schedule-checklist {
+  margin-top: 0;
+}
+
+@media (min-width: 768px) {
+  body[data-page="schedule"] .schedule-page:not(.schedule-page--parent) .schedule-body-grid > .schedule-overview,
+  body[data-page="schedule"] .schedule-page:not(.schedule-page--parent) .schedule-body-grid > .schedule-checklist {
+    grid-column: 1;
+  }
+
+  body[data-page="schedule"] .schedule-page:not(.schedule-page--parent) .schedule-body-grid > .upcoming-shifts {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}

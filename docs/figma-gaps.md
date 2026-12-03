@@ -88,9 +88,34 @@ Each item: what Figma shows, what the app does today, and what it would take.
     child), Profile (both roles) and the Care Log home. Schedule, Children and Profile moved from
     a white page or grey cards to Cloud with white cards. CSS only (`css/styles.css`, end of
     file); no markup changed.
-  - Still different: section order (Checklist placement on Schedule), the allergy rows' folding
+  - Still different: the allergy rows' folding
     and Good to Know "View all" on a child's page are later slices. The card edge uses the
     `#EDEDED` swatch, not the file's `#DFE0E9` variable (see Colors).
+
+## Section order
+
+- [x] **Sitter Home order (alignment slice 2)** [153:5, 158:193]
+  - Figma: Your Next Shift (or Current Shift), Emergency Contacts, What's important today,
+    Today's Schedule, Checklist.
+  - App: now Current Shift, Emergency Contacts (the family's primary contact with its call
+    button, "All contacts", or "No primary contact yet."), What's important today, Today's
+    Schedule (the timed tasks with checks and "x of y done", formerly titled Checklist), then
+    What's next, If something goes wrong, Good to Know (not in the frame, kept below) and the
+    localhost demo tools. At 768px and wider the first five sit in the main column and the last
+    three in the side column.
+  - Still different: the free-form to-do Checklist (Pack Jack's school bag, + New Task) is not
+    built yet; it goes right after Today's Schedule (slice 3).
+
+- [x] **Schedule order (alignment slice 2)** [238:687, 239:1560]
+  - Figma (sitter): Current Shift, Schedule, Checklist, Upcoming Shifts. Figma (parent): Current
+    Session, Schedule (with Edit Schedule), Checklist, Upcoming Sessions (with + New Session).
+  - App: the sitter's existing Checklist (the timed tasks with checks) moved from under Current
+    Shift to between the Schedule card and Upcoming Shifts; on a wide screen it sits under the
+    Schedule card and Upcoming keeps the right column. The parent's order was already Current
+    Session, Schedule, Upcoming Sessions; Edit Schedule and + New Session were already inside
+    those cards.
+  - Still different: the parent has no Checklist, and the sitter's Checklist is the timed task
+    list, not Figma's free-form to-do list (slice 3).
 
 ## Colors (Baby Design System)
 

@@ -35,7 +35,13 @@ provided". Parents add, edit, and delete children and each child's items there t
 home address and primary contact in Family info. Pages that list care info for the whole family
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
-The top of the sitter's page (`index.html`) is an "Important today" section: the parent's notes
+The sitter's Home (`index.html`, Figma 153:5) runs, top to bottom: Current Shift (or Your Next
+Shift), Emergency Contacts, What's important today, Today's Schedule, then What's next, If
+something goes wrong, and Good to Know (on a wide screen the last three, with the localhost demo
+tools, sit in the side column). Emergency Contacts is the family's primary contact only
+(`contacts.is_primary`, with a call button; "All contacts" opens the first child's page on the
+Children tab, which lists every contact), or "No primary contact yet.".
+"What's important today" holds the parent's notes
 for that day (`day_notes`: routine change, special instruction, schedule change, food or
 medication, other), each opening in place to its details and marked "Updated <time>" after a
 parent edits it, or "No special updates for today." The day is today's local date (the browser's,
@@ -44,18 +50,16 @@ re-checked at local midnight); while a shift that started on an earlier local da
 start date's own heading. Parents pick the date for each note in the "Important today" card on
 `manage.html`. The notes refresh live (Realtime), and if they
 fail to load only that section says so.
-Below it, the sitter's Home (SI-69) shows "What's next": the one next activity, with its name and
+Today's Schedule is the day's tasks with "x of y done", checked off the usual way (a photo, an
+optional tag and note, then the "Add details" prompt); with no tasks it says "Nothing on today's
+schedule." The Schedule tab shows the same list, titled Checklist, between the Schedule card and
+Upcoming Shifts for the sitter; both read the shift's task checks, so a task checked or unchecked
+on one page shows on the other, and there it says "No checklist items for today." when empty.
+"What's next" (SI-69) shows the one next activity, with its name and
 time, which is the earliest task not yet checked off whose time is now or later (re-checked every
 minute, so a 3:00pm activity gives way to the next one at 3:01pm; tasks with no time are left out;
 `js/next-activity.js`). After the last one it says "No more activities scheduled for today.", and
-"Full schedule" opens the Schedule tab. Then the Checklist: the day's tasks with "x of y done",
-checked off the usual way (a photo, an optional tag and note, then the "Add details" prompt). The
-Schedule tab shows the same checklist under Current Shift for the sitter; both read the shift's
-task checks, so a task checked or unchecked on one page shows on the other. With no tasks it says
-"No checklist items for today." The side column has the emergency entry, the family's primary
-contact only (`contacts.is_primary`, with a call button; "All contacts" opens the first child's
-page on the Children tab, which lists every contact), or "No primary contact yet.", and the Good to
-Know tiles. Home no longer previews the care log.
+"Full schedule" opens the Schedule tab. Home no longer previews the care log.
 The Care Log tab (`care-log.html`, both roles; parents at `care-log.html?as=parent`, and
 `js/auth.js` sends each role to its side) is the current session's log: the family's latest shift,
 its entries oldest first, each with the child it is about (initials and first name), what happened,
@@ -70,7 +74,10 @@ window (open or ended); before the sitter starts a shift the page says to start 
 older session is read-only. Parents read the log and do not add to it.
 The Care Log tab now opens on a home screen (Figma 2065:977 "Care Log · Current sit"): the
 family in your care with an "Active sit" tag and today's window, one row per child that opens
-that child's log (`care-log.html?child=<id>`), and "View photo album". A child's log (Figma
+that child's log (`care-log.html?child=<id>`), and "View photo album". The day on that card ("Today",
+"Yesterday", or a date) is the local day the shift started (`js/shift-day.js`), not the UTC date
+the database files the shift under, so an evening shift in the US no longer reads as "Tomorrow";
+Home's "This shift was on ..." uses the same day. A child's log (Figma
 303:634) shows entries about that child, the shift's task details, and the shift's shared photos
 as Photo Updates, with chips per activity (Feeding, Naptimes, Bath, Play…). Log Activity
 (`#new`) and the pencil on the sitter's own entries (`#edit=<id>`) open Log Care / Edit Care

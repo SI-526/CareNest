@@ -984,7 +984,9 @@
     }
 
     if (!items.length) {
-      el.innerHTML = `<li><div class="empty-state checklist-empty"><p>No checklist items for today.</p></div></li>`;
+      // Home titles this section "Today's Schedule" (Figma 153:5); the Schedule page still calls it Checklist.
+      const emptyText = page === "home" ? "Nothing on today’s schedule." : "No checklist items for today.";
+      el.innerHTML = `<li><div class="empty-state checklist-empty"><p>${emptyText}</p></div></li>`;
       return;
     }
 
@@ -1079,7 +1081,7 @@
         : "Start your shift to check off tasks.";
     }
     if (st.tooOld) {
-      return `This shift was on ${dayLabel(st.visit.date)} and is read-only now. Shifts before yesterday can't be changed.`;
+      return `This shift was on ${shiftDayLabel(st.visit)} and is read-only now. Shifts before yesterday can't be changed.`;
     }
     if (st.ended) {
       return st.canReopen
@@ -1089,8 +1091,12 @@
     return "";
   }
 
-  function dayLabel(isoDate) {
-    const [y, m, d] = String(isoDate).split("-").map(Number);
+  // "Thu, Dec 3" for the local day the shift started (js/shift-day.js). visit.date is the UTC day
+  // (the database's shift clock), so an evening shift in the US would otherwise show the next date.
+  function shiftDayLabel(visit) {
+    const days = window.CareNestShiftDay;
+    if (days) return days.shortDayLabel(days.shiftDayKey(visit));
+    const [y, m, d] = String(visit && visit.date).split("-").map(Number);
     return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   }
 
@@ -1527,7 +1533,7 @@
     if (st.loadError) text = `We couldn't load your shift. ${st.loadError}`;
     else if (st.noPlan) text = "Your family hasn't added a schedule yet.";
     else if (!v) text = "No shift started yet.";
-    else if (st.tooOld) text = `Your last shift was on ${dayLabel(v.date)}. It's read-only now.`;
+    else if (st.tooOld) text = `Your last shift was on ${shiftDayLabel(v)}. It's read-only now.`;
     else if (st.ended) text = `Shift ended at ${shortTime(v.endedAt)} by ${v.endedByName}.`;
     else text = `Shift in progress since ${shortTime(v.startedAt)}.`;
     status.textContent = text;
