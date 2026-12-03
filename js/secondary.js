@@ -623,7 +623,7 @@
         const editor = document.createElement("div");
         editor.className = "schedule-inline-activity";
         editor.dataset.activityEditor = row ? row.id : "";
-        editor.innerHTML = `<div class="field-label"><span>Time</span>${timeWheelHtml("activity", time, "Activity time")}</div><label>Activity<input class="text-input" data-field="title" value="${esc(row ? row.title : "")}" placeholder="Activity name" maxlength="120" autocomplete="off"></label><label>Notes<textarea class="text-input" data-field="detail" rows="2" placeholder="Notes" maxlength="500">${esc(row ? row.detail || "" : "")}</textarea></label>${kids.length > 1 ? `<div class="schedule-activity-children"><span id="activity-children-label">Children</span><div class="schedule-child-choices" role="group" aria-labelledby="activity-children-label">${choices.map((child) => childChip(child, "data-activity-child", picked.includes(child.id))).join("")}</div></div>` : ""}<p class="form-error" hidden data-activity-error></p><div class="schedule-activity-editor-actions">${row ? `<button class="schedule-delete-activity" type="button" data-delete-activity="${esc(row.id)}">Delete activity</button>` : ""}<button class="photo-source-btn" type="button" data-cancel-activity>Cancel</button><button class="schedule-save" type="button" data-save-activity>${row ? "Save activity" : "Add activity"}</button></div>`;
+        editor.innerHTML = `<div class="field-label"><span>Time</span>${timeWheelHtml("activity", time, "Activity time")}</div><label>Activity<input class="text-input" data-field="title" value="${esc(row ? row.title : "")}" placeholder="Activity name" maxlength="120" autocomplete="off"></label><label>Notes<textarea class="text-input" data-field="detail" rows="2" placeholder="Notes" maxlength="500">${esc(row ? row.detail || "" : "")}</textarea></label><label>Location<input class="text-input" data-field="location" value="${esc(row ? row.location || "" : "")}" placeholder="Address or place (optional)" maxlength="200" autocomplete="off"></label>${kids.length > 1 ? `<div class="schedule-activity-children"><span id="activity-children-label">Children</span><div class="schedule-child-choices" role="group" aria-labelledby="activity-children-label">${choices.map((child) => childChip(child, "data-activity-child", picked.includes(child.id))).join("")}</div></div>` : ""}<p class="form-error" hidden data-activity-error></p><div class="schedule-activity-editor-actions">${row ? `<button class="schedule-delete-activity" type="button" data-delete-activity="${esc(row.id)}">Delete activity</button>` : ""}<button class="photo-source-btn" type="button" data-cancel-activity>Cancel</button><button class="schedule-save" type="button" data-save-activity>${row ? "Save activity" : "Add activity"}</button></div>`;
         addButton.after(editor);
         addButton.hidden = true;
         editor.querySelector("[data-field=title]").focus();
@@ -641,17 +641,17 @@
           childIds = [...editor.querySelectorAll("[data-activity-child]")].filter((chip) => chip.getAttribute("aria-pressed") === "true").map((chip) => chip.dataset.activityChild);
           if (!childIds.length) return activityError("Pick at least one child for this activity.", editor.querySelector("[data-activity-child]"));
         }
-        const values = { title, time: formatTime(readTimeWheel(editor, "activity")), detail: editor.querySelector("[data-field=detail]").value.trim(), childIds };
+        const values = { title, time: formatTime(readTimeWheel(editor, "activity")), detail: editor.querySelector("[data-field=detail]").value.trim(), location: editor.querySelector("[data-field=location]").value.trim() || null, childIds };
         const row = activityList.find((item) => item.id === editor.dataset.activityEditor);
-        // Keep the activity's other fields (a location from the day's plan, for one) as they were.
-        if (row) Object.assign(row, values); else activityList.push({ id: newActivityId(), location: null, ...values });
+        // Keep the activity's other fields as they were. An empty location saves as null.
+        if (row) Object.assign(row, values); else activityList.push({ id: newActivityId(), ...values });
         closeActivityEditor();
         renderActivities();
         announce(row ? `${title} updated.` : `${title} added.`);
         addButton.focus();
         return true;
       }
-      const editorIsBlank = (editor) => !editor.querySelector("[data-field=title]").value.trim() && !editor.querySelector("[data-field=detail]").value.trim();
+      const editorIsBlank = (editor) => !editor.querySelector("[data-field=title]").value.trim() && !editor.querySelector("[data-field=detail]").value.trim() && !editor.querySelector("[data-field=location]").value.trim();
 
       async function deleteSchedule(button) {
         const confirmed = await auth.confirmDialog({

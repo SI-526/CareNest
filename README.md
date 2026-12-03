@@ -195,7 +195,9 @@ ending 5:00am the next day. Save it?"), to catch an AM/PM slip. There is no care
 yet. Parents pick which children a session
 is for (every child by default, and for sessions saved before children were recorded) and which of
 those children each activity is for; the sitter sees "For Jack" on an activity that is for only
-some of the session's children. Adding, editing, or deleting an activity shows in the list at
+some of the session's children. Each activity has a name, a time, optional notes, and an optional
+location (an address or place, up to 200 characters), which the schedule shows behind a pin; a
+cleared location is removed. Adding, editing, or deleting an activity shows in the list at
 once and is kept when the parent taps Save (closing without saving discards it); an activity
 still being typed when Save is tapped is added, and Enter in the activity's name adds it rather
 than saving the whole session. Delete Schedule removes the whole session, after a confirmation,
