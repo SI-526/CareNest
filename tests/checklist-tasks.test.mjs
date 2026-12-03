@@ -1,5 +1,5 @@
 // Authorization and integrity tests for the Checklist's to-dos
-// (20261204000000_carenest_checklist_tasks.sql), run against the LOCAL Supabase stack only.
+// (20261203100000_carenest_checklist_tasks.sql), run against the LOCAL Supabase stack only.
 //
 //   cd tests && npm install && npm run db:start && npm run db:reset && npm run test:rls
 //
@@ -109,6 +109,29 @@ let famB; // another family (outsiders to A)
 
 const row = (extra) => Object.assign({ household_id: fam.householdId, task_date: TODAY, title: "Pack school bag" }, extra);
 const add = (user, values) => user.client.from("checklist_tasks").insert(values).select("*").single();
+// Insert with no RETURNING (Prefer: return=minimal). A refused insert must be checked this way:
+// with .select(), the SELECT policy rejects the returned row and would hide a permissive INSERT
+// policy (the statement errors either way).
+const addBare = (client, values) => client.from("checklist_tasks").insert(values);
+// Rows with this title, as the service role sees them (RLS off).
+async function storedTitled(title) {
+  const found = await admin.from("checklist_tasks").select("id, household_id, child_id").eq("title", title);
+  assert.ifError(found.error);
+  return found.data;
+}
+// A new sitter who accepted an invite to each family in `families`.
+async function sitterIn(label, families) {
+  const sitter = await signUp(label);
+  for (const family of families) {
+    const token = await family.parent.client.rpc("create_invite", {
+      target_household_id: family.householdId,
+      invite_email: sitter.email,
+    });
+    assert.ifError(token.error);
+    assert.ifError((await sitter.client.rpc("accept_invite", { invite_token: token.data })).error);
+  }
+  return sitter;
+}
 const setDone = (user, id, done) =>
   user.client.from("checklist_tasks").update({ done }).eq("id", id).select("*").single();
 
@@ -155,12 +178,22 @@ test("parents and sitters add to-dos; the database stamps who added them and whe
   }
 });
 
-test("title and notes are checked: 1 to 140 characters after trim, notes up to 500", async () => {
+test("title, notes, and date are checked: a visible title of at most 140 characters as stored", async () => {
   for (const [label, values] of [
     ["blank title", { title: "   " }],
     ["empty title", { title: "" }],
     ["long title", { title: "t".repeat(141) }],
+    // Over 140 as stored, though 1 after a trim: the bound is on the raw value.
+    ["padded title", { title: "a" + " ".repeat(140) }],
+    ["hugely padded title", { title: "a" + " ".repeat(100000) }],
+    ["tabs and newlines only", { title: "\t\n\r \t" }],
+    ["NBSP only", { title: "\u00a0\u00a0\u00a0" }],
+    ["NBSP and spaces", { title: " \u00a0 \u00a0 " }],
+    ["other Unicode spaces only", { title: "\u2003\u3000\u202f\u2028" }],
+    ["zero-width only", { title: "\u200b\ufeff" }],
     ["long notes", { notes: "n".repeat(501) }],
+    ["date before 2000", { task_date: "1999-12-31" }],
+    ["date after 2100", { task_date: "2101-01-01" }],
   ]) {
     const result = await add(fam.parent, row(values));
     assert.ok(result.error, `${label} was accepted`);
@@ -168,6 +201,10 @@ test("title and notes are checked: 1 to 140 characters after trim, notes up to 5
   }
   const longest = await add(fam.sitter, row({ title: "t".repeat(140), notes: "n".repeat(500) }));
   assert.ifError(longest.error);
+  // A title with a visible character among spaces is kept as sent (the client trims).
+  const spaced = await add(fam.sitter, row({ title: "\u00a0Pack bag " }));
+  assert.ifError(spaced.error);
+  assert.equal(spaced.data.title, "\u00a0Pack bag ");
 });
 
 test("sitter and parent check and uncheck; the database stamps who checked it and when", async () => {
@@ -242,11 +279,20 @@ test("clients cannot set or change authorship, stamps, family, title, notes, chi
 
 test("the trigger keeps everything but done, even for a privileged writer", async () => {
   // The service role bypasses grants and RLS; the trigger still holds the row's identity.
-  const created = await add(fam.parent, row({ title: "Kept" }));
+  const created = await add(fam.parent, row({ title: "Kept", notes: "Kept notes", child_id: fam.childId }));
   assert.ifError(created.error);
   const forced = await admin
     .from("checklist_tasks")
-    .update({ title: "Forced", household_id: famB.householdId, created_at: "2000-01-01T00:00:00Z", done: true })
+    .update({
+      title: "Forced",
+      household_id: famB.householdId,
+      created_at: "2000-01-01T00:00:00Z",
+      task_date: "2030-01-01",
+      child_id: null,
+      notes: "Forced notes",
+      created_by: fam.sitter.id,
+      done: true,
+    })
     .eq("id", created.data.id)
     .select("*")
     .single();
@@ -254,6 +300,10 @@ test("the trigger keeps everything but done, even for a privileged writer", asyn
   assert.equal(forced.data.title, "Kept");
   assert.equal(forced.data.household_id, fam.householdId);
   assert.equal(forced.data.created_at, created.data.created_at);
+  assert.equal(forced.data.task_date, TODAY);
+  assert.equal(forced.data.child_id, fam.childId);
+  assert.equal(forced.data.notes, "Kept notes");
+  assert.equal(forced.data.created_by, fam.parent.id);
   assert.equal(forced.data.done, true);
   assert.equal(forced.data.done_by, null, "no signed-in user checked it");
   assert.ok(forced.data.done_at);
@@ -308,7 +358,10 @@ test("a member of another family cannot read, add, or check; anon cannot read or
     const read = await user.client.from("checklist_tasks").select("*").eq("household_id", fam.householdId);
     assert.ifError(read.error);
     assert.deepEqual(read.data, [], "another family reads A's to-dos");
-    assertDenied(await add(user, row({ title: "Injected" })), "another family added to A");
+    const injected = `Injected ${randomUUID()}`;
+    const inserted = await addBare(user.client, row({ title: injected }));
+    assert.ok(inserted.error, "another family's insert into A was accepted");
+    assert.deepEqual(await storedTitled(injected), [], "another family added to A");
     assertDenied(
       await user.client.from("checklist_tasks").update({ done: true }).eq("id", id).select(),
       "another family checked A's to-do",
@@ -323,7 +376,9 @@ test("a member of another family cannot read, add, or check; anon cannot read or
 
   const anonRead = await anon.from("checklist_tasks").select("*");
   assert.ok(anonRead.error || anonRead.data.length === 0, "anon read to-dos");
-  assertDenied(await anon.from("checklist_tasks").insert(row({ title: "Anon" })).select(), "anon inserted");
+  const anonTitle = `Anon ${randomUUID()}`;
+  assert.ok((await addBare(anon, row({ title: anonTitle }))).error, "anon's insert was accepted");
+  assert.deepEqual(await storedTitled(anonTitle), [], "anon inserted");
   assertDenied(await anon.from("checklist_tasks").update({ done: true }).eq("id", id).select(), "anon checked");
 
   const after = await admin.from("checklist_tasks").select("done, done_by").eq("id", id).single();
@@ -353,4 +408,62 @@ test("deleting the account that checked a to-do keeps the check, without the per
   assert.equal(after.data.done_by, null);
   assert.equal(after.data.created_by, null);
   assert.equal(after.data.done_at, checked.data.done_at);
+});
+
+test("a member removed from the family loses read, check, and add", async () => {
+  const leaving = await sitterIn("todo-removed-sitter", [fam]);
+  const created = await add(leaving, row({ title: "Added before leaving" }));
+  assert.ifError(created.error);
+  const id = created.data.id;
+
+  const removed = await admin
+    .from("household_members")
+    .delete()
+    .eq("household_id", fam.householdId)
+    .eq("user_id", leaving.id)
+    .select("user_id");
+  assert.ifError(removed.error);
+  assert.equal(removed.data.length, 1);
+
+  const read = await leaving.client.from("checklist_tasks").select("id").eq("household_id", fam.householdId);
+  assert.ifError(read.error);
+  assert.deepEqual(read.data, [], "a removed member still reads the family's to-dos");
+
+  assertDenied(
+    await leaving.client.from("checklist_tasks").update({ done: true }).eq("id", id).select(),
+    "a removed member checked a to-do",
+  );
+  const stored = await admin.from("checklist_tasks").select("done, done_by").eq("id", id).single();
+  assert.ifError(stored.error);
+  assert.deepEqual(stored.data, { done: false, done_by: null });
+
+  const title = `After leaving ${randomUUID()}`;
+  assert.ok((await addBare(leaving.client, row({ title }))).error, "a removed member's insert was accepted");
+  assert.deepEqual(await storedTitled(title), [], "a removed member added a to-do");
+});
+
+test("a sitter in two families cannot put one family's child on the other's to-do", async () => {
+  const both = await sitterIn("todo-two-family-sitter", [fam, famB]);
+  for (const [home, other] of [
+    [fam, famB],
+    [famB, fam],
+  ]) {
+    const title = `Cross-family child ${randomUUID()}`;
+    const result = await addBare(both.client, {
+      household_id: home.householdId,
+      task_date: TODAY,
+      title,
+      child_id: other.childId,
+    });
+    assert.ok(result.error, "another family's child was accepted");
+    // The sitter belongs to both families, so RLS lets the row through and only the composite
+    // foreign key can refuse it.
+    assert.equal(result.error.code, "23503", `expected a foreign key error, got ${result.error.code} ${result.error.message}`);
+    assert.deepEqual(await storedTitled(title), [], "a to-do with another family's child was stored");
+  }
+  // The same sitter can add for each family's own child.
+  for (const family of [fam, famB]) {
+    const own = await add(both, { household_id: family.householdId, task_date: TODAY, title: "Own child", child_id: family.childId });
+    assert.ifError(own.error);
+  }
 });

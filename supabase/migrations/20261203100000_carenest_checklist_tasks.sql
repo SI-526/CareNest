@@ -16,13 +16,35 @@
 --     deleting the child deletes its to-dos.
 --   * Who added a to-do and when, and who checked it and when, are set by the database
 --     (trigger), never by the client.
+--   * A title has a visible character and at most 140 characters in all (not just after a trim);
+--     what counts as blank is spelled out below rather than left to the database locale.
+--
+-- Locks: the foreign keys take share row exclusive locks on households, children, and auth.users,
+-- and adding the table to the Realtime publication takes a lock too. lock_timeout (2 seconds)
+-- makes the push give up (55P03, nothing changed, safe to rerun) rather than queue the app's
+-- writes behind a long transaction. `set local` keeps the timeout inside this migration's
+-- transaction, so it does not carry into later migrations or the seed.
+do $$
+begin
+  set local lock_timeout = '2s';
+end;
+$$;
 
 create table public.checklist_tasks (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references public.households (id) on delete cascade,
-  task_date date not null,
+  task_date date not null
+    constraint checklist_tasks_task_date_range check (task_date between date '2000-01-01' and date '2100-12-31'),
   child_id uuid,
-  title text not null check (char_length(btrim(title)) between 1 and 140),
+  -- At most 140 characters as stored, and not blank. Blank is checked with an explicit list
+  -- (ASCII whitespace, NEL, no-break and other Unicode spaces, line and paragraph separators,
+  -- zero-width space, BOM) because whether `\s` or [[:space:]] matches U+00A0 depends on the
+  -- database locale. Note: E'' strings have no \v, hence \x0b.
+  title text not null
+    constraint checklist_tasks_title_check check (
+      char_length(title) <= 140
+      and btrim(title, E' \t\n\x0b\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u200b\u2028\u2029\u202f\u205f\u3000\ufeff') <> ''
+    ),
   notes text not null default '' check (char_length(notes) <= 500),
   done boolean not null default false,
   done_by uuid references auth.users (id) on delete set null,
@@ -32,7 +54,10 @@ create table public.checklist_tasks (
   constraint checklist_tasks_child_fkey foreign key (child_id, household_id)
     references public.children (id, household_id) on delete cascade,
   -- An open to-do carries no check stamp.
-  constraint checklist_tasks_open_unstamped check (done or (done_by is null and done_at is null))
+  constraint checklist_tasks_open_unstamped check (done or (done_by is null and done_at is null)),
+  -- A checked one always has its time (the trigger sets it). Not done_by: that goes null when the
+  -- checker's account is deleted (on delete set null) and the to-do stays checked.
+  constraint checklist_tasks_done_stamped check (not done or done_at is not null)
 );
 
 create index checklist_tasks_household_date_idx on public.checklist_tasks (household_id, task_date);
@@ -60,6 +85,11 @@ create policy "Members can check checklist tasks"
 -- A NULL created_by or done_by is let through on update: that is the `on delete set null` FK
 -- action when the auth user is deleted (writing the old id back would violate the FK and fail
 -- the account deletion). Clients cannot send it: authenticated has no UPDATE grant on those columns.
+-- Editing a to-do later (title, notes, child, date) needs this trigger changed as well as an
+-- UPDATE grant: as written it puts the stored values back on every update.
+-- If child_id ever moves to `on delete set null`, `new.child_id := old.child_id` would write the
+-- deleted child's id back and make deleting a child fail (FK violation); let a NULL through, as
+-- for created_by.
 create function public.stamp_checklist_task()
 returns trigger
 language plpgsql
