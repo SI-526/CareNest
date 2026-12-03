@@ -22,7 +22,7 @@ right one. The Profile tab (`profile.html`, both roles, Figma 316:2252 / 316:236
 role (with no name or phone yet, the chick mascot on a teal circle and "Your profile"), Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
 (only with more than one family), Log out, Delete my account and data (with a confirmation), and Privacy / Terms. Account
 settings has Profile management (a parent goes to `account.html`; a sitter opens their public profile form and Parent preview),
-Manage household (parents only: Family info, `manage.html`, which links on to People and invites, `people.html`), and
+Manage household (parents only: Family info, `manage.html`, which links on to People and invites, `people.html`, whose Back arrow returns to Family info), and
 Notifications. Notifications holds a sitter's private "Receive session update reminders" switch; for a parent it explains that
 CareNest shows alerts in the app while it is open and sends no push notifications. The sitter's two sub-views open in the page
 by hash (`profile.html#profile-management`, `#profile-notifications`), so Back or the phone's back button returns to the list.
@@ -759,14 +759,17 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   them. Objects live at `<household>/<child>/<random uuid>.jpg`. Any member of that family (parent
   or sitter) can read a photo while the child is still in the family; only its parents upload
   (at most 10 objects per child, and never through a signed upload URL, which would skip that cap)
-  or delete; nobody overwrites, moves or copies a photo out (no update policy, and copy needs the
+  or delete, through the plain upload or the TUS resumable endpoint alike (a sitter's or another
+  family's resumable upload is refused when it is created, `tests/child-photos.test.mjs`);
+  nobody overwrites, moves or copies a photo out (no update policy, and copy needs the
   upload policy) or gets a signed URL (the app downloads with the session). "JPEG only" checks the
   declared content type, not the bytes. Display is still safe: only a family's parents can upload,
   and the app shows the download as an `image/jpeg` blob in an `<img>`, so a file that is not
   really a JPEG simply fails to draw (initials show). `children.photo_path` must be exactly this
   child's own path (CHECK), and only parents can set it. Replacing or removing updates the row
   first, then deletes the old file best effort. Deleting a child first deletes every file in the
-  child's folder (best effort, while it can still be listed), then the row. Deleting the account as
+  child's folder (best effort, while it can still be listed), then the row; if the row delete then
+  fails, the error says the child was not deleted but their photo was removed. Deleting the account as
   a sole parent deletes those families' child photos first, and `delete_my_account()` refuses with
   `child_photos_remaining` while one is left. Stock photos are demo data only (`js/data.js`) and
   never stand in for a real family's child.
