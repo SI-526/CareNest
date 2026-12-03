@@ -1,5 +1,6 @@
 // Authorization and integrity tests for the Checklist's to-dos
-// (20261203100000_carenest_checklist_tasks.sql), run against the LOCAL Supabase stack only.
+// (20261203100000_carenest_checklist_tasks.sql, and editing in
+// 20261203300000_carenest_checklist_task_edits.sql), run against the LOCAL Supabase stack only.
 //
 //   cd tests && npm install && npm run db:start && npm run db:reset && npm run test:rls
 //
@@ -237,7 +238,7 @@ test("sitter and parent check and uncheck; the database stamps who checked it an
   assert.equal(rechecked.data.done_by, fam.parent.id);
 });
 
-test("clients cannot set or change authorship, stamps, family, title, notes, child, or date", async () => {
+test("clients cannot set or change authorship, stamps, family, child, or date", async () => {
   // Insert: no column privilege on the stamps or done.
   for (const [label, values] of [
     ["created_by", { created_by: fam.sitter.id }],
@@ -245,6 +246,7 @@ test("clients cannot set or change authorship, stamps, family, title, notes, chi
     ["done", { done: true }],
     ["done_by", { done_by: fam.parent.id }],
     ["done_at", { done_at: "2000-01-01T00:00:00Z" }],
+    ["edited_at", { edited_at: "2000-01-01T00:00:00Z" }],
     ["id", { id: randomUUID() }],
   ]) {
     assertPermissionDenied(await add(fam.parent, row(values)), `parent sent ${label} on insert`);
@@ -253,17 +255,20 @@ test("clients cannot set or change authorship, stamps, family, title, notes, chi
   const created = await add(fam.sitter, row({ title: "Original", notes: "Original notes" }));
   assert.ifError(created.error);
   const id = created.data.id;
-  // Update: only `done` is granted.
+  // Update: only `done`, `title`, and `notes` are granted (edits are tested below). Sending a
+  // non-granted column with an allowed edit is refused as a whole.
   for (const [label, values] of [
     ["household_id", { household_id: famB.householdId }],
-    ["title", { title: "Changed" }],
-    ["notes", { notes: "Changed" }],
+    ["household_id with a title", { household_id: famB.householdId, title: "Changed" }],
+    ["created_by with notes", { created_by: fam.parent.id, notes: "Changed" }],
     ["child_id", { child_id: fam.childId }],
     ["task_date", { task_date: "2030-01-01" }],
     ["created_by", { created_by: fam.parent.id }],
     ["created_at", { created_at: "2000-01-01T00:00:00Z" }],
     ["done_by", { done_by: fam.parent.id }],
     ["done_at", { done_at: "2000-01-01T00:00:00Z" }],
+    ["edited_at", { edited_at: "2000-01-01T00:00:00Z" }],
+    ["id", { id: randomUUID() }],
   ]) {
     for (const user of [fam.parent, fam.sitter]) {
       assertPermissionDenied(
@@ -278,19 +283,24 @@ test("clients cannot set or change authorship, stamps, family, title, notes, chi
 });
 
 test("the trigger keeps everything but done, even for a privileged writer", async () => {
-  // The service role bypasses grants and RLS; the trigger still holds the row's identity.
+  // The service role bypasses grants and RLS; the triggers still hold the row's identity. It has
+  // no auth.uid(), so it is neither a parent nor the author: a title or notes change is refused.
   const created = await add(fam.parent, row({ title: "Kept", notes: "Kept notes", child_id: fam.childId }));
   assert.ifError(created.error);
+  for (const values of [{ title: "Forced" }, { notes: "Forced notes" }]) {
+    const refused = await admin.from("checklist_tasks").update(values).eq("id", created.data.id).select("*");
+    assert.ok(refused.error, `the service role changed ${Object.keys(values)[0]}`);
+    assert.equal(refused.error.code, "42501", `got ${refused.error.code} ${refused.error.message}`);
+  }
   const forced = await admin
     .from("checklist_tasks")
     .update({
-      title: "Forced",
       household_id: famB.householdId,
       created_at: "2000-01-01T00:00:00Z",
       task_date: "2030-01-01",
       child_id: null,
-      notes: "Forced notes",
       created_by: fam.sitter.id,
+      edited_at: "2000-01-01T00:00:00Z",
       done: true,
     })
     .eq("id", created.data.id)
@@ -304,6 +314,7 @@ test("the trigger keeps everything but done, even for a privileged writer", asyn
   assert.equal(forced.data.child_id, fam.childId);
   assert.equal(forced.data.notes, "Kept notes");
   assert.equal(forced.data.created_by, fam.parent.id);
+  assert.equal(forced.data.edited_at, null, "edited_at is set by the database only");
   assert.equal(forced.data.done, true);
   assert.equal(forced.data.done_by, null, "no signed-in user checked it");
   assert.ok(forced.data.done_at);
@@ -466,4 +477,197 @@ test("a sitter in two families cannot put one family's child on the other's to-d
     const own = await add(both, { household_id: family.householdId, task_date: TODAY, title: "Own child", child_id: family.childId });
     assert.ifError(own.error);
   }
+});
+
+// ---------------------------------------------------------------- editing (SI-106)
+// A parent edits any to-do of the family; a sitter only the ones they added.
+
+const edit = (user, id, values) =>
+  user.client.from("checklist_tasks").update(values).eq("id", id).select("*");
+async function stored(id) {
+  const found = await admin.from("checklist_tasks").select("*").eq("id", id).single();
+  assert.ifError(found.error);
+  return found.data;
+}
+function assertEditRefused(result, message) {
+  assert.ok(result.error, message);
+  assert.equal(result.error.code, "42501", `${message}: got ${result.error.code} ${result.error.message}`);
+}
+
+test("a parent edits a sitter's to-do; the database stamps edited_at and keeps the rest", async () => {
+  const created = await add(fam.sitter, row({ title: "Pack bag", notes: "Blue one", child_id: fam.childId }));
+  assert.ifError(created.error);
+  assert.equal(created.data.edited_at, null, "a new to-do has not been edited");
+  const before = Date.now();
+  const edited = await edit(fam.parent, created.data.id, { title: "Pack the school bag", notes: "The red one" });
+  assert.ifError(edited.error);
+  assert.equal(edited.data.length, 1);
+  const after = edited.data[0];
+  assert.equal(after.title, "Pack the school bag");
+  assert.equal(after.notes, "The red one");
+  assert.ok(Date.parse(after.edited_at) >= before - 5000, "edited_at is now");
+  for (const key of ["id", "household_id", "task_date", "child_id", "created_by", "created_at", "done", "done_by", "done_at"]) {
+    assert.deepEqual(after[key], created.data[key], `${key} changed on edit`);
+  }
+  // A parent also edits their own, and one with only the notes changed.
+  const own = await add(fam.parent, row({ title: "Parent's own" }));
+  assert.ifError(own.error);
+  const notesOnly = await edit(fam.parent, own.data.id, { notes: "Before 5pm" });
+  assert.ifError(notesOnly.error);
+  assert.equal(notesOnly.data[0].notes, "Before 5pm");
+  assert.equal(notesOnly.data[0].title, "Parent's own");
+});
+
+test("a sitter edits a to-do they added, but not another sitter's or a parent's", async () => {
+  const mine = await add(fam.sitter, row({ title: "Mine", notes: "" }));
+  assert.ifError(mine.error);
+  const edited = await edit(fam.sitter, mine.data.id, { title: "Mine, fixed", notes: "Now with notes" });
+  assert.ifError(edited.error);
+  assert.equal(edited.data[0].title, "Mine, fixed");
+  assert.equal(edited.data[0].notes, "Now with notes");
+
+  const otherSitter = await sitterIn("todo-other-sitter", [fam]);
+  const theirs = await add(otherSitter, row({ title: "Another sitter's", notes: "Theirs" }));
+  assert.ifError(theirs.error);
+  const parents = await add(fam.parent, row({ title: "A parent's", notes: "Parent's notes" }));
+  assert.ifError(parents.error);
+  for (const target of [theirs.data, parents.data]) {
+    for (const values of [{ title: "Hijacked" }, { notes: "Hijacked" }, { title: "Hijacked", notes: "Hijacked" }]) {
+      assertEditRefused(await edit(fam.sitter, target.id, values), `a sitter edited "${target.title}"`);
+    }
+    assert.deepEqual(await stored(target.id), target, "the refused edit changed the row");
+  }
+  // The other sitter cannot edit the first sitter's either.
+  assertEditRefused(await edit(otherSitter, mine.data.id, { title: "Hijacked" }), "a sitter edited another sitter's to-do");
+  // Sending the stored text back unchanged with a check is not an edit, so it is allowed.
+  const same = await edit(fam.sitter, parents.data.id, { title: parents.data.title, notes: parents.data.notes, done: true });
+  assert.ifError(same.error);
+  assert.equal(same.data[0].done, true);
+  assert.equal(same.data[0].edited_at, null);
+});
+
+test("a refused edit sent with a check changes nothing, not even done", async () => {
+  const parents = await add(fam.parent, row({ title: "Check and rename", notes: "As written" }));
+  assert.ifError(parents.error);
+  assert.equal(parents.data.done, false);
+  assertEditRefused(
+    await edit(fam.sitter, parents.data.id, { title: "x", done: true }),
+    "a sitter renamed a parent's to-do while checking it",
+  );
+  assert.deepEqual(await stored(parents.data.id), parents.data, "the refused update changed the row");
+});
+
+test("a sitter's bulk text update over the family is refused as a whole", async () => {
+  const own = await add(fam.sitter, row({ title: "Bulk: sitter's own", notes: "Mine" }));
+  assert.ifError(own.error);
+  const parents = await add(fam.parent, row({ title: "Bulk: parent's", notes: "Theirs" }));
+  assert.ifError(parents.error);
+  const snapshot = async () => {
+    const found = await admin.from("checklist_tasks").select("*").eq("household_id", fam.householdId).order("id");
+    assert.ifError(found.error);
+    return found.data;
+  };
+  const beforeRows = await snapshot();
+  assert.ok(beforeRows.length >= 2);
+  const bulk = await fam.sitter.client
+    .from("checklist_tasks")
+    .update({ notes: "Bulk overwrite" })
+    .eq("household_id", fam.householdId)
+    .select("id");
+  assertEditRefused(bulk, "a sitter overwrote the notes of every to-do in the family");
+  assert.deepEqual(await snapshot(), beforeRows, "the refused bulk update changed a row");
+});
+
+test("a parent elsewhere who sits for this family edits only their own to-dos here", async () => {
+  const famC = await newFamily("todo-c");
+  // famC's parent joins family A as a sitter.
+  const token = await fam.parent.client.rpc("create_invite", {
+    target_household_id: fam.householdId,
+    invite_email: famC.parent.email,
+  });
+  assert.ifError(token.error);
+  assert.ifError((await famC.parent.client.rpc("accept_invite", { invite_token: token.data })).error);
+  const parents = await add(fam.parent, row({ title: "A parent's, again" }));
+  assert.ifError(parents.error);
+  assertEditRefused(await edit(famC.parent, parents.data.id, { title: "Hijacked" }), "a parent of another family edited A's to-do");
+  const own = await add(famC.parent, row({ title: "Added as a sitter" }));
+  assert.ifError(own.error);
+  assert.ifError((await edit(famC.parent, own.data.id, { title: "Edited as a sitter" })).error);
+});
+
+test("a member of another family, a removed member, and anon cannot edit", async () => {
+  const created = await add(fam.parent, row({ title: "Not yours", notes: "Private" }));
+  assert.ifError(created.error);
+  for (const user of [famB.parent, famB.sitter]) {
+    assertDenied(await edit(user, created.data.id, { title: "Hijacked" }), "another family edited A's to-do");
+  }
+  assertDenied(await anon.from("checklist_tasks").update({ title: "Anon" }).eq("id", created.data.id).select(), "anon edited");
+
+  const leaving = await sitterIn("todo-edit-leaving", [fam]);
+  const theirs = await add(leaving, row({ title: "Added before leaving, to edit" }));
+  assert.ifError(theirs.error);
+  const removed = await admin.from("household_members").delete().eq("household_id", fam.householdId).eq("user_id", leaving.id);
+  assert.ifError(removed.error);
+  assertDenied(await edit(leaving, theirs.data.id, { title: "Edited after leaving" }), "a removed member edited their old to-do");
+
+  assert.deepEqual(await stored(created.data.id), created.data);
+  assert.deepEqual(await stored(theirs.data.id), theirs.data);
+});
+
+test("editing keeps check-off working for every member", async () => {
+  const created = await add(fam.parent, row({ title: "Check after edit" }));
+  assert.ifError(created.error);
+  const checked = await setDone(fam.sitter, created.data.id, true);
+  assert.ifError(checked.error);
+  assert.equal(checked.data.done_by, fam.sitter.id);
+  assert.equal(checked.data.edited_at, null, "checking is not an edit");
+  const edited = await edit(fam.parent, created.data.id, { title: "Checked, then renamed" });
+  assert.ifError(edited.error);
+  assert.equal(edited.data[0].done, true, "an edit keeps the check");
+  assert.equal(edited.data[0].done_by, fam.sitter.id);
+  assert.equal(edited.data[0].done_at, checked.data.done_at);
+  const unchecked = await setDone(fam.sitter, created.data.id, false);
+  assert.ifError(unchecked.error);
+  assert.equal(unchecked.data.title, "Checked, then renamed");
+  assert.equal(unchecked.data.edited_at, edited.data[0].edited_at, "unchecking keeps edited_at");
+});
+
+test("a to-do whose author's account was deleted is editable by parents only", async () => {
+  const temp = await sitterIn("todo-edit-departing", [fam]);
+  const created = await add(temp, row({ title: "From a departed sitter" }));
+  assert.ifError(created.error);
+  assert.ifError((await admin.auth.admin.deleteUser(temp.id)).error);
+  assert.equal((await stored(created.data.id)).created_by, null);
+
+  assertEditRefused(await edit(fam.sitter, created.data.id, { title: "Sitter fix" }), "a sitter edited an orphaned to-do");
+  const byParent = await edit(fam.parent, created.data.id, { title: "Parent fix" });
+  assert.ifError(byParent.error);
+  assert.equal(byParent.data[0].title, "Parent fix");
+  assert.equal(byParent.data[0].created_by, null);
+});
+
+test("an edit has the same limits as a new to-do", async () => {
+  const created = await add(fam.sitter, row({ title: "Limits", notes: "" }));
+  assert.ifError(created.error);
+  for (const [label, values] of [
+    ["blank title", { title: "   " }],
+    ["empty title", { title: "" }],
+    ["NBSP only", { title: "  " }],
+    ["zero-width only", { title: "​﻿" }],
+    ["long title", { title: "t".repeat(141) }],
+    ["padded title", { title: "a" + " ".repeat(140) }],
+    ["long notes", { notes: "n".repeat(501) }],
+    ["null title", { title: null }],
+    ["null notes", { notes: null }],
+  ]) {
+    for (const user of [fam.sitter, fam.parent]) {
+      const result = await edit(user, created.data.id, values);
+      assert.ok(result.error, `${label} was accepted`);
+      assert.ok(["23514", "23502"].includes(result.error.code), `${label}: got ${result.error.code} ${result.error.message}`);
+    }
+  }
+  assert.deepEqual(await stored(created.data.id), created.data);
+  const longest = await edit(fam.sitter, created.data.id, { title: "t".repeat(140), notes: "n".repeat(500) });
+  assert.ifError(longest.error);
+  assert.equal(longest.data[0].title.length, 140);
 });

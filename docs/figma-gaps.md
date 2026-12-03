@@ -193,13 +193,18 @@ Each item: what Figma shows, what the app does today, and what it would take.
     so the box meets WCAG 1.4.11's 3:1; (4) the check is a drawn tick, not the "✓" text glyph;
     (5) on Schedule the card follows the day picked in the Schedule card and shows that date when
     it is not today; (6) the For chips are left out when the family has one child.
-- [ ] **Delete or edit a to-do** [2090:1167]
-  - Figma: no delete or edit.
-  - App: neither; the database has no delete policy or grant, and only `done` can be updated. A
-    mistyped to-do stays (it can be left unchecked). To build: a Figma pattern (swipe or a row
-    menu), then a delete policy and grant in a migration. Edit needs update grants on `title`,
-    `notes` and also a change to the `stamp_checklist_task` trigger, which puts the stored title,
-    notes, child, and date back on every update.
+- [x] **Edit a to-do (SI-106)** [2090:1167]
+  - Figma: no edit.
+  - App: an "Edit" text button at the end of each row the signed-in person may edit (a parent:
+    every to-do in the family; a sitter: the ones they added). It turns the row into Task name
+    and Notes fields with the New Task sheet's limits, then Save and Cancel; the child and date
+    cannot be changed. Migration `20261203300000_carenest_checklist_task_edits.sql` enforces the
+    same rule. Not drawn in Figma, so the button and the inline fields reuse the sheet's styles.
+- [ ] **Delete a to-do** [2090:1167]
+  - Figma: no delete.
+  - App: none; the database has no delete policy or grant (the product decision for SI-106 was edit only).
+    A to-do added by mistake stays (it can be left unchecked or edited). To build: a Figma
+    pattern (swipe or a row menu), then a delete policy and grant in a migration.
 
 ## Profile
 

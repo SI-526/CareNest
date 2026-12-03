@@ -4,7 +4,9 @@
 // (schedule.html, both roles, the day selected in the Schedule card).
 //
 // Signed in, the to-dos are public.checklist_tasks rows (20261203100000): every member reads,
-// adds, and checks or unchecks them; nobody deletes one. task_date is the LOCAL calendar date,
+// adds, and checks or unchecks them; nobody deletes one. Editing the title and notes
+// (20261203300000, SI-106): a parent edits any to-do of the family, a sitter only the ones they
+// added. The database enforces that rule; this file only decides where to show "Edit". task_date is the LOCAL calendar date,
 // like day_notes.note_date. Changes arrive live through Realtime, so a check on one phone shows
 // on the other. In demo mode (?demo=1) they are window.CareNestData.checklistTasks (js/data.js),
 // saved in this browser tab.
@@ -58,14 +60,27 @@
       title: r.title,
       notes: r.notes || "",
       done: Boolean(r.done),
+      createdBy: r.created_by || null,
       createdAt: Date.parse(r.created_at) || 0,
     };
+  }
+
+  // Demo mode has no accounts: the demo parent and the demo sitter each get a fixed id, so the
+  // same rule as signed in applies (the parent edits any to-do, the sitter only their own).
+  const DEMO_PARENT_ID = "demo-parent";
+  const DEMO_SITTER_ID = "demo-sitter";
+  const EDIT_REFUSED = "Only a parent or the person who added this to-do can edit it.";
+  const GONE = "This to-do is no longer here. Reload the page.";
+
+  function mayEdit(task, role, userId) {
+    if (role === "parent") return true;
+    return Boolean(userId && task.createdBy && task.createdBy === userId);
   }
 
   // ---------------------------------------------------------------- data access
 
   // Demo: this tab's sample family. A family saved before the Checklist existed starts empty.
-  function demoBackend() {
+  function demoBackend(userId) {
     const list = () => {
       const data = window.CareNestData;
       if (!Array.isArray(data.checklistTasks)) data.checklistTasks = [];
@@ -86,16 +101,24 @@
         return list().filter((t) => t.date === date).map((t) => Object.assign({}, t));
       },
       async add(values) {
-        const task = Object.assign({ id: newId(), done: false, createdAt: Date.now() }, values);
+        const task = Object.assign({ id: newId(), done: false, createdBy: userId, createdAt: Date.now() }, values);
         list().push(task);
         save(() => list().splice(list().indexOf(task), 1));
       },
       async setDone(id, done) {
         const task = list().find((t) => t.id === id);
-        if (!task) throw Object.assign(new Error("This to-do is no longer here. Reload the page."), { friendly: true });
+        if (!task) throw Object.assign(new Error(GONE), { friendly: true });
         const was = task.done;
         task.done = done;
         save(() => (task.done = was));
+      },
+      async edit(id, values, role) {
+        const task = list().find((t) => t.id === id);
+        if (!task) throw Object.assign(new Error(GONE), { friendly: true });
+        if (!mayEdit(task, role, userId)) throw Object.assign(new Error(EDIT_REFUSED), { friendly: true });
+        const was = { title: task.title, notes: task.notes };
+        Object.assign(task, values);
+        save(() => Object.assign(task, was));
       },
       subscribe() {},
     };
@@ -109,7 +132,7 @@
       async load(date) {
         const { data: rows, error } = await client
           .from("checklist_tasks")
-          .select("id, task_date, child_id, title, notes, done, created_at")
+          .select("id, task_date, child_id, title, notes, done, created_by, created_at")
           .eq("household_id", householdId)
           .eq("task_date", date)
           .order("created_at", { ascending: true });
@@ -130,8 +153,23 @@
         const result = await client.from("checklist_tasks").update({ done }).eq("id", id).select("id");
         if (result.error) throw result.error;
         if (!result.data || !result.data.length) {
-          throw Object.assign(new Error("This to-do is no longer here. Reload the page."), { friendly: true });
+          throw Object.assign(new Error(GONE), { friendly: true });
         }
+      },
+      // Only the changed fields of title and notes, so an untouched field never overwrites a
+      // newer value saved by someone else. 42501 is the database's who-may-edit check (or a lost
+      // grant).
+      async edit(id, values) {
+        const result = await client
+          .from("checklist_tasks")
+          .update(values)
+          .eq("id", id)
+          .select("id");
+        if (result.error) {
+          if (result.error.code === "42501") throw Object.assign(new Error(EDIT_REFUSED), { friendly: true });
+          throw result.error;
+        }
+        if (!result.data || !result.data.length) throw Object.assign(new Error(GONE), { friendly: true });
       },
       // Filtered to the active family (RLS alone would pass every family the caller is in).
       // There is no DELETE listener: nobody can delete a to-do (no grant, no policy), and one only
@@ -286,16 +324,42 @@
 
   // ---------------------------------------------------------------- the card
 
-  function rowHtml(task, kids) {
+  // The row while it is being edited: the title and notes as fields, with Save and Cancel. The
+  // same limits as the New Task sheet. `draft` holds what was typed, so a live reload keeps it.
+  function editRowHtml(task, draft) {
+    const id = esc(task.id);
+    return `<li class="todo-row is-editing" data-todo-row="${id}">
+      <form class="todo-edit-form" data-todo-edit-form="${id}" novalidate>
+        <div class="todo-field">
+          <label class="todo-label" for="todo-edit-title-${id}">Task name <span class="todo-required" aria-hidden="true">*</span></label>
+          <input class="todo-input" id="todo-edit-title-${id}" name="title" type="text" maxlength="${TITLE_MAX}" autocomplete="off" required value="${esc(draft.title)}" aria-describedby="todo-edit-error-${id}" />
+        </div>
+        <div class="todo-field">
+          <div class="todo-label-row"><label class="todo-label" for="todo-edit-notes-${id}">Notes</label><span class="todo-optional">Optional</span></div>
+          <textarea class="todo-input todo-notes-input" id="todo-edit-notes-${id}" name="notes" rows="2" maxlength="${NOTES_MAX}">${esc(draft.notes)}</textarea>
+        </div>
+        <p class="form-error" id="todo-edit-error-${id}" role="alert"${draft.error ? "" : " hidden"}>${esc(draft.error || "")}</p>
+        <div class="todo-edit-actions">
+          <button type="button" class="todo-edit-cancel" data-todo-edit-cancel>Cancel</button>
+          <button type="submit" class="todo-edit-save" data-todo-edit-save${draft.saving || !clean(draft.title, TITLE_MAX) ? " disabled" : ""}>${draft.saving ? "Saving…" : "Save"}</button>
+        </div>
+      </form>
+    </li>`;
+  }
+
+  function rowHtml(task, kids, editable) {
     const kid = task.childId ? kids.find((k) => k.id === task.childId) : null;
     const meta = [kid ? `For ${firstName(kid.name)}` : "", task.notes].filter(Boolean).join(" · ");
     const id = esc(task.id);
-    return `<li class="todo-row${task.done ? " is-done" : ""}">
+    const editBtn = editable
+      ? `<button type="button" class="todo-edit" data-todo-edit="${id}" aria-label="Edit ${esc(task.title)}">Edit</button>`
+      : "";
+    return `<li class="todo-row${task.done ? " is-done" : ""}" data-todo-row="${id}">
       <input class="todo-checkbox" type="checkbox" id="todo-${id}" data-todo-id="${id}"${task.done ? " checked" : ""} />
       <label class="todo-row-label" for="todo-${id}">
         <span class="todo-box" aria-hidden="true"><svg viewBox="0 0 20 20" width="14" height="14" focusable="false"><path d="M4.5 10.5 8.25 14 15.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
         <span class="todo-copy"><span class="todo-name">${esc(task.title)}</span>${meta ? `<span class="todo-meta">${esc(meta)}</span>` : ""}</span>
-      </label>
+      </label>${editBtn}
     </li>`;
   }
 
@@ -305,8 +369,13 @@
     const followToday = Boolean(options && options.followToday);
     let date = (options && options.date) || localDateKey(Date.now());
     const live = Boolean(!ctx.demo && ctx.client && ctx.household);
-    const backend = live ? liveBackend(ctx) : demoBackend();
+    const role = ctx.role || null;
+    const userId = live ? (ctx.user && ctx.user.id) || null : role === "parent" ? DEMO_PARENT_ID : DEMO_SITTER_ID;
+    const backend = live ? liveBackend(ctx) : demoBackend(userId);
+    const canEdit = (task) => mayEdit(task, role, userId);
     let tasks = [];
+    // The to-do being edited, if any: { id, title, notes, error, saving }. One at a time.
+    let editing = null;
     let loadSeq = 0;
     let reloadTimer = null;
     let loaded = false;
@@ -346,7 +415,17 @@
       dateEl.hidden = date === today;
       const kids = familyChildren();
       const sorted = tasks.slice().sort((a, b) => a.createdAt - b.createdAt);
-      listEl.innerHTML = sorted.map((t) => rowHtml(t, kids)).join("");
+      // A live reload while editing keeps the form, what was typed, and where the focus was.
+      const active = document.activeElement;
+      const refocus = editing && active && listEl.contains(active) && active.id ? active.id : null;
+      if (editing && !sorted.some((t) => t.id === editing.id && canEdit(t))) editing = null;
+      listEl.innerHTML = sorted
+        .map((t) => (editing && t.id === editing.id ? editRowHtml(t, editing) : rowHtml(t, kids, canEdit(t))))
+        .join("");
+      if (refocus) {
+        const again = document.getElementById(refocus);
+        if (again) again.focus();
+      }
       listEl.hidden = !sorted.length;
       statusEl.textContent = sorted.length ? "" : date === today ? "No to-dos for today." : "No to-dos for this day.";
       statusEl.hidden = Boolean(sorted.length);
@@ -399,6 +478,119 @@
       } finally {
         box.disabled = false;
         if (backend.live) scheduleReload();
+      }
+    });
+
+    const editButtonFor = (id) =>
+      Array.from(listEl.querySelectorAll("[data-todo-edit]")).find((b) => b.dataset.todoEdit === id);
+    const editFormFor = (id) =>
+      Array.from(listEl.querySelectorAll("[data-todo-edit-form]")).find((f) => f.dataset.todoEditForm === id);
+
+    function startEdit(task) {
+      // `opened` is what the form started with: a save sends only the fields that differ from it.
+      const opened = { title: task.title, notes: task.notes || "" };
+      editing = { id: task.id, ...opened, opened, error: "", saving: false };
+      showError("");
+      render();
+      const form = editFormFor(task.id);
+      if (form) {
+        const input = form.elements.title;
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    }
+
+    // Back to the row, with the focus on its Edit button (or the list's first one if it is gone).
+    function endEdit(id) {
+      editing = null;
+      render();
+      const btn = editButtonFor(id) || listEl.querySelector("[data-todo-edit]") || addBtn;
+      btn.focus();
+    }
+
+    listEl.addEventListener("click", (event) => {
+      const editBtn = event.target.closest("[data-todo-edit]");
+      if (editBtn) {
+        const task = tasks.find((t) => t.id === editBtn.dataset.todoEdit);
+        if (task && canEdit(task)) {
+          if (editing && editing.saving) return;
+          startEdit(task);
+        }
+        return;
+      }
+      if (event.target.closest("[data-todo-edit-cancel]") && editing && !editing.saving) {
+        endEdit(editing.id);
+        announce("Edit cancelled.");
+      }
+    });
+
+    listEl.addEventListener("input", (event) => {
+      const form = event.target.closest("[data-todo-edit-form]");
+      if (!form || !editing) return;
+      editing.title = form.elements.title.value;
+      editing.notes = form.elements.notes.value;
+      form.querySelector("[data-todo-edit-save]").disabled = editing.saving || !clean(editing.title, TITLE_MAX);
+    });
+
+    listEl.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !editing || editing.saving) return;
+      if (!event.target.closest("[data-todo-edit-form]")) return;
+      event.preventDefault();
+      endEdit(editing.id);
+      announce("Edit cancelled.");
+    });
+
+    listEl.addEventListener("submit", async (event) => {
+      const form = event.target.closest("[data-todo-edit-form]");
+      if (!form) return;
+      event.preventDefault();
+      if (!editing || editing.saving) return;
+      const id = editing.id;
+      const title = clean(form.elements.title.value, TITLE_MAX);
+      const notes = clean(form.elements.notes.value, NOTES_MAX);
+      const setFormError = (text) => {
+        editing.error = text;
+        const errorP = form.querySelector(".form-error");
+        errorP.textContent = text;
+        errorP.hidden = !text;
+      };
+      if (!title) {
+        setFormError("Please enter a task name.");
+        form.elements.title.focus();
+        return;
+      }
+      const task = tasks.find((t) => t.id === id);
+      const changes = {};
+      if (title !== clean(editing.opened.title, TITLE_MAX)) changes.title = title;
+      if (notes !== clean(editing.opened.notes, NOTES_MAX)) changes.notes = notes;
+      if (!Object.keys(changes).length) {
+        endEdit(id);
+        return;
+      }
+      editing.saving = true;
+      setFormError("");
+      const saveBtn = form.querySelector("[data-todo-edit-save]");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
+      try {
+        await backend.edit(id, changes, role);
+        if (task) Object.assign(task, changes);
+        endEdit(id);
+        announce("Task saved.");
+        if (backend.live) scheduleReload();
+      } catch (error) {
+        // Keep what was typed; say what went wrong.
+        if (!editing || editing.id !== id) return;
+        editing.saving = false;
+        const current = editFormFor(id);
+        if (!current) return;
+        current.querySelector("[data-todo-edit-save]").textContent = "Save";
+        current.querySelector("[data-todo-edit-save]").disabled = !clean(editing.title, TITLE_MAX);
+        editing.error = `Couldn't save your changes. ${friendly(error)}`;
+        const errorP = current.querySelector(".form-error");
+        errorP.textContent = editing.error;
+        errorP.hidden = false;
+        current.elements.title.focus();
       }
     });
 
