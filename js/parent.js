@@ -56,7 +56,7 @@
       if (data.isEmpty && !nudge) {
         document.querySelector(".parent-header").insertAdjacentHTML(
           "afterend",
-          `<p class="auth-status setup-nudge">Your sitter will see your child's schedule, care info, allergies, and emergency contacts once you add them. <a href="manage.html">Add family info</a></p>`
+          `<p class="auth-status setup-nudge">Your sitter will see your child's schedule, care info, allergies, and emergency contacts once you add them. <a href="manage.html">Add them in Family info</a></p>`
         );
       } else if (!data.isEmpty && nudge) nudge.remove();
     }
@@ -256,9 +256,9 @@
         titleEl.textContent = st.noPlan
           ? "No schedule yet"
           : `${sitterName()} hasn't started today's shift`;
-        detail.textContent = st.noPlan
-          ? "Add tasks in Family info so your sitter can start a shift."
-          : "You'll see it here as soon as the shift starts.";
+        // A static link (no interpolated text), so innerHTML is safe here.
+        if (st.noPlan) detail.innerHTML = '<a href="manage.html">Add tasks in Family info</a> so your sitter can start a shift.';
+        else detail.textContent = "You'll see it here as soon as the shift starts.";
       } else {
         titleEl.textContent =
           phase === "ended" ? "The shift has ended" : `${st.visit.startedByName} is with ${childFirst()}`;
@@ -308,7 +308,7 @@
       const rows = live ? scheduleRows(st) : data.schedule.map((t) => ({ id: t.id, title: t.title, time: t.time || "", check: null }));
       const focusedId = document.activeElement && document.activeElement.dataset.check;
       if (!rows.length) {
-        taskList.innerHTML = `<li class="parent-task"><p class="people-sub">No tasks yet. <a href="manage.html">Add tasks</a></p></li>`;
+        taskList.innerHTML = `<li class="parent-task"><p class="people-sub">No tasks yet. <a href="manage.html">Add tasks in Family info</a></p></li>`;
         return;
       }
       taskList.innerHTML = rows

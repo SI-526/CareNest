@@ -6472,6 +6472,20 @@ body[data-page="profile"] .secondary-main {
   opacity: 0.6;
 }
 
+/* SI-84: the parent's Family info button at the top of the Children list (the Profile row in a
+   white card). */
+.children-family-info {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.children-family-info:hover .profile-settings-title {
+  text-decoration: underline;
+}
+
 /* Account panel (js/auth.js): no card, the buttons sit on Cloud as in Figma. */
 .profile-page .account-slot {
   scroll-margin-top: 24px;

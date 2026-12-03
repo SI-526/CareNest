@@ -25,7 +25,10 @@ and Parent preview follow. In demo mode both buttons stay on the device: Log out
 resets this tab's sample data, and the email is a sample `@example.com` address made from the demo name. The children,
 the schedule, care info (Good to know, food and allergies, emergency steps) and contacts come from
 the family space in Supabase (`js/family-data.js` loads them into the shape `js/data.js` defines);
-parents edit them on `manage.html` ("Family info" in the parent nav).
+parents edit them on `manage.html` ("Family info"). Family info is not a nav tab: a parent reaches it
+from the "Family info" button at the top of their Children tab (SI-84), the Family info row on Profile, and
+in-page links, which all name it "Family info" (for example "Add it in Family info", "Add tasks in Family info").
+Sitters never see the button.
 The Children tab (`children.html`, both roles, Figma 210:155) shows one card per family the
 signed-in person belongs to: the family name, a Next Sit tag (Teal when the sit is under way,
 today, or tomorrow; grey when it is later; "No Scheduled Sits" with none), the primary contact,
@@ -34,7 +37,7 @@ any severe allergies (or "No children added yet."). Each card's header stays pin
 while that family's children scroll under it (SI-68). The current family (the one the family bar
 at the top has picked, which every other tab, the Care Log included, shows) comes first; the
 others follow by their next sit, soonest first, then families with no sit by name. Only the
-current family's card is live and has a parent's controls (Add a child, Family info, and the
+current family's card is live and has a parent's controls (Add a child and the
 "Shared by the whole family" editors under that card); each other family is read once, read only,
 when the list opens, and one that fails to load shows its own "Try again" without blanking the
 rest. Opening a child of another family (`children.html?child=<id>&family=<id>`) makes that family
