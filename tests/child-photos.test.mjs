@@ -408,6 +408,9 @@ test("no signed upload URL, so the 10 per child cap holds", async () => {
 
 test("a sitter or another family cannot copy or move a child photo", async () => {
   const path = await uploadOk(A.mom, A.hh, A.x);
+  // The row points at it, so the sitter can read the source: only the INSERT policy refuses them.
+  await setPhoto(A.mom, A.x, path);
+  assert.ok(await canDownload(A.sitter, path), "the sitter can read the source");
   const attempts = [
     [A.sitter, childPath(A.hh, A.x), "sitter, same folder"],
     [A.sitter, childPath(A.hh, A.y), "sitter, sibling's folder"],

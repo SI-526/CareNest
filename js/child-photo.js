@@ -218,6 +218,9 @@
   // the hourly server sweep removes, and until then only parents can read it.
   async function removeStale(client, householdId, childId, keepPath, oldPath) {
     const folder = `${householdId}/${childId}`;
+    // Read the clock before listing: a tab frozen during list() must not make another parent's
+    // in-flight upload look old.
+    let nowMs = Date.now();
     let files = [];
     try {
       const { data } = await client.storage.from(BUCKET).list(folder, { limit: 100 });
@@ -225,7 +228,21 @@
     } catch (e) {
       /* best effort: the old path is still removed */
     }
-    await removeObjects(client, staleObjects(files, folder, keepPath, oldPath, Date.now()));
+    nowMs = capByKeepFile(files, folder, keepPath, nowMs);
+    await removeObjects(client, staleObjects(files, folder, keepPath, oldPath, nowMs));
+  }
+
+  // Pure: the keep file was just uploaded, so its server created_at is close to server time. If
+  // the listing has it with a readable created_at, use at most that plus a minute, so a device
+  // clock running fast cannot make another parent's in-flight upload look old.
+  function capByKeepFile(files, folder, keepPath, nowMs) {
+    if (!keepPath) return nowMs;
+    for (const file of files || []) {
+      if (!file || `${folder}/${file.name}` !== keepPath) continue;
+      const created = Date.parse(file.created_at);
+      if (Number.isFinite(created)) return Math.min(nowMs, created + 60 * 1000);
+    }
+    return nowMs;
   }
 
   // Best effort, never throws. A leftover object no row points at is readable only by the
@@ -271,6 +288,7 @@
     show,
     save,
     staleObjects,
+    capByKeepFile,
     removeObjects,
     removeChildFolder,
   };

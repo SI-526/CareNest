@@ -783,12 +783,12 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   is the old photo, so another parent's upload in progress is not deleted). The sitter loses the
   old photo as soon as the row changes, even if that delete fails, and the hourly child photo
   sweep (see "Photo cleanup") deletes any file no child points at once it is an hour old, so
-  leftovers never count against the 10 per child cap for long. Deleting a child first deletes every file in the
-  child's folder (best effort, while it can still be listed), then the row; if the row delete then
-  fails, the error says the child was not deleted but their photo was removed. Deleting the account as
-  a sole parent deletes those families' child photos first, and `delete_my_account()` refuses with
-  `child_photos_remaining` while one is left. Stock photos are demo data only (`js/data.js`) and
-  never stand in for a real family's child.
+  leftovers never count against the 10 per child cap for long. Deleting a child first deletes
+  every file in the child's folder (best effort, while it can still be listed), then the row; if
+  the row delete then fails, the error says the child was not deleted but their photo was
+  removed. Deleting the account as a sole parent deletes those families' child photos first,
+  and `delete_my_account()` refuses with `child_photos_remaining` while one is left. Stock
+  photos are demo data only (`js/data.js`) and never stand in for a real family's child.
 ## Deploying to a hosted Supabase project
 
 The migration does not depend on dashboard toggles, but two settings must match it:
@@ -902,8 +902,12 @@ at :32 runs `sweep_orphan_child_photos()`, which deletes up to 1000 objects of t
 `child-photos` bucket per run that no `children.photo_path` names and that are over an hour old
 (`child_photo_orphans()`), and `carenest-child-photo-cleanup-check` at :02 fails with
 `child_photo_cleanup_failed` while a request was rejected. Refused paths back off in
-`public.child_photo_sweep_failures`, and the bookkeeping is separate from the photos sweep's, so
-neither sweep ever names the other's bucket. Without the secrets it fails with
+`public.child_photo_sweep_failures`; to retry them at the next run,
+`update public.child_photo_sweep_failures set retry_at = now();`. A manual
+`select public.sweep_orphan_child_photos()` in the SQL editor settles the earlier requests itself,
+so after one, look at `last_status` in `public.child_photo_sweep_failures` rather than at the
+check job. The bookkeeping is separate from the photos sweep's, so neither sweep ever names the
+other's bucket. Without the secrets it fails with
 `child_photo_cleanup_not_configured`. Its deletes are permanent too; with the secrets already in
 place it starts at the next :32 after `db push`, so review what it will take before pushing:
 

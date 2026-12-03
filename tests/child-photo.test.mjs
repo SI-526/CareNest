@@ -205,3 +205,78 @@ test("save: replace and remove clean the child's folder, best effort, never thro
     delete globalThis.CareNestStore;
   }
 });
+
+// Review follow-up: the 10 minute guard must not be beaten by the device clock. save() with a
+// fake client whose list() sees the uploaded file (and can move a fake clock); Date.now is
+// replaced for the duration and restored after.
+async function saveWithClock({ clock, onList, listed }) {
+  const folder = `${HH}/${KID}`;
+  const calls = { removed: [], uploaded: null };
+  const client = {
+    from: () => ({ update: () => ({ eq: (_c, id) => ({ select: async () => ({ data: [{ id }], error: null }) }) }) }),
+    storage: {
+      from: () => ({
+        upload: async (path) => {
+          calls.uploaded = path;
+          return { data: { path }, error: null };
+        },
+        list: async () => {
+          if (onList) onList();
+          return { data: listed(calls.uploaded.slice(folder.length + 1)), error: null };
+        },
+        remove: async (paths) => {
+          calls.removed.push(...paths);
+          return { data: paths, error: null };
+        },
+      }),
+    },
+  };
+  const realNow = Date.now;
+  Date.now = () => clock.now;
+  globalThis.CareNestStore = { downscaleImageBlob: async () => new Blob([Uint8Array.from([0xff, 0xd8])], { type: "image/jpeg" }) };
+  try {
+    await photos.save({ client, householdId: HH, child: { id: KID, photoPath: null }, change: new Blob([]) });
+  } finally {
+    Date.now = realNow;
+    delete globalThis.CareNestStore;
+  }
+  return calls;
+}
+
+test("save: a device clock 30 minutes fast does not delete a file made 2 minutes before the new photo", async () => {
+  const server = NOW;
+  const clock = { now: server + 30 * 60_000 };
+  const calls = await saveWithClock({
+    clock,
+    listed: (keepName) => [
+      { name: keepName, created_at: new Date(server).toISOString() },
+      { name: name(5), created_at: new Date(server - 2 * 60_000).toISOString() },
+      { name: name(3), created_at: new Date(server - 60 * 60_000).toISOString() },
+    ],
+  });
+  assert.deepEqual(calls.removed, [`${HH}/${KID}/${name(3)}`], "only the hour-old leftover goes");
+});
+
+test("save: the clock is read before listing, so a slow or frozen list() does not age a young file", async () => {
+  const clock = { now: NOW };
+  const calls = await saveWithClock({
+    clock,
+    onList: () => {
+      clock.now += 20 * 60_000;
+    },
+    // The new photo is not in this listing, so only the clock read before list() protects name(5).
+    listed: () => [{ name: name(5), created_at: new Date(NOW - 60_000).toISOString() }],
+  });
+  assert.deepEqual(calls.removed, []);
+});
+
+test("capByKeepFile: caps now by the new photo's server time plus a minute, only when readable", () => {
+  const folder = `${HH}/${KID}`;
+  const keep = `${folder}/${name(1)}`;
+  const ahead = NOW + 30 * 60_000;
+  assert.equal(photos.capByKeepFile([{ name: name(1), created_at: new Date(NOW).toISOString() }], folder, keep, ahead), NOW + 60_000);
+  assert.equal(photos.capByKeepFile([{ name: name(1), created_at: new Date(NOW).toISOString() }], folder, keep, NOW), NOW);
+  assert.equal(photos.capByKeepFile([{ name: name(1), created_at: "bad" }], folder, keep, ahead), ahead);
+  assert.equal(photos.capByKeepFile([{ name: name(2), created_at: new Date(NOW).toISOString() }], folder, keep, ahead), ahead);
+  assert.equal(photos.capByKeepFile(null, folder, null, ahead), ahead);
+});
