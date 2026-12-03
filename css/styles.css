@@ -5282,9 +5282,9 @@ body[data-page="children"]:has(.children-header--detail) {
   outline-offset: 2px;
 }
 
-/* SI-68: the household for this care session stays pinned to the top while the children scroll
-   under it (js/children-page.js). It is the family card's own header, "The Thomas Family" and the
-   Next Sit tag (Figma 210:155), with the switcher beside it when the sitter has several families. */
+/* SI-68: each family card's header, "The Thomas Family" and the Next Sit tag (Figma 210:155),
+   stays pinned to the top while that family's children scroll under it (js/children-page.js).
+   One card per family; the cards stack 12px apart (.children-main gap). */
 .household-pin {
   position: sticky;
   top: 0;
@@ -5326,34 +5326,18 @@ body[data-page="children"]:has(.children-header--detail) {
   overflow-wrap: anywhere;
 }
 
-.household-pin-switch {
-  flex: none;
-  max-width: 45%;
-}
-
-.household-pin-switch select {
-  width: 100%;
-  min-height: 44px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--blue);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.household-pin-switch select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .children-header--detail {
   position: sticky;
   top: 0;
   z-index: 3;
   background: var(--card);
+}
+
+.family-card-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .family-card {
@@ -6684,8 +6668,7 @@ body[data-page="demo"] .auth-lede {
    the map screenshot are not shipped: food items get a Cloud icon tile, addresses a maps link.
    Parent add/edit dialogs reuse the Schedule Details sheet (.schedule-sheet, slice 2). */
 
-/* Children list: the household switcher drops under the family name when the row is short, so
-   "Next Sit" stays on one line as in 210:155. */
+/* Children list: the family card's title row; "Next Sit" stays on one line as in 210:155. */
 .household-pin {
   flex-wrap: wrap;
   row-gap: 8px;
@@ -6693,10 +6676,6 @@ body[data-page="demo"] .auth-lede {
 
 .household-pin-text {
   flex: 1 1 220px;
-}
-
-.household-pin-switch {
-  max-width: 100%;
 }
 
 .sit-tag {

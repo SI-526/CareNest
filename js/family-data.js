@@ -160,6 +160,31 @@
     };
   }
 
+  // No contact picked as primary in Family info: the first parent who shares their phone
+  // (account.html) stands in, so the sitter always has the family's number. contacts: toContact()ed.
+  function primaryContactOf(contacts, parentPhones) {
+    const sharingParent = (parentPhones || [])[0];
+    return (
+      contacts.find((c) => c.isPrimary) ||
+      (sharingParent
+        ? Object.assign(toContact({ id: `parent-${sharingParent.user_id}`, name: sharingParent.display_name || "Parent", role: "Parent", phone: sharingParent.phone }), { isParent: true })
+        : null)
+    );
+  }
+
+  function toAppointment(appointment) {
+    return {
+      id: appointment.id,
+      date: appointment.appointment_date,
+      start_time: formatTaskTime(appointment.start_time),
+      end_time: formatTaskTime(appointment.end_time),
+      note: appointment.note || "",
+      activities: Array.isArray(appointment.activities) ? appointment.activities : [],
+      // SI-75: which children the session is for (ids from data.children).
+      childIds: Array.isArray(appointment.child_ids) ? appointment.child_ids : [],
+    };
+  }
+
   // Overwrites every sample field in window.CareNestData so no sample content survives in a
   // signed-in session. Fields with no data source are emptied (see the PR's Decisions).
   function apply(ctx, rows) {
@@ -182,16 +207,7 @@
       address: "",
     };
     data.planId = plan ? plan.id : null;
-    data.appointments = (rows.appointments || []).map((appointment) => ({
-      id: appointment.id,
-      date: appointment.appointment_date,
-      start_time: formatTaskTime(appointment.start_time),
-      end_time: formatTaskTime(appointment.end_time),
-      note: appointment.note || "",
-      activities: Array.isArray(appointment.activities) ? appointment.activities : [],
-      // SI-75: which children the session is for (ids from data.children).
-      childIds: Array.isArray(appointment.child_ids) ? appointment.child_ids : [],
-    }));
+    data.appointments = (rows.appointments || []).map(toAppointment);
     // Open "Request Schedule" reminders. The requester's name comes from the household roster.
     data.scheduleRequests = (rows.scheduleRequests || []).map((request) => {
       const requester = members.find((m) => m.user_id === request.requested_by);
@@ -214,14 +230,7 @@
     const hospitalRow = contacts.find(isHospital);
     const people = contacts.filter((c) => !isHospital(c));
     data.contacts = people;
-    // No contact picked as primary in Family info: the first parent who shares their phone
-    // (account.html) stands in, so the sitter always has the family's number.
-    const sharingParent = (rows.parentPhones || [])[0];
-    data.primaryContact =
-      contacts.find((c) => c.isPrimary) ||
-      (sharingParent
-        ? Object.assign(toContact({ id: `parent-${sharingParent.user_id}`, name: sharingParent.display_name || "Parent", role: "Parent", phone: sharingParent.phone }), { isParent: true })
-        : null);
+    data.primaryContact = primaryContactOf(contacts, rows.parentPhones);
 
     // Only active tasks; archived ones live on in past shifts' check snapshots.
     data.schedule = sortTasks(plan ? (plan.tasks || []).filter((t) => !t.archived_at) : []).map((t) => ({
@@ -332,6 +341,59 @@
       appointments: appointments.data || [],
       scheduleRequests: (!scheduleRequests.error && scheduleRequests.data) || [],
       parentPhones: (!parentPhones.error && parentPhones.data) || [],
+    };
+  }
+
+  // The Children tab lists every family the caller belongs to (Figma 210:155), not only the
+  // active one. For each other family it reads, read only and once per page, what its card shows:
+  // the name, home address, primary contact, children with their food (for the Severe Allergies
+  // tag), and sessions (for the Next Sit tag). The same queries as fetchRows, filtered to that
+  // family's id; RLS lets a member read each family they belong to. Never touches
+  // window.CareNestData, which stays the active family's. Rejects on a failed read.
+  async function loadSummary(ctx, householdId) {
+    const client = ctx.client;
+    const [household, children, contacts, food, appointments, parentPhones] = await Promise.all([
+      client.from("households").select("id, name, home_address").eq("id", householdId).maybeSingle(),
+      client
+        .from("children")
+        .select("id, name, age_label, stage_label, pinned_note, position, created_at")
+        .eq("household_id", householdId)
+        .order("position", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true }),
+      client
+        .from("contacts")
+        .select("id, name, role, phone, address, position, is_primary")
+        .eq("household_id", householdId)
+        .order("position", { ascending: true })
+        .order("created_at", { ascending: true }),
+      client
+        .from("care_items")
+        .select("id, category, title, detail, severity, position, child_id")
+        .eq("household_id", householdId)
+        .eq("category", "food")
+        .order("position", { ascending: true })
+        .order("created_at", { ascending: true }),
+      client
+        .from("appointments")
+        .select("id, appointment_date, start_time, end_time, note, activities, child_ids")
+        .eq("household_id", householdId)
+        .gte("appointment_date", localDateKey(-1))
+        .order("appointment_date", { ascending: true })
+        .order("start_time", { ascending: true }),
+      client.rpc("household_parent_phones", { target_household_id: householdId }),
+    ]);
+    const error = household.error || children.error || contacts.error || food.error || appointments.error;
+    if (error) throw error;
+    if (!household.data) throw Object.assign(new Error("This family space could not be found."), { friendly: true });
+    if (parentPhones.error) console.warn("Parent phone numbers unavailable", parentPhones.error);
+    return {
+      id: household.data.id,
+      familyName: (household.data.name || "").trim(),
+      homeAddress: (household.data.home_address || "").trim(),
+      primaryContact: primaryContactOf((contacts.data || []).map(toContact), (!parentPhones.error && parentPhones.data) || []),
+      children: kids.fromRows(children.data || [], food.data || []),
+      appointments: (appointments.data || []).map(toAppointment),
     };
   }
 
@@ -485,5 +547,5 @@
     return ctx;
   });
 
-  window.CareNestFamily = { ready, subscribe, formatTaskTime, phoneHref, isHospital, HOSPITAL_ROLE };
+  window.CareNestFamily = { ready, subscribe, loadSummary, formatTaskTime, phoneHref, isHospital, HOSPITAL_ROLE };
 })();

@@ -22,12 +22,20 @@ right one. The Profile tab shows the signed-in account and signs out or deletes 
 the schedule, care info (Good to know, food and allergies, emergency steps) and contacts come from
 the family space in Supabase (`js/family-data.js` loads them into the shape `js/data.js` defines);
 parents edit them on `manage.html` ("Family info" in the parent nav).
-The Children tab (`children.html`, both roles) pins the current household (family name and next
-sit) to the top of the page while the list scrolls under it (SI-68), then shows the family card
-(primary contact, phone, and home address) and each child, with their age, stage, pinned note, and
-any severe allergies. A sitter in several families switches household from the pinned card or the
-family bar without leaving the tab: the pin shows the new household at once and the previous
-family's children are cleared until the new family's load. Each child's page keeps the family name
+The Children tab (`children.html`, both roles, Figma 210:155) shows one card per family the
+signed-in person belongs to: the family name, a Next Sit tag (Teal when the sit is under way,
+today, or tomorrow; grey when it is later; "No Scheduled Sits" with none), the primary contact,
+phone, and home address, "Children (n)", and each child, with their age, stage, pinned note, and
+any severe allergies (or "No children added yet."). Each card's header stays pinned to the top
+while that family's children scroll under it (SI-68). The current family (the one the family bar
+at the top has picked, which every other tab, the Care Log included, shows) comes first; the
+others follow by their next sit, soonest first, then families with no sit by name. Only the
+current family's card is live and has a parent's controls (Add a child, Family info, and the
+"Shared by the whole family" editors under that card); each other family is read once, read only,
+when the list opens, and one that fails to load shows its own "Try again" without blanking the
+rest. Opening a child of another family (`children.html?child=<id>&family=<id>`) makes that family
+the current one first. Changing family with the family bar on this tab stays on the Children list.
+A parent (usually in one family) sees their one card. Each child's page keeps the family name
 pinned in its header. Tapping a child (`children.html?child=<id>`, Figma 2117:1549) shows, in
 white cards: that child's food and allergies, one row each with a Severe, Moderate, or Mild tag and
 a "Show details" button that unfolds the row's details (all folded when the page opens); the
@@ -363,7 +371,9 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   filters on that family's id. Realtime subscriptions do too, except the `task_checks` and
   `shift_events` listeners (no household column), which can only cause an extra reload of the
   shown family. A family switcher appears at the top of each page and on the Profile page once
-  there is more than one. Deleting an account leaves every family it is in and deletes only
+  there is more than one. The Children tab is the one page that lists every family at once: it
+  reads each other family's name, address, primary contact, children, food items, and sessions
+  with the same per-family queries (`loadSummary` in `js/family-data.js`), read only. Deleting an account leaves every family it is in and deletes only
   a family where it was the sole parent.
 - **Home address.** `households.home_address` is optional (empty when not set) and only parents write it. It is
   protected by the household's select policy, so only current members read it and a removed

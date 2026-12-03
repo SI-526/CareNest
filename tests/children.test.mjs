@@ -169,3 +169,27 @@ test("allergyTag: Severe and Mild as in Figma 2117:1549; Moderate keeps its own 
   assert.equal(kids.allergyTag(null), null);
   assert.equal(kids.allergyTag(undefined), null);
 });
+
+test("orderFamilies: the current family first, then the others by next sit, none last (Figma 210:155)", () => {
+  const fam = (id, name, appointments) => ({ id, name, appointments });
+  const thomas = fam("t", "Thomas family", [sit("2026-11-13", "3:00 PM", "7:00 PM")]);
+  const rivera = fam("r", "Rivera family", [sit("2026-11-07", "3:15 PM", "6:00 PM")]);
+  const kim = fam("k", "Kim family", []);
+  const adams = fam("a", "Adams family", [sit("2026-11-01", "3:00 PM", "4:00 PM")]); // only past sits
+  const mcd = fam("m", "McDonald family", [sit("2026-11-07", "9:00 AM", "10:00 AM")]);
+  const order = (list, active, now) => kids.orderFamilies(list, active, now || NOW).map((f) => f.id);
+  // The current family leads even with no sit; the rest by their next sit, then by name.
+  assert.deepEqual(order([kim, thomas, rivera, mcd, adams], "k"), ["k", "m", "r", "t", "a"]);
+  assert.deepEqual(order([kim, thomas, rivera, mcd, adams], "t"), ["t", "m", "r", "a", "k"]);
+  // A sit under way overnight (yesterday's date) counts as the soonest.
+  const night = fam("n", "Night family", [sit("2026-11-06", "7:00 PM", "1:00 AM")]);
+  assert.deepEqual(order([rivera, night], "x", new Date(2026, 10, 7, 0, 30)), ["n", "r"]);
+  // An unknown current id, an empty list, and no list at all.
+  assert.deepEqual(order([kim, rivera], "nope"), ["r", "k"]);
+  assert.deepEqual(kids.orderFamilies([], "t"), []);
+  assert.deepEqual(kids.orderFamilies(undefined, "t"), []);
+  // A copy: the input order is untouched.
+  const input = [kim, rivera];
+  kids.orderFamilies(input, "r", NOW);
+  assert.deepEqual(input.map((f) => f.id), ["k", "r"]);
+});

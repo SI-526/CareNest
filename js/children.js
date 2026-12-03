@@ -138,9 +138,8 @@
     return new Date(y, m - 1, d);
   }
 
-  // The family's next sit, for the tag on the family card. A sit still under way today counts.
-  // Returns { text, soon } (soon: today or tomorrow, shown highlighted), or null for none.
-  function nextSit(appointments, now) {
+  // Every sit still to come or under way, earliest first, as { date, start, end } (minutes).
+  function upcomingSits(appointments, now) {
     const current = now || new Date();
     const today = localKey(current);
     const nowMinutes = current.getHours() * 60 + current.getMinutes();
@@ -148,13 +147,22 @@
     // An end before the start ends the next day (SI-80): yesterday's 7:00 PM - 1:00 AM sit is
     // still under way at 12:30 AM, and today's is until 1:00 AM tomorrow.
     const overnight = (item) => item.end !== null && item.end < item.start;
-    const upcoming = (appointments || [])
+    return (appointments || [])
       .map((item) => ({ date: item.date, start: minutesOf(item.start_time), end: minutesOf(item.end_time) }))
       .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date || "") && item.start !== null)
       .filter((item) => item.date > today
         || (item.date === today && (overnight(item) || (item.end === null ? item.start : item.end) > nowMinutes))
         || (item.date === yesterday && overnight(item) && item.end > nowMinutes))
       .sort((a, b) => (a.date === b.date ? a.start - b.start : a.date < b.date ? -1 : 1));
+  }
+
+  // The family's next sit, for the tag on the family card. A sit still under way today counts.
+  // Returns { text, soon } (soon: under way, today, or tomorrow, shown Teal), or null for none.
+  function nextSit(appointments, now) {
+    const current = now || new Date();
+    const today = localKey(current);
+    const yesterday = localKey(new Date(current.getFullYear(), current.getMonth(), current.getDate() - 1));
+    const upcoming = upcomingSits(appointments, current);
     const next = upcoming[0];
     if (!next) return null;
     if (next.date === yesterday) return { text: `Now until ${clock(next.end)}`, soon: true };
@@ -164,6 +172,26 @@
     if (next.date === tomorrow) return { text: `Tomorrow ${time}`, soon: true };
     const day = fromKey(next.date).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
     return { text: `${day} at ${time}`, soon: false };
+  }
+
+  // The Children tab's family cards (Figma 210:155), in order: the family the app is on (the
+  // family bar's choice) first, then the others by their next sit, soonest first, and families
+  // with no sit to come last, by name. families: [{ id, name, appointments }]. Returns a copy.
+  function orderFamilies(families, activeId, now) {
+    const current = now || new Date();
+    const keyed = (families || []).map((family) => {
+      const next = upcomingSits(family.appointments, current)[0];
+      return { family, key: next ? `${next.date} ${String(next.start).padStart(4, "0")}` : null };
+    });
+    const rank = (entry) => (entry.family.id === activeId ? 0 : entry.key ? 1 : 2);
+    return keyed
+      .sort((a, b) => {
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        if (a.key !== b.key && a.key && b.key) return a.key < b.key ? -1 : 1;
+        const byName = String(a.family.name || "").localeCompare(String(b.family.name || ""));
+        return byName || String(a.family.id).localeCompare(String(b.family.id));
+      })
+      .map((entry) => entry.family);
   }
 
   function foodItem(row) {
@@ -267,6 +295,7 @@
     allergyTag,
     hasAnyInfo,
     nextSit,
+    orderFamilies,
     fromRows,
     flatten,
     findChild,

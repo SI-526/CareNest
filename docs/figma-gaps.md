@@ -92,6 +92,29 @@ Each item: what Figma shows, what the app does today, and what it would take.
     were done in slice 4 (below). The card edge uses the
     `#EDEDED` swatch, not the file's `#DFE0E9` variable (see Colors).
 
+## Children list
+
+- [x] **Every family on the Children list (alignment slice 5)** [210:155]
+  - Figma: one card per family, stacked 12px apart: family name, a Next Sit tag (Teal for
+    "Tomorrow 3:00 PM", grey for "Friday, Oct 9 at 3:00 PM" and "No Scheduled Sits"), primary
+    contact and relation, phone, address, "Children (n)", then the child rows. No family switcher
+    inside a card.
+  - App: built as drawn (`js/children-page.js`, `loadSummary` in `js/family-data.js`,
+    `orderFamilies` in `js/children.js`). The in-card household dropdown is gone; the top family
+    bar stays and still picks the family every other tab shows. "Soon" (Teal) is a sit under way,
+    today, or tomorrow; anything later is grey (`nextSit`, unchanged). Order: the current family
+    first, then the others by next sit, soonest first, then families with no sit by name.
+  - Still different: (1) the frame looks ordered purely by next sit; the app keeps the current
+    family first so the card the parent controls and the family bar's choice lead. (2) Only the
+    current family's card is live (Realtime) and has a parent's controls; the others are read once
+    when the list opens and refresh on the next visit. (3) "Shared by the whole family" (parents)
+    stays with the current family, under its card, so a child's "View all" anchor
+    (`#family-wide-title`) still lands. (4) Opening a child of another family switches to that
+    family first (`&family=<id>` on its link), so the child's page, Care Log, and Home all show
+    it. (5) A card that fails to load says so with "Try again"; the rest of the page still shows.
+    (6) The primary contact's role is the stored contact role ("Parent"), not "Mom" or "Dad", and
+    the address is the full stored address, as before.
+
 ## A child's page
 
 - [x] **Allergy rows, preferences, contacts, Good to Know (alignment slice 4)** [2117:1549,
