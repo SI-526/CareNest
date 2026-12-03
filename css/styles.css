@@ -3377,52 +3377,9 @@ a.danger-btn {
   display: none;
 }
 
-.parent-task-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.parent-task {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line-soft);
-}
-
-.parent-task:first-child {
-  border-top: 0;
-}
-
-.parent-task-main {
-  min-width: 0;
-  flex: 1 1 180px;
-}
-
-.parent-task-title {
-  margin: 0;
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.parent-task-time {
-  color: var(--grey);
-  font-weight: var(--weight-medium);
-  font-size: var(--text-sm);
-  margin-right: 6px;
-}
-
 .parent-task-btn {
   width: auto;
   padding: 6px 14px;
-}
-
-.parent-task.is-done .parent-task-title::before {
-  content: "\2713\00a0";
-  color: var(--success);
 }
 
 .feed-remove {
@@ -5909,10 +5866,6 @@ body[data-page="parent"] .day-progress {
 
 body[data-page="parent"] .day-progress::-webkit-progress-bar {
   background: var(--line);
-}
-
-body[data-page="parent"] .parent-task-list {
-  padding: 0 8px;
 }
 
 /* Photos sits in a card like Care log: the title inside, the empty note flat on that card. */
@@ -10814,6 +10767,12 @@ body.parent-album #photos-fold > summary {
 @media (min-width: 768px) {
   body[data-page="home"] .page-main {
     display: flex;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  /* The parent's Home uses the same centred column as the sitter's. */
+  body[data-page="parent"] .parent-main {
     max-width: 720px;
     margin: 0 auto;
   }

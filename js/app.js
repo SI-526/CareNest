@@ -123,8 +123,40 @@
       renderContacts(contactsEl);
       onFamilyChange(() => renderContacts(contactsEl));
     }
+    // Today's Schedule: the sitter's rows, read-only for a parent (renderSchedule's parent mode).
+    const scheduleEl = document.getElementById("schedule-list");
+    if (scheduleEl) {
+      renderSchedule(scheduleEl);
+      shift.subscribe(() => renderSchedule(scheduleEl));
+      onFamilyChange(() => renderSchedule(scheduleEl));
+      initScheduleClock();
+      initParentCheck(scheduleEl);
+    }
     const todoEl = document.getElementById("todo-panel");
     if (todoEl && window.CareNestTodos) window.CareNestTodos.mount(todoEl, { ctx, followToday: true });
+  }
+
+  // A parent's "Mark done" on a schedule row (no photo), shown during a live shift outside demo.
+  function initParentCheck(el) {
+    const errorEl = document.getElementById("parent-error");
+    el.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-parent-check]");
+      if (!btn) return;
+      const taskId = btn.dataset.parentCheck;
+      const task = data.schedule.find((t) => t.id === taskId);
+      btn.disabled = true;
+      if (errorEl) errorEl.hidden = true;
+      try {
+        await shift.checkTask(taskId);
+        announce(`${task ? task.title : "Task"} marked done.`);
+      } catch (err) {
+        btn.disabled = false;
+        if (errorEl) {
+          errorEl.textContent = shift.errorMessage(err);
+          errorEl.hidden = false;
+        }
+      }
+    });
   }
 
   // A meal row's allergy tag and details (SI-92): Home tasks are for every child in the family.
@@ -909,6 +941,8 @@
 
     const st = shift.state;
     const shiftActive = st.active;
+    // parent.html shows the same rows read-only: no check-off sheet, no "Check-off details".
+    const asParent = page === "parent";
     const lockNote = document.getElementById("schedule-locked");
     if (lockNote) {
       const text = lockText(st);
@@ -924,13 +958,17 @@
 
     if (!items.length) {
       // Home's "Today's Schedule" (Figma 153:5), the only page that lists the timed checks.
-      el.innerHTML = '<li><div class="empty-state checklist-empty"><p>Nothing on today’s schedule.</p></div></li>';
+      el.innerHTML = asParent
+        ? '<li><div class="empty-state checklist-empty"><p>No tasks yet. <a href="manage.html">Add tasks in Family info</a></p></div></li>'
+        : '<li><div class="empty-state checklist-empty"><p>Nothing on today’s schedule.</p></div></li>';
       return;
     }
 
     const timeline = scheduleTimeline(items);
     el.dataset.timelineKey = timelineKey(timeline);
-    const focusedId = el.contains(document.activeElement) ? document.activeElement.dataset.scheduleId : null;
+    const focusedEl = el.contains(document.activeElement) ? document.activeElement : null;
+    const focusedId = focusedEl ? focusedEl.dataset.scheduleId || focusedEl.dataset.parentCheck : null;
+    const focusedCheck = Boolean(focusedEl && focusedEl.dataset.parentCheck);
 
     el.innerHTML = timeline
       .map(({ item, state }, index) => {
@@ -967,7 +1005,11 @@
 
         const completeButton = item.completed
           ? ""
-          : `<button type="button" class="check-btn" data-complete-id="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.title)} as complete"${shiftActive ? "" : ` disabled aria-describedby="schedule-locked"`}>
+          : asParent
+            ? shiftActive && !shift.demo
+              ? `<button type="button" class="photo-source-btn parent-task-btn" data-parent-check="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.title)} done (no photo)">Mark done</button>`
+              : ""
+            : `<button type="button" class="check-btn" data-complete-id="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.title)} as complete"${shiftActive ? "" : ` disabled aria-describedby="schedule-locked"`}>
               <img src="assets/check.svg" alt="" width="24" height="24" />
             </button>`;
 
@@ -1002,7 +1044,7 @@
               </button>
               ${completeButton}
             </div>
-            <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>${instructionsHtml(item, meal ? window.CareNestMealAllergies.mealDetailHtml(meal.children, panelId) : "", notesInSummary)}</div>
+            <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>${instructionsHtml(item, meal ? window.CareNestMealAllergies.mealDetailHtml(meal.children, panelId) : "", notesInSummary, asParent)}</div>
             ${divider}
           </li>`;
       })
@@ -1031,7 +1073,9 @@
     });
 
     if (focusedId) {
-      const again = Array.from(el.querySelectorAll("[data-schedule-id]")).find((b) => b.dataset.scheduleId === focusedId);
+      // A parent's "Mark done" goes away once the task is checked: focus moves to its row.
+      const check = focusedCheck && Array.from(el.querySelectorAll("[data-parent-check]")).find((b) => b.dataset.parentCheck === focusedId);
+      const again = check || Array.from(el.querySelectorAll("[data-schedule-id]")).find((b) => b.dataset.scheduleId === focusedId);
       if (again) again.focus();
     }
 
@@ -1066,7 +1110,7 @@
 
   // What the parent wrote for the activity: its notes, where it is, and the care note. Notes the
   // open row already shows in full (notesInSummary) are not repeated here.
-  function instructionsHtml(item, mealHtml, notesInSummary) {
+  function instructionsHtml(item, mealHtml, notesInSummary, readOnly) {
     const parts = [];
     if (item.detail && !notesInSummary) parts.push(`<p class="schedule-panel-detail">${escapeHtml(item.detail)}</p>`);
     if (item.location) {
@@ -1083,7 +1127,7 @@
     }
     const empty = notesInSummary ? "" : `<p class="schedule-panel-empty">No additional instructions provided.</p>`;
     const body = (parts.length ? parts.join("") : empty) + (mealHtml || "");
-    const more = item.completed
+    const more = item.completed && !readOnly
       ? `<button type="button" class="schedule-more" data-schedule-more="${escapeHtml(item.id)}">Check-off details</button>`
       : "";
     return body + more;
