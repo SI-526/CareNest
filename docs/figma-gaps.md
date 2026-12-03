@@ -166,8 +166,10 @@ Each item: what Figma shows, what the app does today, and what it would take.
     Every fold on Home starts closed. At 768px and wider Home is one centred 720px column (no
     side column). The parent's Today page has the same card set and order (no parent Home frame
     in Figma), then Care log and Photos as closed folds with a count in the summary.
-  - Still different: the Figma frame shows the chick mascot in the welcome row (round 2, PR 4)
-    and child photos in the shift card (round 2, PR 2).
+  - Round 2 (Home, 4 of 4): the chick mascot replaces the initials avatar in the welcome row, on
+    the sitter's Home and the parent's Today page (Figma 153:5, 158:193, 2100:1316). The Profile
+    tab's empty identity shows it on a teal circle (316:2360).
+  - Still different: child photos in the shift card (round 2, PR 2).
   - The free-form to-do Checklist now sits right after Today's Schedule (slice 3, below).
 
 - [x] **Schedule order (alignment slice 2)** [238:687, 239:1560]

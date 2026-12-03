@@ -19,7 +19,7 @@ their sitter sees that phone on the Children page; the email is read-only), `inv
 session: signed out goes to `signin.html`, no family space goes to `onboarding.html`, a parent's
 home is `parent.html`, a sitter's is `index.html`, and a page for the other role redirects to the
 right one. The Profile tab (`profile.html`, both roles, Figma 316:2252 / 316:2360) shows the signed-in account: name and
-role, Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
+role (with no name or phone yet, the chick mascot on a teal circle and "Your profile"), Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
 (only with more than one family), Log out, and Delete my account and data (with a confirmation); a sitter's public profile form
 and Parent preview follow. In demo mode both buttons stay on the device: Log out ends the demo (as "Exit demo" does) and Delete
 resets this tab's sample data, and the email is a sample `@example.com` address made from the demo name. The children,
@@ -57,7 +57,7 @@ and set the home address and primary contact in Family info. Pages that list car
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
 The sitter's Home (`index.html`, Figma 153:5) has exactly the Figma cards, top to bottom: the
-Welcome row, Current Shift (or Your Next Shift), Emergency Contacts, What's important today, Today's
+Welcome row (the chick mascot, decorative, beside "Welcome <name>"; the parent's Today page has it too), Current Shift (or Your Next Shift), Emergency Contacts, What's important today, Today's
 Schedule, and the Checklist (then the localhost-only demo tools). On a wide screen they are one
 centred column. Allergies, Good to Know and What's next are no longer on Home: allergies and Good to
 Know are on each child's page, and the schedule's "Next" highlight shows the next activity.
