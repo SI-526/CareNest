@@ -218,9 +218,9 @@
   const mealTag = (activity) => { const children = mealChildren(activity); return children ? meals.mealTagHtml(children) : ""; };
   // Which meal rows are open, by session and activity, so a live re-render keeps them open.
   const openMeals = new Set();
-  // Figma: a 32px initials avatar with the first name underneath (photos are out of scope).
-  const personHtml = (name, extraClass) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}" aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
-  const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child")).join("");
+  // Figma: a 32px avatar (initials, photo over them once loaded: js/child-photo.js) with the first name underneath.
+  const personHtml = (name, extraClass, src) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}"${window.CareNestChildPhoto.attr({ photo: src, photoPath: src })} aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
+  const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child", "", window.CareNestChildPhoto.photoOf(child))).join("");
   // Appointments and tasks hang off a plan, but onboarding doesn't create one. A family's first
   // booking or task makes it here, so a save never depends on a plan that isn't there yet.
   async function ensurePlanId(ctx) {
@@ -256,7 +256,7 @@
     const people = '<div class="schedule-people" data-current-children></div>';
     const caregiver = sharedSitter && sharedSitter.display_name || data.babysitter && data.babysitter.name || "Caregiver";
     const current = editable
-      ? `<section class="current-shift-card current-session-card"><div class="current-session-title"><div><p class="schedule-card-title">Current Session</p><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p></div><button type="button" class="schedule-icon-button" data-edit-schedule aria-label="Edit current session">${ICONS.cardEdit}</button></div><div class="current-session-people"><div><strong>Children</strong>${people}</div><span class="current-session-divider" aria-hidden="true"></span><div><strong>Caregiver</strong><div class="schedule-people">${personHtml(caregiver, "schedule-avatar--sitter")}</div></div></div>${caregiverDetails()}</section>`
+      ? `<section class="current-shift-card current-session-card"><div class="current-session-title"><div><p class="schedule-card-title">Current Session</p><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p></div><button type="button" class="schedule-icon-button" data-edit-schedule aria-label="Edit current session">${ICONS.cardEdit}</button></div><div class="current-session-people"><div><strong>Children</strong>${people}</div><span class="current-session-divider" aria-hidden="true"></span><div><strong>Caregiver</strong><div class="schedule-people">${personHtml(caregiver, "schedule-avatar--sitter", window.CareNestChildPhoto.demoSrc(caregiver))}</div></div></div>${caregiverDetails()}</section>`
       : `<section class="current-shift-card current-shift-card--sitter"><p class="schedule-card-title">Current Shift</p><div class="current-shift-details"><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p>${people}</div></section>`;
     return `<section class="schedule-page${editable ? " schedule-page--parent" : ""}" data-schedule-page data-parent="${editable}" data-today="${today}" data-appointments="${esc(JSON.stringify(appointments))}">
       <header class="schedule-topnav"><h1>Schedule</h1></header>
@@ -310,7 +310,7 @@
     const empty = !name && !phone;
     const avatar = empty
       ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/icon-account-circle.svg" alt=""></span>'
-      : `<span class="profile-id-avatar" aria-hidden="true">${esc(initials(name || "?"))}</span>`;
+      : `<span class="profile-id-avatar"${window.CareNestChildPhoto.nameAttr(name)} aria-hidden="true">${esc(initials(name || "?"))}</span>`;
     // The demo is not a real sign-in: match the yellow banner (js/auth.js) instead of "Signed in".
     const status = ctx && ctx.demo ? "Demo account, not signed in" : "Signed in";
     const identity = `<header class="profile-identity">${avatar}<div><h1>${empty ? "Your profile" : esc(name)}</h1><p>${empty ? status : `${isParent ? "Parent" : "Sitter"} · ${status}`}</p></div></header>`;
@@ -688,7 +688,7 @@
       const minDate = existing && existing.date < today ? existing.date : today;
       const startValue = inputTime(existing && existing.start_time, "15:00");
       const endValue = inputTime(existing && existing.end_time, "19:00");
-      const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar" aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
+      const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
       const childrenGroup = kids.length
         ? `<div class="schedule-child-choices" role="group" aria-label="Children for this session">${kids.map((child) => childChip(child, "data-session-child", sessionIds.includes(child.id))).join("")}</div>`
         : '<p class="schedule-session-empty">No children added yet. Add them on the Children tab.</p>';
@@ -865,12 +865,19 @@
               : await ctx.client.from("appointments").insert({ household_id: ctx.household.id, plan_id: await ensurePlanId(ctx), ...fields }).select("id").single();
             if (result.error && result.error.code === "23505") return showError("There's already a session starting at that time on this day.");
             if (result.error && result.error.code === "23P01") {
-              // detail names the other session: {"date","start_time","end_time"}.
+              // The constraint (appointments_no_overlap) does not say which session clashed, so
+              // read the plan's sessions from the day before to the day after and find it here.
               let other = null;
-              try { other = JSON.parse(result.error.details || ""); } catch { other = null; }
-              return showError(other && other.date && other.start_time && other.end_time
-                ? overlapMessage({ date: other.date, start_time: formatTime(other.start_time), end_time: formatTime(other.end_time) })
-                : "This overlaps another session. Reload the page to see it.");
+              try {
+                const near = await ctx.client.from("appointments").select("id, plan_id, appointment_date, start_time, end_time").eq("household_id", ctx.household.id).gte("appointment_date", addDays(item.date, -1)).lte("appointment_date", addDays(item.date, 1)).order("appointment_date").order("start_time");
+                const rows = near.error ? [] : near.data || [];
+                const planId = (existing && (rows.find((row) => row.id === existing.id) || {}).plan_id) || await ensurePlanId(ctx);
+                other = rows
+                  .filter((row) => row.plan_id === planId && !(existing && row.id === existing.id))
+                  .map((row) => ({ date: row.appointment_date, start_time: formatTime(row.start_time), end_time: formatTime(row.end_time) }))
+                  .find((row) => sessionsOverlap(draft, sessionTimes(row))) || null;
+              } catch { other = null; }
+              return showError(other ? overlapMessage(other) : "This overlaps another session. Reload the page to see it.");
             }
             if (result.error) throw result.error;
             // RLS turns a refused or vanished update into zero rows, not an error.

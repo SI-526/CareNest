@@ -811,7 +811,7 @@
       .map((child) => {
         const name = kids.displayName(child);
         const age = String(child.age || "").trim();
-        return `<li><span class="care-log-avatar care-log-avatar--sm" aria-hidden="true">${escapeHtml(kids.initials(name))}</span><span class="care-log-strip-name">${escapeHtml(name)}</span>${
+        return `<li><span class="care-log-avatar care-log-avatar--sm"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${escapeHtml(kids.initials(name))}</span><span class="care-log-strip-name">${escapeHtml(name)}</span>${
           age ? `<span class="care-log-age-chip">${escapeHtml(age)}</span>` : ""
         }</li>`;
       })

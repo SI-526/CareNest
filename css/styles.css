@@ -11019,6 +11019,45 @@ body[data-page="profile"] .account-panel .danger-btn {
   text-align: left;
 }
 
+/* Avatar photos (js/child-photo.js): the photo covers the initials once it has loaded; until then,
+   and when it fails, the initials show. Figma's portraits put the face in the upper third. */
+[data-photo] {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-photo] > .avatar-photo,
+.child-photo-control .child-avatar > .avatar-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: center 25%;
+  opacity: 0;
+}
+
+[data-photo].has-photo > .avatar-photo,
+.child-photo-control .child-avatar.has-photo > .avatar-photo {
+  opacity: 1;
+}
+
+.child-photo-control {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.child-photo-control .child-avatar {
+  position: relative;
+  overflow: hidden;
+}
+
+.child-photo-control [hidden] {
+  display: none;
+}
+
 /* ---------- Home: Figma 153:5 card set, extras folded (round 2) ---------- */
 /* Shared chevron for Home's folds: the day-note chevron (24px keyboard_arrow, drawn in CSS). */
 .emergency-fold > summary,
