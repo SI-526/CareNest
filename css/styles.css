@@ -6096,6 +6096,124 @@ body[data-page="home"] .shift-status {
   line-height: 18px;
 }
 
+/* SI-98: Home's schedule in time order. The next activity is tinted with a "Next" tag (not colour
+   alone), past ones are muted, and each row opens to the parent's instructions. */
+#checklist .schedule-row.is-next .schedule-item-wrap {
+  margin: 0 -8px;
+  padding: 4px 8px;
+  width: calc(100% + 16px);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 3px 0 0 var(--accent-strong);
+}
+
+#checklist .schedule-row.is-next .schedule-item:hover,
+#checklist .schedule-row.is-next .schedule-item:focus-visible {
+  background: transparent;
+}
+
+.schedule-next-tag {
+  align-self: flex-start;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-strong);
+  color: #fff;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  line-height: 18px;
+}
+
+#checklist .schedule-row.is-past .schedule-time,
+#checklist .schedule-row.is-past .schedule-title,
+#checklist .schedule-row.is-past .schedule-summary {
+  opacity: 0.55;
+}
+
+#checklist .schedule-row.is-open .schedule-summary {
+  display: none;
+}
+
+.schedule-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  color: var(--blue);
+  transition: transform 0.15s ease;
+}
+
+.schedule-row.is-open .schedule-chevron {
+  transform: rotate(180deg);
+}
+
+.schedule-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px 80px;
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.schedule-panel[hidden] {
+  display: none;
+}
+
+.schedule-panel p {
+  margin: 0;
+}
+
+.schedule-panel-location {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.schedule-panel-location img {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.schedule-panel-location > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-panel .care-note {
+  margin-top: 0;
+}
+
+.schedule-panel-empty {
+  font-style: italic;
+}
+
+.schedule-more {
+  align-self: flex-start;
+  color: var(--accent-strong);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: 21px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.schedule-more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schedule-chevron {
+    transition: none;
+  }
+}
+
 /* Contacts (Figma 153:5 Emergency Contacts, 74:7 Your Contacts): white card, 35px avatar,
    Poppins 12 name, 14 phone, Teal call circle. */
 body[data-page="home"] .contact-card {

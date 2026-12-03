@@ -10,6 +10,8 @@
   let photoObjectUrl = null;
   let cameraStream = null;
   let returnFocusEl = null;
+  // Home's "Today's Schedule" (SI-98): rows the sitter has opened, kept across redraws.
+  const openScheduleIds = new Set();
   // The shift backend (js/shift-data.js): Supabase when signed in, the sessionStorage store in demo.
   let shift = null;
 
@@ -168,13 +170,17 @@
   // and on return to the tab (timers are throttled in the background).
   function initNextActivityClock() {
     const untilNextMinute = () => 60000 - (Date.now() % 60000) + 50;
-    const tick = () => {
+    const refresh = () => {
       renderNextActivity();
+      refreshScheduleMarks();
+    };
+    const tick = () => {
+      refresh();
       setTimeout(tick, untilNextMinute());
     };
     setTimeout(tick, untilNextMinute());
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) renderNextActivity();
+      if (!document.hidden) refresh();
     });
   }
 
@@ -967,14 +973,23 @@
       return;
     }
 
-    el.innerHTML = items
-      .map((item, index) => {
-        const detailHtml = item.location
+    const timeline = scheduleTimeline(items);
+    el.dataset.timelineKey = timelineKey(timeline);
+    const focusedId = el.contains(document.activeElement) ? document.activeElement.dataset.scheduleId : null;
+
+    el.innerHTML = timeline
+      .map(({ item, state }, index) => {
+        const open = openScheduleIds.has(item.id);
+        const panelId = `schedule-panel-${index}`;
+        const time = item.time ? displayTimes(item.time) : "Any time";
+        const summaryHtml = item.location
           ? `<div class="schedule-location">
               <img src="assets/location.svg" alt="" width="16" height="16" />
               <p>${escapeHtml(item.location)}</p>
             </div>`
-          : `<p class="schedule-detail">${escapeHtml(item.detail || "")}</p>`;
+          : item.detail
+            ? `<p class="schedule-detail">${escapeHtml(item.detail)}</p>`
+            : "";
 
         const path = proofPhotoPath(item);
         const photoThumb = path
@@ -983,16 +998,14 @@
               </span>`
           : "";
 
+        // A check mark only for a real check, never because the time has passed.
         const completedMark = item.completed
           ? `<span class="check-icon">
               <img src="assets/check.svg" alt="" width="24" height="24" />
             </span>`
           : "";
 
-        const trailing =
-          photoThumb || completedMark
-            ? `<span class="schedule-trailing">${photoThumb}${completedMark}</span>`
-            : "";
+        const chevron = `<span class="schedule-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path fill="currentColor" d="M12 15.4 6 9.4 7.4 8l4.6 4.6L16.6 8 18 9.4l-6 6Z" /></svg></span>`;
 
         const completeButton = item.completed
           ? ""
@@ -1001,29 +1014,35 @@
             </button>`;
 
         const divider =
-          index < items.length - 1
+          index < timeline.length - 1
             ? `<hr class="schedule-divider" />`
             : "";
 
         const meta = checkMetaParts(item.check);
         const metaHtml = meta.length ? `<p class="schedule-check-meta">${meta.join("")}</p>` : "";
+        const stateLabel = { next: ", next", past: ", time has passed" }[state] || "";
         const completedLabel = item.completed
           ? `, completed${item.check && item.check.afterReopen ? ", added after reopen" : ""}`
           : "";
+        const nextTag = state === "next" ? `<span class="schedule-next-tag" aria-hidden="true">Next</span>` : "";
 
         return `
-          <li class="schedule-row${item.completed ? " is-completed" : ""}">
+          <li class="schedule-row is-${state}${item.completed ? " is-completed" : ""}${open ? " is-open" : ""}">
             <div class="schedule-item-wrap">
-              <button type="button" class="schedule-item" data-schedule-id="${escapeHtml(item.id)}" aria-label="View details for ${escapeHtml(item.title)}${completedLabel}">
-                <span class="schedule-time">${escapeHtml(displayTimes(item.time))}</span>
+              <button type="button" class="schedule-item" data-schedule-id="${escapeHtml(item.id)}" aria-expanded="${open}" aria-controls="${panelId}" aria-label="${escapeHtml(time)}, ${escapeHtml(item.title)}${stateLabel}${completedLabel}">
+                <span class="schedule-time">${escapeHtml(time)}</span>
                 <div class="schedule-body">
+                  ${nextTag}
                   <p class="schedule-title">${escapeHtml(item.title)}</p>
-                  ${detailHtml}
+                  <div class="schedule-summary">${summaryHtml}</div>
                   ${metaHtml}
                 </div>
-                ${trailing}
+                <span class="schedule-trailing">${photoThumb}${chevron}${completedMark}</span>
               </button>
               ${completeButton}
+            </div>
+            <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>
+              ${instructionsHtml(item)}
             </div>
             ${divider}
           </li>`;
@@ -1034,10 +1053,28 @@
 
     el.querySelectorAll("[data-schedule-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const item = items.find((s) => s.id === btn.dataset.scheduleId);
+        const id = btn.dataset.scheduleId;
+        const open = !openScheduleIds.has(id);
+        if (open) openScheduleIds.add(id);
+        else openScheduleIds.delete(id);
+        btn.setAttribute("aria-expanded", String(open));
+        btn.closest(".schedule-row").classList.toggle("is-open", open);
+        document.getElementById(btn.getAttribute("aria-controls")).hidden = !open;
+      });
+    });
+
+    // A checked-off task's photo, note, care log and Uncheck stay in the activity sheet.
+    el.querySelectorAll("[data-schedule-more]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = items.find((s) => s.id === btn.dataset.scheduleMore);
         if (item) openModal(item, btn);
       });
     });
+
+    if (focusedId) {
+      const again = Array.from(el.querySelectorAll("[data-schedule-id]")).find((b) => b.dataset.scheduleId === focusedId);
+      if (again) again.focus();
+    }
 
     el.querySelectorAll("[data-complete-id]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -1047,6 +1084,50 @@
         openCompleteModal(item, btn);
       });
     });
+  }
+
+  // The rows in time order with past / next / upcoming / done (js/next-activity.js, SI-98).
+  function scheduleTimeline(items) {
+    const picker = window.CareNestNext;
+    if (picker && picker.scheduleTimeline) return picker.scheduleTimeline(items, new Date());
+    return items.map((item) => ({ item, state: item.completed ? "done" : "upcoming" }));
+  }
+
+  function timelineKey(timeline) {
+    return timeline.map((row) => `${row.item.id}:${row.state}`).join("|");
+  }
+
+  // The minute clock: redraw the list only when a row's past / next mark has changed, so an open
+  // row, focus, and the screen reader's place are left alone the rest of the time.
+  function refreshScheduleMarks() {
+    const el = document.getElementById("schedule-list");
+    if (!el || !shift || !el.dataset.timelineKey) return;
+    if (timelineKey(scheduleTimeline(scheduleRows())) !== el.dataset.timelineKey) renderSchedule(el);
+  }
+
+  // What the parent wrote for the activity: its notes, where it is, and the care note.
+  function instructionsHtml(item) {
+    const parts = [];
+    if (item.detail) parts.push(`<p class="schedule-panel-detail">${escapeHtml(item.detail)}</p>`);
+    if (item.location) {
+      parts.push(`<div class="schedule-panel-location">
+          <img src="assets/location.svg" alt="" width="16" height="16" />
+          <div>
+            <p>${escapeHtml(item.location)}</p>
+            <a class="map-link" href="${escapeHtml(mapsHref(item.location))}" target="_blank" rel="noopener">Open in Maps<span class="visually-hidden"> (opens in a new tab)</span></a>
+          </div>
+        </div>`);
+    }
+    if (item.careNote) {
+      parts.push(`<div class="care-note schedule-panel-care"><h3>Care note</h3><p>${escapeHtml(item.careNote)}</p></div>`);
+    }
+    const body = parts.length
+      ? parts.join("")
+      : `<p class="schedule-panel-empty">No additional instructions provided.</p>`;
+    const more = item.completed
+      ? `<button type="button" class="schedule-more" data-schedule-more="${escapeHtml(item.id)}">Check-off details</button>`
+      : "";
+    return body + more;
   }
 
   // Why the schedule can't be checked off right now, or "" when it can.
