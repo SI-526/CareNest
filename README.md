@@ -467,7 +467,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   the child foreign key's set-null still works) rechecks the shift window (`visit_too_old`) and
   stamps `edited_at`. `activity_at` must be within a day of `created_at`. Nobody deletes.
   Task details stay append-only. Tests: `tests/care-log-entries.test.mjs`.
-- **Checklist to-dos (`20261204000000_carenest_checklist_tasks.sql`).** `checklist_tasks`: one
+- **Checklist to-dos (`20261203100000_carenest_checklist_tasks.sql`).** `checklist_tasks`: one
   row per untimed to-do, for one family space and one local calendar date. RLS: members
   (`is_member`, parents and sitters) select, insert, and update; no delete policy or grant; anon
   nothing. Column grants: insert `household_id, task_date, child_id, title, notes`; update `done`
@@ -476,8 +476,10 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   child, title, notes, and creation stamps on every update (even the service role's), and sets
   `done_by = auth.uid()`, `done_at = now()` when `done` turns true and clears both when it turns
   false (an unchanged `done` keeps the stamp; a null author or checker is let through for the
-  `on delete set null` of a deleted account). `title` is 1 to 140 characters after trim, `notes`
-  at most 500. `child_id` is null (all children) or a child of the same family space (composite
+  `on delete set null` of a deleted account). `title` is at most 140 characters as stored and not
+  blank (an explicit whitespace list, NBSP and zero-width space included, so it does not depend on
+  the database locale), `notes` at most 500, `task_date` within 2000 to 2100, and a checked to-do
+  always has `done_at`. The migration sets `lock_timeout = '2s'`. `child_id` is null (all children) or a child of the same family space (composite
   foreign key to `children (id, household_id)`, `on delete cascade`). Published to Realtime.
   Tests: `tests/checklist-tasks.test.mjs`.
   Decision record: a new table rather than reusing `tasks`/`task_checks`, because a to-do has no
@@ -487,8 +489,10 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   `tasks` row with no time (it would inherit parent-only writes, the photo-proof check flow, and
   archive rules). What breaks next: nobody can delete or edit a mistyped to-do (update is `done`
   only); a to-do does not follow an overnight shift past midnight (Home shows today's date). To
-  reverse: drop the table (no other table references it) and remove `js/checklist-tasks.js`; to
-  allow edit or delete, add the grant and a policy in a new migration.
+  reverse: drop the table (no other table references it) and remove `js/checklist-tasks.js`. To
+  allow delete, add a delete policy and grant in a new migration. To allow edit, an update grant
+  on the columns is not enough: `stamp_checklist_task` puts the stored title, notes, child, and
+  date back on every update, so the trigger must change too.
 - Each check stores a snapshot of the task as it was when it was checked (`task_title`,
   `task_time_of_day`, `task_detail`, `task_location`, `task_care_note`), filled by the database.
   **Frontend: past shifts render the snapshot, not the live task.** Archived tasks are frozen
