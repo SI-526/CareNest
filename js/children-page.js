@@ -867,9 +867,10 @@
     });
     if (!ok) return;
     try {
+      // Best effort, before the row: once the child is gone the folder can no longer be listed
+      // (the read policy needs the child), so older photos would be left behind.
+      if (!ctx.demo) await window.CareNestChildPhoto.removeChildFolder(client(), ctx.household.id, child);
       await written(client().from("children").delete().eq("id", child.id).select("id"), "This couldn't be deleted. Reload the page and try again.");
-      // Best effort, after the row: a parent can still delete the object once its child is gone.
-      if (!ctx.demo) await window.CareNestChildPhoto.removeObjects(client(), [child.photoPath]);
       window.history.pushState(null, "", hrefFor(null));
       done();
     } catch (error) {

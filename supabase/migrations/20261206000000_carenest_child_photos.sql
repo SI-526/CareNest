@@ -27,6 +27,9 @@
 --   * child_photos_to_delete(): the child photo objects of the family spaces the caller is the only
 --     parent of, so the app can delete them before delete_my_account() cascades those families away
 --     (after that nobody but the service role could reach them).
+--   * delete_my_account() (redefined, unchanged otherwise) also refuses with child_photos_remaining
+--     while a child photo is still in Storage under a family space it would delete, so a client that
+--     skips or fails the Storage step cannot leave unreachable child photos behind.
 --
 -- Who writes photo_path: the existing "Parents can update children" policy (is_parent) already
 -- limits updates to parents; this migration only adds the column to the UPDATE column grant.
@@ -128,6 +131,9 @@ $$;
 -- than 10 objects (the app keeps one and deletes the old one on replace; the margin covers failed
 -- deletes). Over the cap it raises photo_limit_reached, only for a caller who could otherwise
 -- upload there, so it reveals nothing to others.
+-- Refused inside a sign_upload_url request (storage-api v1.77 operation name): that route only
+-- checks this policy when it signs, and the later upload to the signed URL runs without RLS, so
+-- each signed URL would be one upload past the cap. The app never uses signed uploads.
 create function public.can_upload_child_photo(object_name text)
 returns boolean
 language plpgsql
@@ -140,6 +146,10 @@ declare
   target_child_id uuid;
   photo_count int;
 begin
+  if coalesce(storage.operation(), '') = 'storage.object.sign_upload_url' then
+    return false;
+  end if;
+
   select c.household_id, c.id
     into target_household_id, target_child_id
     from public.child_photo_path_parts(object_name) parts
@@ -218,6 +228,84 @@ begin
 end;
 $$;
 
+-- The current definition (20261021000000_carenest_photo_review_followups.sql) plus one more
+-- refusal: child_photos_remaining while a well-formed child photo is still in Storage under a
+-- household this would delete. The app removes them first (child_photos_to_delete() and the
+-- Storage API) and its retry repeats that step. `create or replace` keeps the existing grants.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller uuid := auth.uid();
+begin
+  if caller is null then
+    raise exception 'not_authenticated';
+  end if;
+
+  -- Storage objects do not go with the household's rows. Refuse while one is left in a
+  -- household this would delete; the app then repeats remove_all_photos() and the Storage step.
+  -- Only well-formed photo paths count (the only ones clients can upload, and the ones a parent
+  -- can delete), so a stray object can never block account deletion.
+  if exists (
+       select 1
+         from public.households h
+         join storage.objects o
+           on o.bucket_id = 'photos'
+          and o.name collate "C" >= h.id::text || '/' and o.name collate "C" < h.id::text || '0'
+        where exists (
+                select 1 from public.household_members m
+                where m.household_id = h.id and m.user_id = caller and m.role = 'parent'
+              )
+          and not exists (
+                select 1 from public.household_members m
+                where m.household_id = h.id and m.user_id <> caller and m.role = 'parent'
+              )
+          -- Well-formed (the range already pins the household; an equality here would hash-join
+          -- the whole bucket).
+          and (public.photo_path_parts(o.name)).household_id is not null
+     ) then
+    raise exception 'photos_remaining';
+  end if;
+
+  -- The same for child photos (only parents upload them; the app's retry repeats
+  -- child_photos_to_delete() and the Storage step).
+  if exists (
+       select 1
+         from public.households h
+         join storage.objects o
+           on o.bucket_id = 'child-photos'
+          and o.name collate "C" >= h.id::text || '/' and o.name collate "C" < h.id::text || '0'
+        where exists (
+                select 1 from public.household_members m
+                where m.household_id = h.id and m.user_id = caller and m.role = 'parent'
+              )
+          and not exists (
+                select 1 from public.household_members m
+                where m.household_id = h.id and m.user_id <> caller and m.role = 'parent'
+              )
+          and (public.child_photo_path_parts(o.name)).household_id is not null
+     ) then
+    raise exception 'child_photos_remaining';
+  end if;
+
+  delete from public.households h
+   where exists (
+           select 1 from public.household_members m
+           where m.household_id = h.id and m.user_id = caller and m.role = 'parent'
+         )
+     and not exists (
+           select 1 from public.household_members m
+           where m.household_id = h.id and m.user_id <> caller and m.role = 'parent'
+         );
+
+  delete from public.household_members where user_id = caller;
+  delete from auth.users where id = caller;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Privileges (new functions are not executable until granted; see README)
 -- ---------------------------------------------------------------------------
@@ -231,8 +319,8 @@ revoke execute on function
   public.child_photos_to_delete()
 from public, anon;
 
+-- child_photo_path_parts() stays ungranted: only the security definer helpers above call it.
 grant execute on function
-  public.child_photo_path_parts(text),
   public.can_read_child_photo(text),
   public.can_delete_child_photo(text),
   public.can_see_child_photo_for_delete(text),

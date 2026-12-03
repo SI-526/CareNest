@@ -3043,7 +3043,9 @@ test("authenticated can execute only the pinned public functions; Realtime publi
     [
       "accept_invite(text)",
       // Granted by 20261206000000_carenest_child_photos.sql: the child-photos Storage policy
-      // helpers and the account-deletion list (see child-photos.test.mjs).
+      // helpers and the account-deletion list (see child-photos.test.mjs). Its path parser,
+      // child_photo_path_parts(text), is called only inside those security definer helpers and
+      // stays ungranted.
       "can_delete_child_photo(text)",
       "can_delete_photo(text,text)",
       "can_delete_removed_photo(text)",
@@ -3052,7 +3054,6 @@ test("authenticated can execute only the pinned public functions; Realtime publi
       "can_see_child_photo_for_delete(text)",
       "can_upload_child_photo(text)",
       "can_upload_photo(text)",
-      "child_photo_path_parts(text)",
       "child_photos_to_delete()",
       "complete_task(uuid,uuid,text,text,text)",
       "create_household(text,boolean)",

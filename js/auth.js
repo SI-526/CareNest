@@ -40,6 +40,8 @@
     not_parent: "Only a parent can do that.",
     // Schedule Details (SI-75): a picked child was deleted, or is not in this family space.
     child_not_found: "One of the children picked was removed. Reload the page and pick again.",
+    // Before photos_remaining: friendlyError matches the first key the message contains.
+    child_photos_remaining: "A child photo was added while your account was being deleted. Please try again.",
     photos_remaining: "A photo was added while your account was being deleted. Please try again.",
     invalid_email: "Please enter a valid email address.",
     invite_not_found: "We couldn't find this invite. Check that you opened the whole link.",
@@ -703,8 +705,9 @@
   }
 
   // Deletes the child photos of every family space this parent is the only parent of (the ones
-  // delete_my_account() deletes), since nobody could reach them afterwards. Resolves null when
-  // done, else an { error } object.
+  // delete_my_account() deletes), since nobody could reach them afterwards. delete_my_account()
+  // refuses with child_photos_remaining while one is left, and a retry repeats this step.
+  // Resolves null when done, else an { error } object.
   async function removeChildPhotos() {
     const { data: paths, error } = await client.rpc("child_photos_to_delete");
     if (error) return error;

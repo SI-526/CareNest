@@ -73,7 +73,9 @@
             .download(src)
             .then(({ data, error }) => {
               if (error || !data) throw error || new Error("No photo");
-              return URL.createObjectURL(data);
+              // Always typed image/jpeg and drawn only in an <img>: the bucket checks the declared
+              // type, not the bytes, so a file that is not a JPEG just fails to draw.
+              return URL.createObjectURL(new Blob([data], { type: "image/jpeg" }));
             })
         : Promise.reject(new Error("Not signed in"));
       pending.catch(() => cache.delete(src));
@@ -197,7 +199,35 @@
     }
   }
 
-  const api = { BUCKET, isStoragePath, newPath, photoOf, attr, demoSrc, nameAttr, hydrateAll, show, save, removeObjects };
+  // Every object in a child's folder ('<household>/<child>/'), plus the row's own path. Called
+  // before the child row is deleted, while the parent can still list the folder, so older photos
+  // left by failed replace deletes go too. Best effort, never throws.
+  async function removeChildFolder(client, householdId, child) {
+    const paths = new Set(isStoragePath(child.photoPath) ? [child.photoPath] : []);
+    try {
+      const folder = `${householdId}/${child.id}`;
+      const { data } = await client.storage.from(BUCKET).list(folder, { limit: 100 });
+      for (const file of data || []) paths.add(`${folder}/${file.name}`);
+    } catch (e) {
+      /* best effort: the row's own path is still removed */
+    }
+    await removeObjects(client, [...paths]);
+  }
+
+  const api = {
+    BUCKET,
+    isStoragePath,
+    newPath,
+    photoOf,
+    attr,
+    demoSrc,
+    nameAttr,
+    hydrateAll,
+    show,
+    save,
+    removeObjects,
+    removeChildFolder,
+  };
   root.CareNestChildPhoto = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

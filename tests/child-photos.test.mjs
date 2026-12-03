@@ -317,3 +317,122 @@ test("the photos sweep never touches child photos", async () => {
   assert.match(def, /bucket_id = 'photos'/, "the sweep is scoped to the photos bucket");
   assert.ok(await exists(path));
 });
+
+// Review follow-ups (signed uploads, copy and move, removed parents, account deletion).
+
+async function folderCount(householdId, childId) {
+  const { data, error } = await admin.storage.from(BUCKET).list(`${householdId}/${childId}`, { limit: 100 });
+  assert.ifError(error);
+  return data.length;
+}
+
+async function addCoParent(fam, label) {
+  const co = await signUp(`${label}-coparent`);
+  const res = await admin.from("household_members").insert({
+    household_id: fam.hh,
+    user_id: co.id,
+    role: "parent",
+    email: co.email,
+    display_name: `Co-parent ${label}`,
+  });
+  assert.ifError(res.error);
+  return co;
+}
+
+test("no signed upload URL, so the 10 per child cap holds", async () => {
+  const fam = await family("signup");
+  const signedUpload = (user) => user.client.storage.from(BUCKET).createSignedUploadUrl(childPath(fam.hh, fam.x));
+  const refused = (res) => Boolean(res.error) || !res.data?.signedUrl;
+
+  // Refused even for the family's parent with an empty folder (the upload through the URL would
+  // skip RLS, so each URL would be one more upload past the cap).
+  assert.ok(refused(await signedUpload(fam.mom)), "parent: no signed upload URL");
+  assert.ok(refused(await signedUpload(fam.sitter)), "sitter: no signed upload URL");
+  assert.ok(refused(await signedUpload(B.mom)), "another family: no signed upload URL");
+
+  for (let i = 0; i < 10; i += 1) await uploadOk(fam.mom, fam.hh, fam.x);
+  assert.ok(refused(await signedUpload(fam.mom)), "at the cap: no signed upload URL");
+  assert.ok((await upload(fam.mom, childPath(fam.hh, fam.x))).error, "at the cap: no upload");
+  assert.equal(await folderCount(fam.hh, fam.x), 10, "the cap holds");
+});
+
+test("a sitter or another family cannot copy or move a child photo", async () => {
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  const attempts = [
+    [A.sitter, childPath(A.hh, A.x), "sitter, same folder"],
+    [A.sitter, childPath(A.hh, A.y), "sitter, sibling's folder"],
+    [B.mom, childPath(B.hh, B.x), "another family's parent, into their own folder"],
+    [B.mom, childPath(A.hh, A.x), "another family's parent, same folder"],
+    [B.sitter, childPath(B.hh, B.x), "another family's sitter"],
+  ];
+  for (const [user, to, why] of attempts) {
+    const copied = await user.client.storage.from(BUCKET).copy(path, to);
+    assert.ok(copied.error, `copy refused: ${why}`);
+    assert.equal(await exists(to), false, `nothing copied: ${why}`);
+    const moved = await user.client.storage.from(BUCKET).move(path, to);
+    assert.ok(moved.error, `move refused: ${why}`);
+    assert.equal(await exists(to), false, `nothing moved: ${why}`);
+    assert.ok(await exists(path), `the original stays: ${why}`);
+  }
+  // Not even the parent moves one (no UPDATE policy).
+  const to = childPath(A.hh, A.y);
+  assert.ok((await A.mom.client.storage.from(BUCKET).move(path, to)).error, "parent: move refused");
+  assert.ok(await exists(path));
+  assert.equal(await exists(to), false);
+});
+
+test("a removed parent loses upload and delete", async () => {
+  const fam = await family("exparent");
+  const co = await addCoParent(fam, "exparent");
+  const path = await uploadOk(co, fam.hh, fam.x);
+  assert.ok(await canDownload(co, path), "a parent while a member");
+
+  const gone = await admin.from("household_members").delete().eq("household_id", fam.hh).eq("user_id", co.id).select();
+  assert.ifError(gone.error);
+  assert.equal(gone.data.length, 1);
+
+  assert.ok((await upload(co, childPath(fam.hh, fam.x))).error, "no upload after removal");
+  const removed = await co.client.storage.from(BUCKET).remove([path]);
+  assert.deepEqual(removed.data ?? [], [], "no delete after removal");
+  assert.ok(await exists(path), "still there");
+  assert.equal(await canDownload(co, path), false, "no download after removal");
+  const set = await co.client.from("children").update({ photo_path: null }).eq("id", fam.x).select();
+  assert.ok(set.error || (set.data ?? []).length === 0, "no photo_path change after removal");
+});
+
+test("delete_my_account refuses while a sole parent's child photo remains", async () => {
+  const fam = await family("acct");
+  const path = await uploadOk(fam.mom, fam.hh, fam.x);
+  const orphan = await uploadOk(fam.mom, fam.hh, fam.y);
+  assert.ifError((await fam.mom.client.from("children").delete().eq("id", fam.y)).error);
+
+  const refused = await fam.mom.client.rpc("delete_my_account");
+  assert.ok(refused.error, "refused");
+  assert.match(refused.error.message, /child_photos_remaining/);
+  assert.ok(await exists(path), "nothing deleted");
+  const still = await admin.from("households").select("id").eq("id", fam.hh);
+  assert.equal(still.data.length, 1, "the family space is kept");
+
+  // The app's flow (js/auth.js removeChildPhotos): list, delete through Storage, then delete.
+  const list = await fam.mom.client.rpc("child_photos_to_delete");
+  assert.ifError(list.error);
+  assert.deepEqual([...list.data].sort(), [path, orphan].sort());
+  const del = await fam.mom.client.storage.from(BUCKET).remove(list.data);
+  assert.ifError(del.error);
+  assert.equal(del.data.length, 2);
+  assert.ifError((await fam.mom.client.rpc("delete_my_account")).error);
+  const remaining = await admin.from("households").select("id").eq("id", fam.hh);
+  assert.deepEqual(remaining.data, [], "the family space went with the account");
+});
+
+test("delete_my_account is unaffected for a parent with a co-parent, and for a sitter", async () => {
+  const fam = await family("acct2");
+  const co = await addCoParent(fam, "acct2");
+  const path = await uploadOk(fam.mom, fam.hh, fam.x);
+
+  assert.deepEqual((await co.client.rpc("child_photos_to_delete")).data, [], "not a sole parent");
+  assert.ifError((await co.client.rpc("delete_my_account")).error);
+  assert.ifError((await fam.sitter.client.rpc("delete_my_account")).error);
+  assert.ok(await exists(path), "the family's photo stays");
+  assert.ok(await canDownload(fam.mom, path), "and the remaining parent still reads it");
+});
