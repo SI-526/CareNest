@@ -9105,3 +9105,62 @@ select.entry-input {
 .top-nav.gallery-head h1 {
   font-size: var(--text-sub1);
 }
+
+/* ------------------------------------------------------------------ Timed moments (optional)
+   The sitter's timed "Share a moment" prompt uses the album's share card and share screens
+   (Figma 2065:978, 2143:1836, 2143:1891), with a countdown, an Optional tag, and Dismiss. */
+.moment-banner.share-card {
+  gap: 12px;
+}
+
+.moment-banner .moment-timer {
+  color: var(--blue);
+}
+
+.share-dismiss {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.share-dismiss:hover {
+  color: var(--accent-strong);
+}
+
+.moment-dialog {
+  max-width: 420px;
+  padding: 20px 16px;
+  border-radius: var(--radius-lg);
+}
+
+.moment-dialog-body.share-view {
+  gap: 14px;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+}
+
+.moment-dialog-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.moment-dialog-top .share-heading {
+  margin: 0;
+}
+
+.moment-dialog .moment-stage {
+  height: auto;
+}
+
+.moment-dialog .share-preview {
+  display: block;
+  max-height: 45vh;
+}

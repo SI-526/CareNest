@@ -9,7 +9,7 @@
   const ui = window.CareNestUI;
   if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift) return;
 
-  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Moment" };
+  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Timed moment" };
   const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
   const EMPTY_TEXT = "No photos yet. Continue capturing moments with your child!";
   const EMPTY_FILTER_TEXT = "No photos in this category yet.";
@@ -82,7 +82,7 @@
   function altText(item) {
     if (item.source === "task") return `Task update: ${item.title}`;
     if (item.source === "message") return item.body ? `Shared moment: ${item.body}` : `Shared moment from ${item.senderName}`;
-    return "Moment";
+    return item.body ? `Timed moment: ${item.body}` : "Timed moment";
   }
 
   function el(tag, className, text) {

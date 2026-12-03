@@ -52,11 +52,18 @@ Each item: what Figma shows, what the app does today, and what it would take.
 
 - [ ] **Album source filter** [2065:978]
   - Figma: no filter.
-  - App: keeps the existing chips (All, Task updates, Shared moments, Moments).
+  - App: keeps the existing chips (All, Task updates, Shared moments, Timed moments).
 
 - [ ] **"Share a moment · Choose photo" screen** [was 2143:1788]
   - This frame has been deleted from the file. Add Photo opens the device's own photo/file
     picker instead, then the Preview screen [2143:1836].
+
+- [ ] **Timed moment prompt (not in Figma)**
+  - The sitter's timed "Time to share a moment" prompt has no Figma frame. It reuses the album's
+    Share a moment card [2065:978] (Optional tag, plus a countdown and Dismiss) and the preview
+    and upload-failed screens [2143:1836, 2143:1891] in a dialog (plus the camera steps and "Not
+    now"). In the album and Care Log it is labelled "Timed moment".
+  - Dismissal is remembered per device only; a parent can't see that a moment was dismissed.
 
 - [ ] **Album photos grouped by shift date** [2065:978]
   - Figma: a "Today" heading with a photo count ("2 photos").
