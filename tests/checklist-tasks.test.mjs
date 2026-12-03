@@ -671,3 +671,96 @@ test("an edit has the same limits as a new to-do", async () => {
   assert.ifError(longest.error);
   assert.equal(longest.data[0].title.length, 140);
 });
+
+async function waitFor(condition, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    assert.ok(Date.now() < deadline, "timed out waiting for the other session");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+// Collects every change event on checklist_tasks into `seen`, as this client's own user.
+function listenForChanges(client, name, seen, filter) {
+  return new Promise((resolve, reject) => {
+    const channel = client
+      .channel(`${name}-${randomUUID().slice(0, 8)}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "checklist_tasks", ...(filter ? { filter } : {}) },
+        (payload) => seen.push(payload),
+      )
+      .subscribe((state, err) => {
+        if (state === "SUBSCRIBED") resolve(channel);
+        if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") reject(err ?? new Error(state));
+      });
+  });
+}
+
+// One Realtime poll goes out to every subscriber together, so once one listener has heard a write,
+// this short wait is enough for anything sent to another listener to have arrived too.
+function realtimeSettled() {
+  return new Promise((resolve) => setTimeout(resolve, 500));
+}
+
+test("Realtime delivers a family's to-do changes to its members and not to another family", async () => {
+  const memberSeen = [];
+  const outsiderSeen = [];
+  const member = fam.sitter;
+  const outsider = famB.parent;
+  const memberChannel = await listenForChanges(member.client, "member", memberSeen, `household_id=eq.${fam.householdId}`);
+  const outsiderChannel = await listenForChanges(outsider.client, "outsider", outsiderSeen);
+  const warmA = await add(fam.parent, row({ title: "Warm up A" }));
+  assert.ifError(warmA.error);
+  const warmB = await add(famB.parent, { household_id: famB.householdId, task_date: TODAY, title: "Warm up B" });
+  assert.ifError(warmB.error);
+  try {
+    // The change listener attaches just after SUBSCRIBED, so keep writing until one arrives.
+    for (let i = 0; i < 40 && !memberSeen.length; i += 1) {
+      assert.ifError((await edit(fam.parent, warmA.data.id, { title: `tick ${i}` })).error);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    assert.ok(memberSeen.length, "the member's listener works");
+    // An outsider's silence proves nothing unless their listener works, so make it hear its own
+    // family first.
+    for (let i = 0; i < 40 && !outsiderSeen.length; i += 1) {
+      assert.ifError((await edit(famB.parent, warmB.data.id, { title: `tick ${i}` })).error);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    assert.ok(outsiderSeen.length, "the other family's parent hears their own to-dos");
+
+    // Now both listeners are live: an INSERT, a check-off, and a title edit, all by a parent.
+    const tag = randomUUID().slice(0, 8);
+    const created = await add(fam.parent, row({ title: `Live ${tag}` }));
+    assert.ifError(created.error);
+    const id = created.data.id;
+    assert.ifError((await setDone(fam.parent, id, true)).error);
+    assert.ifError((await edit(fam.parent, id, { title: `Renamed ${tag}` })).error);
+    const heard = (type, check) =>
+      memberSeen.some((event) => event.eventType === type && event.new.id === id && check(event.new));
+    await waitFor(
+      () =>
+        heard("INSERT", (r) => r.title === `Live ${tag}`) &&
+        heard("UPDATE", (r) => r.done === true) &&
+        heard("UPDATE", (r) => r.title === `Renamed ${tag}`),
+      10000,
+    );
+    await realtimeSettled();
+    assert.ok(
+      memberSeen.every((event) => event.new.household_id === fam.householdId),
+      "the member's filter delivers only this family",
+    );
+    assert.deepEqual(
+      [...new Set(outsiderSeen.map((event) => event.new.household_id))],
+      [famB.householdId],
+      "another family received nothing of this one",
+    );
+    assert.ok(!outsiderSeen.some((event) => JSON.stringify(event).includes(tag)), "no event for the new to-do");
+  } finally {
+    await member.client.removeChannel(memberChannel);
+    await outsider.client.removeChannel(outsiderChannel);
+    // An open socket keeps this test file's process alive for another minute.
+    member.client.realtime.disconnect();
+    outsider.client.realtime.disconnect();
+  }
+});
