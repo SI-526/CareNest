@@ -242,6 +242,17 @@
   // The entry failed after its new photo was posted: the error carries the message id so the form
   // retries with it (input.photoMessageId) instead of posting the same photo twice. The photo
   // message itself stays (a shared photo, like one from the Gallery).
+  // After a Care Log entry is written, refresh the page's state. The row is already saved, so a
+  // failed refresh must not read as a failed save (a retry would add the entry and its photo twice).
+  async function refreshAfterSave(load) {
+    try {
+      await load();
+      return { refreshed: true };
+    } catch (e) {
+      return { refreshed: false };
+    }
+  }
+
   function keepPostedPhoto(err, input, photoId) {
     if (err && typeof err === "object" && input && input.photoFile && photoId) err.postedPhotoId = photoId;
     return err;
@@ -821,7 +832,7 @@
           Object.assign({ visit_id: state.visit.id, child_id: entry.childId, category: entry.category }, entryColumns(entry, photoId))
         );
         if (error) throw keepPostedPhoto(error, input, photoId);
-        await load();
+        return refreshAfterSave(load);
       },
       // Edit a Care Log entry: only its author, only the fields the form shows (the database
       // allows nothing else, and checks the shift window again: visit_too_old).
@@ -835,7 +846,7 @@
         const { data: rows, error } = await client.from("care_logs").update(entryColumns(entry, photoId)).eq("id", id).select("id");
         if (error) throw keepPostedPhoto(error, input, photoId);
         if (!rows || !rows.length) throw keepPostedPhoto(friendly("This entry couldn't be changed. Reload the page."), input, photoId);
-        await load();
+        return refreshAfterSave(load);
       },
       async uncheckTask(taskId) {
         requireActive();

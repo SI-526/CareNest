@@ -114,6 +114,8 @@ await card.locator('.session-log-edit').click(); await page.waitForTimeout(600);
 ok(await page.$eval('#entry-activity input[value=feeding]', (e) => e.checked) && await page.$eval('#entry-intake input[value=snack]', (e) => e.checked), 'edit loads Feeding + Snack');
 ok(await page.$eval('#entry-offered', (e) => e.getAttribute('aria-valuetext')) === '1 serving' && await page.$eval('#entry-eaten', (e) => e.getAttribute('aria-valuetext')) === 'All', 'edit loads the steppers');
 ok(Boolean(await page.$eval('#entry-photo-preview', (e) => e.getAttribute('src'))), 'edit shows the attached photo');
+ok((await page.textContent('#entry-photo-remove')).trim() === 'Remove from entry' && await page.isVisible('#entry-photo-shared'), 'a posted photo says it only comes off the entry and stays in the album');
+await shot(page, 'form-edit-posted-photo__402.png');
 await page.click('[aria-controls=entry-eaten][data-step="-1"]');
 await page.click('#entry-intake label:has-text("Full Meal")');
 await page.click('#entry-save'); await page.waitForTimeout(1200);
