@@ -9,8 +9,9 @@
 --   * The original rule was the unnamed table check `check (end_time > start_time)`, which
 --     Postgres named appointments_check. It is dropped by that name, so a database where the
 --     name differs fails here instead of keeping the same-day rule silently.
---   * Nothing else in the database assumes a same-day session: the database never checked
---     overlaps between sessions (only unique (plan_id, appointment_date, start_time)), and the
+--   * Nothing else in the database assumes a same-day session: the database did not check
+--     overlaps between sessions at this point (only unique (plan_id, appointment_date,
+--     start_time); 20261204000000_carenest_appointment_overlaps.sql adds that rule), and the
 --     schedule_requests rules (a day with a session cannot be requested; booking a day resolves
 --     its request) work on appointment_date alone, the day a session starts. Grants, policies,
 --     and triggers are unchanged; this migration adds no function.

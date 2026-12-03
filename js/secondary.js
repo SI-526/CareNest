@@ -722,7 +722,9 @@
         // Across midnight too: an overnight session clashes with an early session the next day.
         const draft = { date: values.date, start: values.start, end: values.end };
         const clash = appointments.find((other) => !(existing && other.id === existing.id) && sessionsOverlap(draft, sessionTimes(other)));
-        if (clash) return showError(`This overlaps the ${sessionHours(clash)} session ${clash.date === values.date ? "that day" : `on ${displayDate(clash.date)}`}.`);
+        // The database refuses an overlap too (SI-82), for a session another parent saved meanwhile.
+        const overlapMessage = (other) => `This overlaps the ${sessionHours(other)} session ${other.date === values.date ? "that day" : `on ${displayDate(other.date)}`}.`;
+        if (clash) return showError(overlapMessage(clash));
         // AM/PM slip guard: over 12 hours is more likely 9:00 AM to 5:00 AM picked for 5:00 PM.
         // Asked again only when the times change, not on every save of a long session.
         const sameTimes = existing && clockMinutes(existing.start_time) === clockMinutes(values.start) && clockMinutes(existing.end_time) === clockMinutes(values.end);
@@ -748,6 +750,14 @@
               ? await ctx.client.from("appointments").update(fields).eq("id", existing.id).select("id")
               : await ctx.client.from("appointments").insert({ household_id: ctx.household.id, plan_id: await ensurePlanId(ctx), ...fields }).select("id").single();
             if (result.error && result.error.code === "23505") return showError("There's already a session starting at that time on this day.");
+            if (result.error && result.error.code === "23P01") {
+              // detail names the other session: {"date","start_time","end_time"}.
+              let other = null;
+              try { other = JSON.parse(result.error.details || ""); } catch { other = null; }
+              return showError(other && other.date && other.start_time && other.end_time
+                ? overlapMessage({ date: other.date, start_time: formatTime(other.start_time), end_time: formatTime(other.end_time) })
+                : "This overlaps another session. Reload the page to see it.");
+            }
             if (result.error) throw result.error;
             // RLS turns a refused or vanished update into zero rows, not an error.
             if (existing && !(result.data && result.data.length)) return showError("This session couldn't be saved. It may have been changed or removed. Reload the page and try again.");
