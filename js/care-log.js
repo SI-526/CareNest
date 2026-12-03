@@ -20,12 +20,36 @@
     noteTooLong: `Keep the note to ${MAX_NOTE} characters or fewer.`,
     entryChild: "Choose which child this entry is about.",
     entryNoChildren: "This family space has no children yet, so there is no one to log about.",
-    entryNote: "Write what happened before saving.",
+    entryNote: "Add a title or notes before saving.",
+    titleTooLong: "Keep the title to 120 characters or fewer.",
+    portionTooLong: "Keep each portion to 40 characters or fewer.",
+    locationTooLong: "Keep the location to 200 characters or fewer.",
+    detailTooLong: "Keep the logged detail to 200 characters or fewer.",
+    activityAt: "Pick a time within a day of now.",
   };
   const CATEGORY_LABELS = { meal: "Meal", bottle: "Bottle", care: "Care" };
   // A Care Log page entry (care_logs.category 'note'): about a child, not tied to a task.
   const ENTRY_CATEGORY = "note";
   const AMOUNT_LABELS = { all: "Ate all", most: "Ate most", some: "Ate some", none: "Ate none" };
+  // Activity Category of a Care Log entry (care_logs.activity, Figma 421:1058 / 2139:1669): the
+  // form label, and the shorter filter-chip label on the timeline (Figma 303:634).
+  const ACTIVITIES = [
+    { id: "feeding", label: "Feeding", chip: "Feeding" },
+    { id: "medication", label: "Medication", chip: "Medication" },
+    { id: "nap", label: "Nap & Rest", chip: "Naptimes" },
+    { id: "bath", label: "Bath Time", chip: "Bath" },
+    { id: "potty", label: "Potty Time", chip: "Potty" },
+    { id: "play", label: "Play & Learn", chip: "Play" },
+  ];
+  const ACTIVITY_IDS = ACTIVITIES.map((a) => a.id);
+  const MAX_TITLE = 120;
+  const MAX_PORTION = 40;
+  const MAX_PLACE = 200;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  function activityLabel(id) {
+    const found = ACTIVITIES.find((a) => a.id === id);
+    return found ? found.label : "";
+  }
   const AMOUNTS = ["all", "most", "some", "none"];
 
   // ---------------------------------------------------------------- age
@@ -127,18 +151,81 @@
 
   // ---------------------------------------------------------------- Care Log page (SI-63)
 
-  // A new entry: { childId, note } checked against the family's children (ids). With one child
-  // the picker is skipped and that child is used. Mirrors stamp_care_log() and the CHECKs
-  // (child_required, child_not_found, care_logs_not_empty, the 1000-character note).
-  function validateEntry(input, childIds) {
+  // A Care Log entry (new or edited), checked against the family's children (ids). With one
+  // child that child is used. Mirrors stamp_care_log() and the CHECKs of
+  // 20261203000000_carenest_care_log_edits.sql: a title or a note, the length caps, a known
+  // activity, portions only for Feeding, and a time of activity within a day of `now` (the time
+  // the entry was first logged, when editing).
+  //   input: { childId, activity, title, activityAt (ms or null), offered, eaten, location,
+  //            detail, note }
+  function validateEntry(input, childIds, now) {
     const ids = Array.isArray(childIds) ? childIds : [];
     if (!ids.length) return { error: MESSAGES.entryNoChildren };
-    const childId = ids.length === 1 ? ids[0] : input && input.childId;
+    const i = input || {};
+    const childId = ids.length === 1 ? ids[0] : i.childId;
     if (!childId || !ids.includes(childId)) return { error: MESSAGES.entryChild, field: "child" };
-    const note = String((input && input.note) || "").trim();
-    if (!note) return { error: MESSAGES.entryNote, field: "note" };
+    const text = (v) => String(v == null ? "" : v).trim();
+    const activity = ACTIVITY_IDS.includes(i.activity) ? i.activity : null;
+    const title = text(i.title);
+    const note = text(i.note);
+    const feeding = activity === "feeding";
+    const offered = feeding ? text(i.offered) : "";
+    const eaten = feeding ? text(i.eaten) : "";
+    const location = text(i.location);
+    const detail = text(i.detail);
+    if (!title && !note) return { error: MESSAGES.entryNote, field: "title" };
+    if (title.length > MAX_TITLE) return { error: MESSAGES.titleTooLong, field: "title" };
+    if (offered.length > MAX_PORTION) return { error: MESSAGES.portionTooLong, field: "offered" };
+    if (eaten.length > MAX_PORTION) return { error: MESSAGES.portionTooLong, field: "eaten" };
+    if (location.length > MAX_PLACE) return { error: MESSAGES.locationTooLong, field: "location" };
+    if (detail.length > MAX_PLACE) return { error: MESSAGES.detailTooLong, field: "detail" };
     if (note.length > MAX_NOTE) return { error: MESSAGES.noteTooLong, field: "note" };
-    return { entry: { childId, note, category: ENTRY_CATEGORY } };
+    let activityAt = null;
+    if (i.activityAt != null && i.activityAt !== "") {
+      activityAt = Number(i.activityAt);
+      const base = Number.isFinite(now) ? now : Date.now();
+      if (!Number.isFinite(activityAt) || Math.abs(activityAt - base) > DAY_MS) {
+        return { error: MESSAGES.activityAt, field: "time" };
+      }
+    }
+    return {
+      entry: { childId, category: ENTRY_CATEGORY, activity, title, activityAt, offered, eaten, location, detail, note },
+    };
+  }
+
+  // "HH:MM" from an <input type="time"> on the local day of `base` (ms) -> ms, or null. The time
+  // closest to `base` wins across midnight, so 11:50 PM logged at 12:05 AM means last night.
+  function timeOnDay(hhmm, base) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || ""));
+    if (!m) return null;
+    const ref = Number.isFinite(base) ? base : Date.now();
+    const d = new Date(ref);
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    let best = d.getTime();
+    [-DAY_MS, DAY_MS].forEach((shift) => {
+      const alt = new Date(ref);
+      alt.setTime(d.getTime() + shift);
+      // Re-apply the wall-clock time so a DST change does not move it.
+      alt.setHours(Number(m[1]), Number(m[2]), 0, 0);
+      if (Math.abs(alt.getTime() - ref) < Math.abs(best - ref)) best = alt.getTime();
+    });
+    return best;
+  }
+
+  // ms -> "HH:MM" for an <input type="time">.
+  function timeInputValue(ms) {
+    const d = new Date(ms);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  // The fact line in an entry's inset box: the Logged Detail, else what Feeding recorded
+  // ("6 oz offered • Finished 5 oz").
+  function entryFacts(log) {
+    if (log.detail) return [log.detail];
+    const facts = [];
+    if (log.offered) facts.push(`${log.offered} offered`);
+    if (log.eaten) facts.push(`Finished ${log.eaten}`);
+    return facts;
   }
 
   function firstName(name) {
@@ -166,9 +253,10 @@
           const task = (schedule || []).find((t) => t.id === log.taskId);
           taskTitle = (check && check.snapshot && check.snapshot.title) || (task && task.title) || "Task";
         }
-        const facts = [];
+        const facts = log.taskId ? [] : entryFacts(log);
         if (log.category === "meal" && log.mealAmount) facts.push(AMOUNT_LABELS[log.mealAmount] || "");
         if (log.category === "bottle" && log.bottleOz != null) facts.push(formatOz(log.bottleOz));
+        const at = log.activityAt || log.createdAt;
         return {
           id: log.id,
           kind: log.taskId ? "task" : "entry",
@@ -183,8 +271,37 @@
           note: log.note || "",
           authorName: log.authorName || "",
           createdAt: log.createdAt,
+          at,
+          activity: log.activity || null,
+          title: log.title || "",
+          activityAt: log.activityAt || null,
+          offered: log.offered || "",
+          eaten: log.eaten || "",
+          location: log.location || "",
+          detail: log.detail || "",
+          editedAt: log.editedAt || null,
+          mine: Boolean(log.mine),
         };
-      });
+      })
+      .sort((a, b) => a.at - b.at);
+  }
+
+  // The session's shared photos (SI-99 "Share a moment", and the moment prompt) as timeline
+  // items. photos: gallery items of this shift ({ id, source, body, photoPath, photoRemoved,
+  // senderName, createdAt }).
+  function photoEntries(photos) {
+    return (photos || [])
+      .filter((p) => p && (p.source === "message" || p.source === "moment") && p.photoPath && !p.photoRemoved)
+      .map((p) => ({
+        id: p.id,
+        kind: "photo",
+        photoPath: p.photoPath,
+        caption: p.body || "",
+        authorName: p.senderName || "",
+        createdAt: p.createdAt,
+        at: p.createdAt,
+        source: p.source,
+      }));
   }
 
   function initialsOf(name) {
@@ -203,26 +320,59 @@
     meal: ["0 0 20 20", "M10 18.3334C8.84722 18.3334 7.76389 18.1147 6.75 17.6772C5.73611 17.2397 4.85417 16.6459 4.10417 15.8959C3.35417 15.1459 2.76042 14.264 2.32292 13.2501C1.88542 12.2362 1.66667 11.1529 1.66667 10.0001C1.66667 8.95842 1.86806 7.93758 2.27083 6.93758C2.67361 5.93758 3.23611 5.04522 3.95833 4.2605C4.68056 3.47578 5.54861 2.84383 6.5625 2.36466C7.57639 1.8855 8.6875 1.64591 9.89583 1.64591C10.1875 1.64591 10.4861 1.6598 10.7917 1.68758C11.0972 1.71536 11.4097 1.76397 11.7292 1.83341C11.6042 2.45841 11.6458 3.04869 11.8542 3.60425C12.0625 4.1598 12.375 4.62161 12.7917 4.98967C13.2083 5.35772 13.7049 5.61119 14.2812 5.75008C14.8576 5.88897 15.4514 5.85425 16.0625 5.64592C15.7014 6.46536 15.7535 7.25008 16.2187 8.00008C16.684 8.75008 17.375 9.13897 18.2917 9.16675C18.3056 9.31953 18.316 9.46189 18.3229 9.59383C18.3299 9.72578 18.3333 9.86814 18.3333 10.0209C18.3333 11.1598 18.1146 12.2327 17.6771 13.2397C17.2396 14.2466 16.6458 15.1286 15.8958 15.8855C15.1458 16.6424 14.2639 17.2397 13.25 17.6772C12.2361 18.1147 11.1528 18.3334 10 18.3334ZM8.75 8.33342C9.09722 8.33342 9.39236 8.21189 9.63542 7.96883C9.87847 7.72578 10 7.43064 10 7.08342C10 6.73619 9.87847 6.44105 9.63542 6.198C9.39236 5.95494 9.09722 5.83342 8.75 5.83342C8.40278 5.83342 8.10764 5.95494 7.86458 6.198C7.62153 6.44105 7.5 6.73619 7.5 7.08342C7.5 7.43064 7.62153 7.72578 7.86458 7.96883C8.10764 8.21189 8.40278 8.33342 8.75 8.33342ZM7.08333 12.5001C7.43056 12.5001 7.72569 12.3786 7.96875 12.1355C8.21181 11.8924 8.33333 11.5973 8.33333 11.2501C8.33333 10.9029 8.21181 10.6077 7.96875 10.3647C7.72569 10.1216 7.43056 10.0001 7.08333 10.0001C6.73611 10.0001 6.44097 10.1216 6.19792 10.3647C5.95486 10.6077 5.83333 10.9029 5.83333 11.2501C5.83333 11.5973 5.95486 11.8924 6.19792 12.1355C6.44097 12.3786 6.73611 12.5001 7.08333 12.5001ZM12.5 13.3334C12.7361 13.3334 12.934 13.2536 13.0938 13.0938C13.2535 12.9341 13.3333 12.7362 13.3333 12.5001C13.3333 12.264 13.2535 12.0661 13.0938 11.9063C12.934 11.7466 12.7361 11.6667 12.5 11.6667C12.2639 11.6667 12.066 11.7466 11.9062 11.9063C11.7465 12.0661 11.6667 12.264 11.6667 12.5001C11.6667 12.7362 11.7465 12.9341 11.9062 13.0938C12.066 13.2536 12.2639 13.3334 12.5 13.3334Z"],
     bottle: ["0 0 20 20", "M9.4 2.33333L8.98333 2.75C8.43348 2.44336 7.82636 2.25329 7.19981 2.19164C6.57327 2.12999 5.94074 2.19808 5.34167 2.39167L5.275 2.33333C4.8781 1.97854 4.36043 1.78915 3.82828 1.80404C3.29612 1.81893 2.78986 2.03698 2.41342 2.41342C2.03698 2.78986 1.81893 3.29612 1.80404 3.82828C1.78915 4.36043 1.97854 4.8781 2.33333 5.275L2.39167 5.34167C2.19808 5.94074 2.12999 6.57327 2.19164 7.19981C2.25329 7.82636 2.44336 8.43348 2.75 8.98333L2.33333 9.4C2.09925 9.63438 1.96777 9.95208 1.96777 10.2833C1.96777 10.6146 2.09925 10.9323 2.33333 11.1667L3.50833 12.35C3.74271 12.5841 4.06042 12.7156 4.39167 12.7156C4.72292 12.7156 5.04062 12.5841 5.275 12.35L5.56667 12.05L11.4667 17.9417C11.701 18.1758 12.0187 18.3072 12.35 18.3072C12.6813 18.3072 12.999 18.1758 13.2333 17.9417L17.9417 13.2333C18.1758 12.999 18.3072 12.6813 18.3072 12.35C18.3072 12.0187 18.1758 11.701 17.9417 11.4667L12.05 5.56667L12.35 5.275C12.5841 5.04062 12.7156 4.72292 12.7156 4.39167C12.7156 4.06042 12.5841 3.74271 12.35 3.50833L11.1667 2.33333C10.9323 2.09925 10.6146 1.96777 10.2833 1.96777C9.95208 1.96777 9.63438 2.09925 9.4 2.33333ZM11.4667 4.39167L4.39167 11.4667L3.21667 10.2833L10.2833 3.21667M12.35 9.69167L9.69167 12.35L8.80833 11.4667L11.4667 8.80833M14.1167 11.4667L11.4667 14.1167L10.575 13.2333L13.2333 10.575L14.1167 11.4667Z"],
     note: ["0 0 24 24", "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm2 16H8v-2h8v2Zm0-4H8v-2h8v2Zm-3-5V3.5L18.5 9H13Z"],
+    medication: ["0 0 24 24", "M4.22 11.29 11.29 4.22a5 5 0 0 1 7.07 7.07l-7.07 7.07a5 5 0 0 1-7.07-7.07Zm1.42 1.42a3 3 0 0 0 4.24 4.24l3.54-3.54-4.24-4.24-3.54 3.54Z"],
+    nap: ["0 0 24 24", "M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96Z"],
+    bath: ["0 0 24 24", "M7 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm13 6V4.83C20 3.27 18.73 2 17.17 2c-.75 0-1.47.3-2 .83l-1.25 1.25a1.7 1.7 0 0 0-1.59.24l2.76 2.76c.2-.31.32-.68.32-1.08 0-.18-.03-.34-.07-.51l1.25-1.25a.83.83 0 0 1 1.41.59V13h-6.85a5 5 0 0 1-.82-.72l-1.4-1.55A2.3 2.3 0 0 0 5 12.25V13H2v6a2 2 0 0 0 2 2 1 1 0 0 0 1 1h14a1 1 0 0 0 1-1 2 2 0 0 0 2-2v-6h-2Z"],
+    potty: ["0 0 24 24", "M5.5 22v-7.5H4V9a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v5.5H9.5V22h-4ZM18 22v-6h3l-2.54-7.63A2 2 0 0 0 16.56 7h-.12a2 2 0 0 0-1.9 1.37L12 16h3v6h3ZM7.5 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm9 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"],
+    play: ["0 0 24 24", "M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.7 2.7 0 0 1 0 5.4H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.7 2.7 0 0 1 5.4 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5Z"],
+    photo: ["0 0 24 24", "M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5Z"],
   };
+  // Activity -> icon (Feeding uses the Snack glyph, as in Figma 303:634).
+  const ACTIVITY_ICONS = { feeding: "meal", medication: "medication", nap: "nap", bath: "bath", potty: "potty", play: "play" };
 
   function categoryIconHtml(category, cls) {
     const [box, path] = CATEGORY_ICONS[category] || CATEGORY_ICONS.note;
     return `<span class="${cls || "care-log-dot"}" data-category="${escapeHtml(category || "note")}" aria-hidden="true"><svg viewBox="${box}" width="20" height="20" focusable="false"><path fill="currentColor" d="${path}"/></svg></span>`;
   }
 
+  const PENCIL = "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z";
+  const PIN = "M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z";
+
   // The Shift Timeline on the Care Log page (Figma 303:634): a rail of category dots, one card
-  // per entry with its title and time, and the details in an inset box.
-  function sessionLogHtml(entries) {
+  // per entry with its title, time, and an edit pencil (the author's own entries, while the shift
+  // can still be changed), and the details in an inset box. Photo Updates show the photo (its
+  // <img> is filled by the page from data-photo-path) and caption.
+  //   opts.canEdit(entry) -> boolean
+  function sessionLogHtml(entries, opts) {
+    const canEdit = (opts && opts.canEdit) || (() => false);
     return entries
       .map((e) => {
-        const iso = new Date(e.createdAt).toISOString();
-        const title = e.kind === "task" ? e.taskTitle : e.childLabel;
-        const kind =
-          e.kind === "task"
-            ? `Task details · ${escapeHtml(CATEGORY_LABELS[e.category] || "Care")}`
-            : "Note";
+        const iso = new Date(e.at || e.createdAt).toISOString();
+        const time = `<time class="session-log-time" datetime="${iso}">${escapeHtml(shortTime(e.at || e.createdAt))}</time>`;
+        if (e.kind === "photo") {
+          return `<li class="session-log-entry session-log-entry--photo" data-entry-id="${escapeHtml(e.id)}">
+          ${categoryIconHtml("photo", "session-log-dot")}
+          <article class="session-log-card" aria-label="Photo update${e.authorName ? ` from ${escapeHtml(e.authorName)}` : ""}">
+            <div class="session-log-entry-head">
+              <div class="session-log-heading">
+                <p class="session-log-subject">Photo Update</p>
+                <p class="session-log-kind">${e.source === "moment" ? "Moment" : "Shared moment"}</p>
+              </div>
+              ${time}
+            </div>
+            <div class="session-log-photos"><img class="session-log-photo" data-photo-path="${escapeHtml(e.photoPath)}" alt="${escapeHtml(e.caption ? `Photo: ${e.caption}` : "Shared photo")}" /></div>
+            ${e.caption ? `<p class="session-log-caption">${escapeHtml(e.caption)}</p>` : ""}
+            ${e.authorName ? `<p class="session-log-author">By ${escapeHtml(e.authorName)}</p>` : ""}
+          </article>
+        </li>`;
+        }
+        const isTask = e.kind === "task";
+        const title = isTask ? e.taskTitle : e.title || e.childLabel;
+        const kind = isTask
+          ? `Task details · ${escapeHtml(CATEGORY_LABELS[e.category] || "Care")}`
+          : escapeHtml(activityLabel(e.activity) || "Note");
         const about = e.childName || (e.childRemoved ? "a removed child" : "your child");
-        const label = e.kind === "task" ? `Task details: ${e.taskTitle}` : `Entry about ${about}`;
+        const label = isTask ? `Task details: ${e.taskTitle}` : `${title}, entry about ${about}`;
         const detail =
           e.facts.length || e.note
             ? `<div class="session-log-detail">
@@ -230,18 +380,25 @@
               ${e.note ? `<p class="session-log-text">${escapeHtml(e.note)}</p>` : ""}
             </div>`
             : "";
+        const edit = !isTask && canEdit(e)
+          ? `<button type="button" class="session-log-edit" data-edit-id="${escapeHtml(e.id)}" aria-label="Edit ${escapeHtml(title)}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="${PENCIL}"/></svg></button>`
+          : "";
+        const dot = isTask ? e.category : ACTIVITY_ICONS[e.activity] || "note";
+        const byline = [e.authorName ? `By ${escapeHtml(e.authorName)}` : "", e.editedAt ? "Edited" : ""].filter(Boolean).join(" · ");
         return `<li class="session-log-entry" data-entry-id="${escapeHtml(e.id)}">
-          ${categoryIconHtml(e.kind === "task" ? e.category : "note", "session-log-dot")}
+          ${categoryIconHtml(dot, "session-log-dot")}
           <article class="session-log-card" aria-label="${escapeHtml(label)}">
             <div class="session-log-entry-head">
               <div class="session-log-heading">
                 <p class="session-log-subject">${escapeHtml(title)}</p>
                 <p class="session-log-kind">${kind}</p>
               </div>
-              <time class="session-log-time" datetime="${iso}">${escapeHtml(shortTime(e.createdAt))}</time>
+              ${time}
+              ${edit}
             </div>
+            ${e.location ? `<p class="session-log-location"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${PIN}"/></svg>${escapeHtml(e.location)}</p>` : ""}
             ${detail}
-            ${e.authorName ? `<p class="session-log-author">By ${escapeHtml(e.authorName)}</p>` : ""}
+            ${byline ? `<p class="session-log-author">${byline}</p>` : ""}
           </article>
         </li>`;
       })
@@ -623,7 +780,12 @@
     CATEGORY_LABELS,
     AMOUNT_LABELS,
     ENTRY_CATEGORY,
+    ACTIVITIES,
+    activityLabel,
     validateEntry,
+    timeOnDay,
+    timeInputValue,
+    photoEntries,
     sessionEntries,
     sessionLogHtml,
     categoryIconHtml,

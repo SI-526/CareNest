@@ -58,6 +58,19 @@
     return emptyState();
   }
 
+  function editableFields(entry) {
+    return {
+      note: entry.note || "",
+      activity: entry.activity || null,
+      title: entry.title || "",
+      activityAt: entry.activityAt || null,
+      offered: entry.offered || "",
+      eaten: entry.eaten || "",
+      location: entry.location || "",
+      detail: entry.detail || "",
+    };
+  }
+
   function write(state) {
     const key = storageKey();
     if (!key) throw new Error("Please sign in again.");
@@ -239,24 +252,37 @@
     },
 
     // Care Log page entry (SI-63): demo mirror of a task-less care_logs row about one child, kept
-    // with the child's name as it was (care_logs.child_name). Never edited or deleted.
-    addSessionEntry({ childId, childName, note, author }) {
+    // with the child's name as it was (care_logs.child_name). Its author may edit it; never deleted.
+    addSessionEntry(entry) {
       const state = read();
       if (!state.shift) state.shift = newShift(Date.now());
-      const log = {
-        id: newId(),
-        shiftId: state.shift.id,
-        taskId: null,
-        childId,
-        childName: childName || "",
-        category: "note",
-        note: note || "",
-        mealAmount: null,
-        bottleOz: null,
-        author: author === "parent" ? "parent" : "sitter",
-        createdAt: Date.now(),
-      };
+      const log = Object.assign(
+        {
+          id: newId(),
+          shiftId: state.shift.id,
+          taskId: null,
+          childId: entry.childId,
+          childName: entry.childName || "",
+          category: "note",
+          mealAmount: null,
+          bottleOz: null,
+          author: entry.author === "parent" ? "parent" : "sitter",
+          createdAt: Date.now(),
+          editedAt: null,
+        },
+        editableFields(entry)
+      );
       state.logs = (state.logs || []).concat(log);
+      write(state);
+      return log;
+    },
+
+    // Demo mirror of editing a Care Log entry (20261203000000): the editable fields only.
+    updateSessionEntry(id, entry) {
+      const state = read();
+      const log = (state.logs || []).find((l) => l.id === id && !l.taskId);
+      if (!log) throw new StoreError("entry_not_found", "This entry is no longer available.");
+      Object.assign(log, editableFields(entry), { editedAt: Date.now() });
       write(state);
       return log;
     },

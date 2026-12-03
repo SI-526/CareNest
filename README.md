@@ -68,6 +68,20 @@ live. If saving fails the form says "Your entry wasn't saved" with the reason an
 typed, so Save can be tapped again. New entry is offered only while the shift's date is in the
 window (open or ended); before the sitter starts a shift the page says to start it on Home, and an
 older session is read-only. Parents read the log and do not add to it.
+The Care Log tab now opens on a home screen (Figma 2065:977 "Care Log · Current sit"): the
+family in your care with an "Active sit" tag and today's window, one row per child that opens
+that child's log (`care-log.html?child=<id>`), and "View photo album". A child's log (Figma
+303:634) shows entries about that child, the shift's task details, and the shift's shared photos
+as Photo Updates, with chips per activity (Feeding, Naptimes, Bath, Play…). Log Activity
+(`#new`) and the pencil on the sitter's own entries (`#edit=<id>`) open Log Care / Edit Care
+(Figma 2139:1669 / 2139:1818): Activity Category, Entry Title, Time of Activity, Offered Portion
+and Portion Eaten (Feeding), Location (Play & Learn), Logged Detail, and optional Caregiver Notes;
+an edit opens filled in with what was saved. Parents read and never edit.
+The Family photo album (`gallery.html`, Figma 2065:978) has "Share a moment" (SI-99, sitter
+only, marked Optional): Add Photo opens the device's photo/file picker, then a preview screen
+(Change photo, an optional caption with Clear, Share). The photo is a photo message of the
+current shift, so it also appears in that shift's Care Log. If the upload fails the screen says
+"Your photo couldn't be shared. Please try again." and keeps the photo and caption for Try again.
 Messages was removed (SI-66): there is no chat screen and no Messages item in the navigation.
 `messages.html` is now a tiny page that sends old links and bookmarks to `care-log.html`, keeping
 the query (`?as=parent`, `?demo=1`; `js/messages-redirect.js`, with a meta refresh as the
@@ -255,7 +269,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `visits` | One babysitting shift per plan per date (yesterday, today, or tomorrow); start, handoff note, current end, moment time | Members start and write the note (dates in the window only); any member can `end_visit` and `reopen_visit` |
 | `task_checks` | Which tasks are done in a shift, by whom, and when (`checked_at`) | Only `complete_task` (photo required for caretakers, optional for parents), while the shift is open and in the window; members uncheck |
 | `shift_events` | Append-only shift history: ends, reopens, and unchecks of original-shift tasks after a reopen, with who, which task, and when | Nobody directly; only `end_visit`, `reopen_visit`, and the uncheck trigger write it. Members read |
-| `care_logs` | A shift's care log. Details on a task completed in the shift: `meal` (amount all/most/some/none and/or a note), `bottle` (ounces, optional note), or `care` (a note). Care Log page entries (SI-63): `note`, no task, about one child (`child_id`, with the child's name kept in `child_name`). Who wrote it, their role, and when | Members add task details to a checked task, and entries about a child of the same family space, while the shift's date is in the window (open or ended); the app offers New entry to sitters only. Author, role, household, time, and the child's name are set by the database. A composite foreign key keeps the child in the same family space; deleting a child keeps its entries (`child_id` becomes null, the name stays). Append-only: nobody edits or deletes; an edit is a new row |
+| `care_logs` | A shift's care log. Details on a task completed in the shift: `meal` (amount all/most/some/none and/or a note), `bottle` (ounces, optional note), or `care` (a note). Care Log page entries (SI-63): `note`, no task, about one child (`child_id`, with the child's name kept in `child_name`). Who wrote it, their role, and when | Members add task details to a checked task, and entries about a child of the same family space, while the shift's date is in the window (open or ended); the app offers New entry to sitters only. Author, role, household, time, and the child's name are set by the database. A composite foreign key keeps the child in the same family space; deleting a child keeps its entries (`child_id` becomes null, the name stays). Task details are append-only. Care Log entries also carry activity, title, time of activity, portions, location, and detail, and their author can edit them while the shift's date is in the window (`edited_at`); nobody deletes |
 | `messages` | Chat, photo messages (chat with a photo and its shift, caption optional), task proofs (photo, note, tag), and moments (photo, `late`); replies to a photo (since Messages was removed the app writes no text-only chat or replies; existing replies are shown read-only) | Members post chat; sitters post photo messages and the shift's moment; proofs only via `complete_task`. Sender, role, time, and `late` are set by the database. Clients never edit or delete; a parent can remove a photo with `remove_photo` (the message stays, marked "Photo removed by …") |
 | `message_reads` | Which messages a user has seen | Each user, for themselves; private |
 | `photo_saves` | A parent's saved-photo album | Each parent, for themselves; private |
@@ -411,6 +425,15 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   have entries. Reversal: a later migration can move `note` rows into their own table (insert
   ... select, then delete them and restore `task_id not null` and the old CHECKs); no client
   depends on the shared table beyond the `care_logs` select in `js/shift-data.js`.
+- **Editable Care Log entries (`20261203000000_carenest_care_log_edits.sql`).** A `note` entry
+  gains `activity` (feeding, medication, nap, bath, potty, play), `title`, `activity_at`,
+  `offered_portion`, `eaten_portion`, `location`, `detail`, and a server-set `edited_at`; task
+  details must leave them empty (`care_logs_entry_fields`). A `note` needs a title or a note.
+  Editing: an UPDATE policy limits it to the entry's author, still a member, on `note` rows; column
+  grants allow only the edit fields; `stamp_care_log_edit` (security invoker, app role only, so
+  the child foreign key's set-null still works) rechecks the shift window (`visit_too_old`) and
+  stamps `edited_at`. `activity_at` must be within a day of `created_at`. Nobody deletes.
+  Task details stay append-only. Tests: `tests/care-log-entries.test.mjs`.
 - Each check stores a snapshot of the task as it was when it was checked (`task_title`,
   `task_time_of_day`, `task_detail`, `task_location`, `task_care_note`), filled by the database.
   **Frontend: past shifts render the snapshot, not the live task.** Archived tasks are frozen

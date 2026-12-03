@@ -8561,3 +8561,547 @@ body.parent-album .parent-header .parent-title {
     line-height: 26px;
   }
 }
+
+/* ------------------------------------------------------------------ Care Log home and edits
+   Care Log home (Figma 2065:977): "Your current sit", a white card with the Active sit tag, the
+   family, one row per child (opens their care log), and an outlined "View photo album". */
+/* No back button on the Care Log home: the title spans the bar, centred. */
+.care-hub-top h1 {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.care-hub {
+  display: grid;
+  gap: 16px;
+  padding: 24px 16px 32px;
+}
+
+.care-hub-heading {
+  margin: 0 0 4px;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub1);
+  font-weight: var(--weight-bold);
+  line-height: 26px;
+}
+
+.care-hub-copy {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.care-hub-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.care-hub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.care-hub-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--tag-success);
+  /* Darker than the Figma Green so the 12px label reads at 4.5:1 on the tag fill. */
+  color: var(--success);
+  font-weight: var(--weight-medium);
+}
+
+.care-hub-tag.is-ended {
+  background: var(--neutral-soft);
+  color: var(--grey);
+}
+
+.care-hub-tag[hidden] {
+  display: none;
+}
+
+.care-hub-family-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.care-hub-family {
+  margin: 0;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub2);
+  font-weight: var(--weight-bold);
+}
+
+.care-hub-count {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+}
+
+.care-hub-kids {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.care-hub-kid {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 8px 4px;
+  border-radius: var(--radius);
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.care-hub-kid:hover,
+.care-hub-kid:focus-visible {
+  background: var(--accent-soft);
+}
+
+.care-hub-kid:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.care-hub-avatar {
+  width: 56px;
+  height: 56px;
+  font-size: var(--text-md);
+}
+
+.care-hub-kid-name {
+  display: block;
+  font-family: var(--font);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+}
+
+.care-hub-chevron {
+  flex: none;
+  margin-left: auto;
+}
+
+.care-hub-empty {
+  padding: 8px 4px;
+  color: var(--grey);
+  font-size: var(--text-body);
+}
+
+.care-hub-kids {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.care-hub-album {
+  text-decoration: none;
+}
+
+.care-hub-note {
+  padding: 0 4px;
+}
+
+.care-hub-note h3 {
+  margin: 0 0 6px;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+}
+
+.care-hub-note p {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+/* Timeline additions (Figma 303:634): the pencil on the author's entries, the location line,
+   and Photo Update cards. */
+.session-log-edit {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin: -6px -6px 0 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.session-log-edit:hover,
+.session-log-edit:focus-visible {
+  background: var(--accent-hover);
+}
+
+.session-log-edit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.session-log-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.session-log-location svg {
+  flex: none;
+}
+
+.session-log-photos {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.session-log-photo {
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  object-fit: cover;
+}
+
+.session-log-caption {
+  margin: 8px 0 0;
+  color: var(--blue);
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.session-log-photo-missing {
+  margin: 8px 0 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+}
+
+/* Log Care / Edit Care (Figma 2139:1669 / 2139:1818): labelled 48px fields in one white panel. */
+.entry-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.care-log-panel.entry-panel > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.entry-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.entry-field[hidden],
+.entry-row[hidden] {
+  display: none;
+}
+
+.entry-label {
+  color: var(--blue);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.entry-heading {
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub2);
+  font-weight: var(--weight-bold);
+  line-height: 21px;
+}
+
+.care-log-label-row .entry-heading {
+  font-size: var(--text-sub3);
+}
+
+.entry-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--blue);
+  font-size: var(--text-body);
+}
+
+select.entry-input {
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23003d66' d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41Z'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 20px;
+}
+
+.entry-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.entry-clock {
+  background: var(--accent-soft);
+}
+
+.entry-time-input {
+  min-height: 36px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.entry-time-input:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+.entry-clock .session-entry-pill {
+  margin-left: auto;
+}
+
+.care-log-submit #entry-save-text {
+  order: -1;
+}
+
+/* ------------------------------------------------------------------ Family photo album (SI-99)
+   Figma 2065:978: the family, a "Share a moment" card with an Optional tag and Add Photo, photos
+   by day; 2143:1836 / 2143:1891: the preview screen, the caption, and the upload error. */
+.album-intro h2 {
+  margin: 0 0 4px;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub1);
+  font-weight: var(--weight-bold);
+}
+
+.album-intro p {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+}
+
+.share-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.share-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-card-icon {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.share-card-title {
+  margin: 0;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub2);
+  font-weight: var(--weight-bold);
+}
+
+.share-card-optional {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-tag);
+  background: var(--accent-soft);
+  color: var(--blue);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.share-card-copy {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.share-card .primary-btn {
+  width: 100%;
+}
+
+.album-note {
+  display: flex;
+  gap: 10px;
+  padding: 16px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.album-note h3 {
+  margin: 0 0 4px;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub3);
+  font-weight: var(--weight-bold);
+}
+
+.album-note p {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+}
+
+.share-view {
+  display: grid;
+  gap: 16px;
+}
+
+.share-view[hidden] {
+  display: none;
+}
+
+.share-heading {
+  margin: 0 0 4px;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub1);
+  font-weight: var(--weight-bold);
+}
+
+.share-sub {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+}
+
+.share-alert {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--danger);
+  font-size: var(--text-body);
+}
+
+.share-alert[hidden] {
+  display: none;
+}
+
+.share-alert-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  padding: 2px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--tag-alert);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.share-alert p {
+  margin: 0;
+}
+
+.share-preview {
+  width: 100%;
+  max-height: 60vh;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  object-fit: cover;
+}
+
+.share-caption-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.share-caption-row label {
+  color: var(--blue);
+  font-size: var(--text-body);
+}
+
+.share-clear {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.share-caption {
+  width: 100%;
+  min-height: 72px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--blue);
+  font: inherit;
+  font-size: var(--text-body);
+  resize: vertical;
+}
+
+.share-view .primary-btn,
+.share-view .photo-source-btn {
+  width: 100%;
+}
+
+.album-view {
+  display: grid;
+  gap: 16px;
+}
+
+.album-view[hidden] {
+  display: none;
+}
+
+.top-nav.gallery-head h1 {
+  font-size: var(--text-sub1);
+}

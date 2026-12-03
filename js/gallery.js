@@ -1,12 +1,16 @@
-// Gallery page (gallery.html): every photo of the family's shifts (task updates, photo messages,
-// moments), oldest first and grouped by shift, with a source filter. The sitter adds a photo
-// message with "+"; a parent can remove any photo. Removed photos (tombstones) are not shown.
-// All text goes in through textContent, never as HTML.
+// Family photo album (gallery.html, Figma 2065:978): every photo of the family's shifts (task
+// updates, shared moments, moments), oldest first and grouped by shift, with a source filter.
+// The sitter shares a moment (SI-99): Add Photo opens the photo/file picker, then a preview
+// screen with an optional caption (Figma 2143:1836); a failed upload keeps the photo and caption
+// for another try (2143:1891). A shared moment is a photo message of the current shift, so it
+// also shows in that shift's Care Log. A parent can remove any photo; removed photos (tombstones)
+// are not shown. All text goes in through textContent, never as HTML.
 (function () {
   const ui = window.CareNestUI;
   if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift) return;
 
-  const SOURCE_LABELS = { task: "Task update", message: "Photo message", moment: "Moment" };
+  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Moment" };
+  const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
   const EMPTY_TEXT = "No photos yet. Continue capturing moments with your child!";
   const EMPTY_FILTER_TEXT = "No photos in this category yet.";
   const SHIFT_LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
@@ -18,13 +22,17 @@
   const addBox = document.getElementById("gallery-add");
   const fab = document.getElementById("gallery-fab");
   const fileInput = document.getElementById("gallery-file");
-  const dialog = document.getElementById("gallery-dialog");
-  const form = document.getElementById("gallery-form");
+  const albumView = document.getElementById("album-view");
+  const form = document.getElementById("share-view");
   const preview = document.getElementById("gallery-preview");
   const caption = document.getElementById("gallery-caption");
-  const dialogError = document.getElementById("gallery-error");
+  const shareAlert = document.getElementById("share-alert");
+  const shareError = document.getElementById("share-error");
   const sendBtn = document.getElementById("gallery-send");
-  const cancelBtn = document.getElementById("gallery-cancel");
+  const changeBtn = document.getElementById("share-change");
+  const clearBtn = document.getElementById("share-clear");
+  const back = document.getElementById("gallery-back");
+  const familyHeading = document.getElementById("album-family");
 
   let backend = null;
   let pendingFile = null;
@@ -40,6 +48,15 @@
     const isParent = backend.role === "parent";
     if (isParent) ui.renderParentNav("care-log");
     else ui.renderSitterNav("care-log");
+    // Back to the Care Log home, keeping ?demo=1 / ?as=parent.
+    const params = new URLSearchParams(window.location.search);
+    params.delete("child");
+    back.href = `care-log.html${params.toString() ? `?${params}` : ""}`;
+    const data = window.CareNestData || {};
+    const kidsApi = window.CareNestChildren;
+    if (data.familyName) {
+      familyHeading.textContent = kidsApi && kidsApi.familyBase ? `${kidsApi.familyBase(data.familyName)} Family` : data.familyName;
+    }
     if (isParent) addBox.remove();
     else {
       addBox.hidden = false;
@@ -64,7 +81,7 @@
 
   function altText(item) {
     if (item.source === "task") return `Task update: ${item.title}`;
-    if (item.source === "message") return `Photo message from ${item.senderName}`;
+    if (item.source === "message") return item.body ? `Shared moment: ${item.body}` : `Shared moment from ${item.senderName}`;
     return "Moment";
   }
 
@@ -254,27 +271,37 @@
         setStatus("That file isn't a photo. Choose a JPEG, PNG, or WebP image.");
         return;
       }
+      const fresh = !pendingFile; // Change photo keeps the caption that was typed
       pendingFile = file;
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(file);
       preview.src = previewUrl;
-      caption.value = "";
-      dialogError.hidden = true;
+      if (fresh) caption.value = "";
+      showShareError("");
       sendBtn.disabled = false;
-      dialog.showModal();
+      sendBtn.textContent = "Share";
+      if (form.hidden) {
+        openedShare = true;
+        window.location.hash = "share";
+      }
+      showShare();
       caption.focus();
     });
 
-    cancelBtn.addEventListener("click", () => dialog.close());
-    dialog.addEventListener("cancel", (e) => {
-      if (sending) e.preventDefault(); // Esc while sending would hide the result
+    changeBtn.addEventListener("click", () => fileInput.click());
+    clearBtn.addEventListener("click", () => {
+      caption.value = "";
+      caption.focus();
     });
-    dialog.addEventListener("close", () => {
-      pendingFile = null;
-      preview.removeAttribute("src");
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-      fab.focus();
+    window.addEventListener("hashchange", showShare);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !form.hidden && !sending) closeShare();
+    });
+    // The top bar's back arrow leaves the preview first, then the album.
+    back.addEventListener("click", (e) => {
+      if (form.hidden) return;
+      e.preventDefault();
+      if (!sending) closeShare();
     });
 
     form.addEventListener("submit", (e) => {
@@ -282,24 +309,62 @@
       if (!pendingFile || sending) return;
       sending = true;
       sendBtn.disabled = true;
-      cancelBtn.disabled = true;
-      dialogError.hidden = true;
+      changeBtn.disabled = true;
+      sendBtn.textContent = "Sharing…";
+      showShareError("");
       backend
         .postPhoto({ file: pendingFile, body: caption.value })
         .then(() => {
-          dialog.close();
-          setStatus("Photo sent.");
+          closeShare();
+          setStatus("Photo shared. It's in today's Care Log for the parents.");
         })
         .catch((err) => {
-          dialogError.textContent = backend.errorMessage(err);
-          dialogError.hidden = false;
+          // Keep the photo and caption; the button becomes "Try again".
+          const detail = backend.errorMessage(err);
+          showShareError(detail && !/try again/i.test(detail) ? `${SHARE_FAILED} ${detail}` : SHARE_FAILED);
+          sendBtn.textContent = "Try again";
           sendBtn.disabled = false;
+          window.scrollTo(0, 0);
         })
         .finally(() => {
           sending = false;
-          cancelBtn.disabled = false;
+          changeBtn.disabled = false;
         });
     });
+  }
+
+  let openedShare = false;
+
+  function showShareError(text) {
+    shareError.textContent = text || SHARE_FAILED;
+    shareAlert.hidden = !text;
+  }
+
+  // #share shows the preview while a photo is chosen; anything else shows the album.
+  function showShare() {
+    const want = window.location.hash === "#share" && Boolean(pendingFile);
+    form.hidden = !want;
+    albumView.hidden = want;
+    document.getElementById("gallery-title").textContent = want ? "Share a moment" : "Family photo album";
+    if (!want && window.location.hash === "#share") {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }
+
+  function closeShare() {
+    pendingFile = null;
+    preview.removeAttribute("src");
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    showShareError("");
+    if (openedShare && window.location.hash === "#share") {
+      openedShare = false;
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      showShare();
+    }
+    fab.focus();
   }
 
   // ---------- parent: remove a photo ----------
