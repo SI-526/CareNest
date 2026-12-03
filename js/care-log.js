@@ -447,6 +447,33 @@
     return note.trim();
   }
 
+  // The handover note writer. The database keeps up to 3000 characters (visits.handoff_note) and
+  // lets a member write it while the shift's date is within today UTC plus or minus one day
+  // (policy "Members can write handoff notes"). The page offers the writer to the sitter only.
+  const MAX_HANDOVER = 3000;
+
+  function utcDayOf(now, offset) {
+    return new Date(now + offset * 86400000).toISOString().slice(0, 10);
+  }
+
+  // True while the shift's date (visit.date, 'YYYY-MM-DD') is in that window at `now` (ms).
+  function handoverEditable(visit, now) {
+    const date = visit && typeof visit.date === "string" ? visit.date : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const at = Number.isFinite(now) ? now : Date.now();
+    return date >= utcDayOf(at, -1) && date <= utcDayOf(at, 1);
+  }
+
+  // The note to save: trimmed at the ends (line breaks inside are kept). Empty clears the note.
+  // Counted in characters like the database's char_length, not UTF-16 units.
+  function checkHandover(text) {
+    const note = String(text == null ? "" : text).trim();
+    if (Array.from(note).length > MAX_HANDOVER) {
+      return { note, error: `The handover note can be up to ${MAX_HANDOVER} characters. Shorten it and try again.` };
+    }
+    return { note, error: "" };
+  }
+
   // The Shift Timeline on the Care Log page (Figma 303:634): a rail of category dots, one card
   // per entry with its title, time, and an edit pencil (the author's own entries, while the shift
   // can still be changed), and the details in an inset box. Photo Updates show the photo (its
@@ -896,6 +923,9 @@
     PORTION_SCALES,
     activityLabel,
     handoverText,
+    handoverEditable,
+    checkHandover,
+    MAX_HANDOVER,
     intakeLabel,
     portionScale,
     portionIndex,

@@ -178,6 +178,14 @@
       write(state);
     },
 
+    // Demo mirror of the handover note (visits.handoff_note). "" clears it.
+    setHandoffNote(note) {
+      const state = read();
+      if (!state.shift) state.shift = newShift(Date.now());
+      state.shift.handoffNote = String(note || "");
+      write(state);
+    },
+
     // Demo mirror of an uncheck; logged when it removes an original-shift check after a reopen.
     uncheckTask(taskId, taskTitle) {
       const state = read();

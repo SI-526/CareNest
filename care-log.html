@@ -94,10 +94,36 @@
               <p class="session-log-empty-copy" id="session-log-empty-copy"></p>
             </div>
 
-            <!-- Shift Handover Readiness (Figma 303:634): the shift's handoff note, hidden when empty. -->
+            <!-- Shift Handover Readiness (Figma 303:634): the shift's handoff note. Parents read it
+                 (hidden when empty); the sitter also adds, edits, or clears it while the shift's
+                 date is in the window (js/care-log-page.js renderHandover). -->
             <section class="session-log-handover" id="session-log-handover" aria-labelledby="session-log-handover-title" hidden>
-              <h3 class="session-log-handover-title" id="session-log-handover-title">Shift Handover Readiness</h3>
+              <div class="session-log-handover-head">
+                <h3 class="session-log-handover-title" id="session-log-handover-title" tabindex="-1">Shift Handover Readiness</h3>
+                <button type="button" class="session-log-handover-edit" id="session-log-handover-edit" aria-describedby="session-log-handover-title" hidden>Edit</button>
+              </div>
               <p class="session-log-handover-text" id="session-log-handover-text"></p>
+              <p class="session-log-handover-empty" id="session-log-handover-empty" hidden>No handover note yet. Leave one for the parents before you go.</p>
+              <button type="button" class="primary-btn session-log-handover-add" id="session-log-handover-add" hidden>Add handover note</button>
+              <form class="session-log-handover-form" id="session-log-handover-form" novalidate hidden>
+                <label class="entry-heading" for="session-log-handover-input">Handover note</label>
+                <p class="session-log-handover-hint" id="session-log-handover-hint">This note covers the whole shift and shows on every child's log for this shift.</p>
+                <textarea
+                  class="complete-note session-log-handover-input"
+                  id="session-log-handover-input"
+                  name="handoff_note"
+                  rows="5"
+                  maxlength="3000"
+                  placeholder="Pickup time, how the evening went, anything the parents should know"
+                  aria-describedby="session-log-handover-hint session-log-handover-count session-log-handover-error"
+                ></textarea>
+                <p class="session-entry-count" id="session-log-handover-count">0 / 3000</p>
+                <p class="form-error" id="session-log-handover-error" role="alert" hidden></p>
+                <div class="session-log-handover-actions">
+                  <button type="submit" class="primary-btn session-log-handover-save" id="session-log-handover-save">Save</button>
+                  <button type="button" class="session-entry-cancel session-log-handover-cancel" id="session-log-handover-cancel">Cancel</button>
+                </div>
+              </form>
             </section>
           </div>
         </section>
@@ -200,7 +226,7 @@
                    moment" pipeline as a photo message, then linked (care_logs.photo_message_id). -->
               <div class="entry-field entry-photo">
                 <div class="care-log-label-row">
-                  <span class="entry-heading" id="entry-photo-title">Photo Verification</span>
+                  <span class="entry-heading" id="entry-photo-title" tabindex="-1">Photo Verification</span>
                   <span class="care-log-hint">Optional</span>
                 </div>
                 <button type="button" class="entry-photo-add" id="entry-photo-add" aria-describedby="entry-photo-sub entry-photo-note">
@@ -217,7 +243,7 @@
                   </div>
                   <p class="entry-photo-note" id="entry-photo-shared" hidden>Changing or removing it here only takes it off this entry. It stays in the family album, where a parent can remove it.</p>
                 </div>
-                <p class="entry-photo-note" id="entry-photo-note" hidden></p>
+                <p class="entry-photo-note" id="entry-photo-note" tabindex="-1" hidden></p>
               </div>
             </div>
 

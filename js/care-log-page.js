@@ -52,6 +52,16 @@
     emptyCopy: $("session-log-empty-copy"),
     handover: $("session-log-handover"),
     handoverText: $("session-log-handover-text"),
+    handoverTitle: $("session-log-handover-title"),
+    handoverEdit: $("session-log-handover-edit"),
+    handoverEmpty: $("session-log-handover-empty"),
+    handoverAdd: $("session-log-handover-add"),
+    handoverForm: $("session-log-handover-form"),
+    handoverInput: $("session-log-handover-input"),
+    handoverCount: $("session-log-handover-count"),
+    handoverError: $("session-log-handover-error"),
+    handoverSave: $("session-log-handover-save"),
+    handoverCancel: $("session-log-handover-cancel"),
     form: $("session-entry-form"),
     activity: $("entry-activity"),
     name: $("entry-name"),
@@ -71,6 +81,7 @@
     photoRemove: $("entry-photo-remove"),
     photoShared: $("entry-photo-shared"),
     photoNote: $("entry-photo-note"),
+    photoTitle: $("entry-photo-title"),
     locationField: $("entry-location-field"),
     location: $("entry-location"),
     detailField: $("entry-detail-field"),
@@ -376,9 +387,7 @@
       hydratePhotos();
       els.empty.hidden = shown.length > 0 || Boolean(st.loadError);
       // The note is about the whole shift, so it shows under every filter.
-      const handover = careLog.handoverText(st.visit);
-      els.handoverText.textContent = handover;
-      els.handover.hidden = !handover || Boolean(st.loadError);
+      renderHandover();
       els.emptyTitle.textContent = "No Entries Logged Yet";
       els.emptyCopy.textContent = isParent
         ? `Notes your sitter adds about ${kid ? firstName(kid) : "your child"} will show up here.`
@@ -386,6 +395,118 @@
           ? "Tap Log Activity to note meals, naps, moods, or anything the parents should know."
           : "Entries added during a session will show up here.";
     }
+
+    // ------------------------------------------------------------ the handover note
+
+    // Shift Handover Readiness: everyone reads the note; the sitter adds, edits, or clears it
+    // while the shift's date is in the window (today UTC plus or minus one day, as the database
+    // checks). Parents stay read-only (a product choice; the database would let them write it).
+    let handoverEditing = false;
+    let handoverSaving = false;
+    const canWriteHandover = () => {
+      const st = shift.state;
+      return (
+        !isParent &&
+        typeof shift.saveHandoverNote === "function" &&
+        st.loaded !== false &&
+        !st.loadError &&
+        Boolean(st.visit) &&
+        Boolean(st.canLog) &&
+        careLog.handoverEditable(st.visit)
+      );
+    };
+
+    // Re-run on every shift update; an open draft is never overwritten.
+    function renderHandover() {
+      const st = shift.state;
+      const note = careLog.handoverText(st.visit);
+      const writer = canWriteHandover();
+      if (!writer && !handoverSaving) handoverEditing = false;
+      const editing = handoverEditing;
+      els.handover.hidden = Boolean(st.loadError) || (!note && !writer);
+      els.handoverText.textContent = note;
+      els.handoverText.hidden = !note || editing;
+      els.handoverEmpty.hidden = Boolean(note) || !writer || editing;
+      els.handoverAdd.hidden = Boolean(note) || !writer || editing;
+      els.handoverEdit.hidden = !note || !writer || editing;
+      els.handoverForm.hidden = !editing;
+    }
+
+    function setHandoverError(text) {
+      els.handoverError.textContent = text || "";
+      els.handoverError.hidden = !text;
+    }
+
+    function updateHandoverCount() {
+      els.handoverCount.textContent = `${els.handoverInput.value.length} / ${careLog.MAX_HANDOVER}`;
+    }
+
+    // After the form closes: Edit (a note), Add (no note), or the card's title.
+    function focusHandover() {
+      if (!els.handoverEdit.hidden) els.handoverEdit.focus();
+      else if (!els.handoverAdd.hidden) els.handoverAdd.focus();
+      else if (!els.handover.hidden) els.handoverTitle.focus();
+    }
+
+    function openHandover() {
+      if (!canWriteHandover()) return;
+      handoverEditing = true;
+      els.handoverInput.value = careLog.handoverText(shift.state.visit);
+      setHandoverError("");
+      updateHandoverCount();
+      renderHandover();
+      els.handoverInput.focus();
+    }
+
+    function closeHandover() {
+      handoverEditing = false;
+      setHandoverError("");
+      renderHandover();
+      focusHandover();
+    }
+
+    els.handoverAdd.addEventListener("click", openHandover);
+    els.handoverEdit.addEventListener("click", openHandover);
+    els.handoverCancel.addEventListener("click", () => {
+      if (!handoverSaving) closeHandover();
+    });
+    els.handoverInput.addEventListener("input", () => {
+      updateHandoverCount();
+      setHandoverError("");
+    });
+    els.handoverForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (handoverSaving) return;
+      const checked = careLog.checkHandover(els.handoverInput.value);
+      if (checked.error) {
+        setHandoverError(checked.error);
+        els.handoverInput.focus();
+        return;
+      }
+      handoverSaving = true;
+      els.handoverSave.disabled = true;
+      els.handoverSave.textContent = "Saving…";
+      setHandoverError("");
+      Promise.resolve()
+        .then(() => shift.saveHandoverNote(checked.note))
+        .then((res) => {
+          handoverSaving = false;
+          closeHandover();
+          const done = checked.note ? "Handover note saved." : "Handover note cleared.";
+          ui.announce(res && res.refreshed === false ? `${done} Reload the page to see it.` : done);
+        })
+        .catch((err) => {
+          // The draft stays in the box so the sitter can try again.
+          handoverSaving = false;
+          setHandoverError(`Your handover note wasn't saved. ${shift.errorMessage(err)}`);
+          els.handoverInput.focus();
+        })
+        .finally(() => {
+          handoverSaving = false;
+          els.handoverSave.disabled = false;
+          els.handoverSave.textContent = "Save";
+        });
+    });
 
     function hydratePhotos() {
       els.list.querySelectorAll("img[data-photo-path]").forEach((img) => {
@@ -577,7 +698,10 @@
     els.photoRemove.addEventListener("click", () => {
       resetPhoto(null);
       setError("");
-      (els.photoAdd.hidden ? els.photoNote : els.photoAdd).focus();
+      // Focus goes back to "Add Photo" when it shows. When it doesn't (the shift is closed to new
+      // photos), the note saying why takes focus (tabindex -1), or the section heading if empty.
+      if (!els.photoAdd.hidden) els.photoAdd.focus();
+      else (els.photoNote.hidden || !els.photoNote.textContent ? els.photoTitle : els.photoNote).focus();
     });
     els.photoFile.addEventListener("change", () => {
       const file = els.photoFile.files && els.photoFile.files[0];

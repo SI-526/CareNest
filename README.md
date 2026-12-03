@@ -112,10 +112,24 @@ Home's "This shift was on ..." uses the same day. A child's log (Figma
 303:634) shows entries about that child, the shift's task details, and the shift's shared photos
 as Photo Updates, with chips per activity (Feeding, Naptimes, Bath, Play…). After the timeline,
 a "Shift Handover Readiness" card shows the shift's handoff note (`visits.handoff_note`, line
-breaks kept) under every chip; with no note, or only spaces, there is no card. No screen writes the
-note yet (the database already lets members write it while the shift's date is in the window), so
-today it shows only when a note was set another way; the demo's Thomas family has a sample note
-and the Rivera family has none. Log Activity
+breaks kept) under every chip. The sitter writes it right there: "Add handover note" (no note
+yet) or Edit (a note) opens a labelled box (3000 characters at most, with a counter) with Save
+and Cancel. One note covers the whole shift, so it shows on every child's log for that shift, and
+Realtime brings a save to the family's other open pages. Saving an empty box clears the note. The
+sitter can write it while the shift's date is within today UTC plus or minus one day, open or
+ended, the same window the database checks (policy "Members can write handoff notes"); after that,
+and after a load error, the card is read-only. The `stamp_handoff` trigger records who wrote it and
+when. Parents read it and never see the buttons; with no note, or only spaces, they see no card.
+The demo's Thomas family has a sample note and the Rivera family has none.
+Decision record: the sitter writes the note on the child's Care Log (option A), through
+`saveHandoverNote()` in `js/shift-data.js` (an update of `handoff_note` alone on Supabase, the
+demo store otherwise), with no new migration. Parents stay read-only by choice, though RLS would
+let any member write it; the check is in the page and in `saveHandoverNote()`. Rejected: a
+writer on Home's end-of-shift flow (a second place for the same note) and a per-child note (the
+column is per shift). What breaks next: a parent who wants to add to the note can't; a page left
+open across the UTC day boundary keeps showing Edit until it re-renders, and the database then
+refuses the save with a plain error. To reverse: drop the `isParent` check in
+`canWriteHandover()` and the role check in `checkHandoverWrite()`. Log Activity
 (`#new`) and the pencil on the sitter's own entries (`#edit=<id>`) open Log Care / Edit Care
 (Figma 421:1058 / 421:1282, 2139:1669 / 2139:1818): Activity Category as six icon tiles (Feeding,
 Medication, Nap & Rest, Bath Time, Potty Time, Play & Learn; a native radio group, so arrow keys

@@ -128,6 +128,18 @@ ok(await page.$eval('#entry-offered', (e) => e.getAttribute('aria-valuetext')) =
 ok(Boolean(await page.$eval('#entry-photo-preview', (e) => e.getAttribute('src'))), 'edit shows the attached photo');
 ok((await page.textContent('#entry-photo-remove')).trim() === 'Remove from entry' && await page.isVisible('#entry-photo-shared'), 'a posted photo says it only comes off the entry and stays in the album');
 await shot(page, 'form-edit-posted-photo__402.png');
+// Remove photo keeps focus on something focusable: Add Photo when it shows.
+await page.click('#entry-photo-remove'); await page.waitForTimeout(200);
+ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'entry-photo-add', 'Remove photo: focus moves to Add Photo');
+await page.click('#entry-cancel'); await page.waitForTimeout(500);
+// With the shift ended, Add Photo is hidden, so the note saying why takes focus.
+await page.evaluate(() => window.CareNestStore.endShift()); await page.waitForTimeout(300);
+await page.locator('.session-log-entry', { hasText: 'Apple slices & cheese' }).locator('.session-log-edit').click(); await page.waitForTimeout(600);
+await page.click('#entry-photo-remove'); await page.waitForTimeout(200);
+ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'entry-photo-note', 'Remove photo with the shift ended: focus moves to the note');
+await page.click('#entry-cancel'); await page.waitForTimeout(500);
+await page.evaluate(() => window.CareNestStore.reopenShift()); await page.waitForTimeout(300);
+await page.locator('.session-log-entry', { hasText: 'Apple slices & cheese' }).locator('.session-log-edit').click(); await page.waitForTimeout(600);
 await page.click('[aria-controls=entry-eaten][data-step="-1"]');
 await page.click('#entry-intake label:has-text("Full Meal")');
 await page.click('#entry-save'); await page.waitForTimeout(1200);
