@@ -112,9 +112,32 @@ Home's "This shift was on ..." uses the same day. A child's log (Figma
 303:634) shows entries about that child, the shift's task details, and the shift's shared photos
 as Photo Updates, with chips per activity (Feeding, Naptimes, Bath, Play…). Log Activity
 (`#new`) and the pencil on the sitter's own entries (`#edit=<id>`) open Log Care / Edit Care
-(Figma 2139:1669 / 2139:1818): Activity Category, Entry Title, Time of Activity, Offered Portion
-and Portion Eaten (Feeding), Location (Play & Learn), Logged Detail, and optional Caregiver Notes;
-an edit opens filled in with what was saved. Parents read and never edit.
+(Figma 421:1058 / 421:1282, 2139:1669 / 2139:1818): Activity Category as six icon tiles (Feeding,
+Medication, Nap & Rest, Bath Time, Potty Time, Play & Learn; a native radio group, so arrow keys
+move and select), Entry Title, Time of Activity, Intake Type (Feeding only: Bottle / Formula,
+Snack, Full Meal, one choice), Offered Portion and Portion Eaten as - / + steppers (Feeding),
+Location (Play & Learn), Logged Detail, optional Caregiver Notes, and an optional photo ("Add
+Photo of Meal or Activity"); an edit opens filled in with what was saved, photo included. The
+steppers (`js/care-log.js` `portionScale`) step over a fixed list and save its text in the
+existing portion columns: with Bottle / Formula, ounces ("1 oz" to "16 oz" offered, "0 oz" to
+"16 oz" drunk); otherwise servings offered ("1/2 serving" to "4 servings") and how much was eaten
+("None", "Some", "Half", "Most", "All"). A stepper starts "Not set"; + picks a starting value
+(4 oz, 1 serving, All) and - below the first value clears it. Each value is a spinbutton
+(Up/Down, Home clears, End is the most) and the buttons announce the new value. Text saved before
+the steppers is shown as it is and replaced by the first press. The photo reuses the album's
+"Share a moment" pipeline: the device picker, a preview with Change photo / Remove photo, and on
+Log Activity the photo is downscaled and re-encoded (which drops EXIF such as location), uploaded
+to the shift's folder, and posted as a photo message (counts toward the 20 per shift; needs an
+open shift, so an ended shift's form says photos can be added while the shift is open); then the
+entry is saved linked to it. If the entry then fails to save, the form keeps the posted photo and
+sends it again on retry instead of uploading twice. In the child's log an entry shows its Intake
+Type on its kind line ("Feeding · Snack"), the portions ("1 serving offered • Ate all"; older
+amounts still read "Finished 5 oz"), and its photo; a photo attached to any entry of the shift is
+not listed again as a separate Photo Update (it stays in the family photo album). The Figma "Notify
+Parents Instantly" toggle is intentionally not built: the app sends no notifications. Parents read
+and never edit. In demo mode the form works the same against the tab's demo store; the sample
+"Whole Milk & Afternoon Snack" entry is Bottle / Formula (the demo has no sample photos, so attach
+one to see it on an entry).
 The Family photo album (`gallery.html`, Figma 2065:978) has "Share a moment" (SI-99, sitter
 only, marked Optional): Add Photo opens the device's photo/file picker, then a preview screen
 (Change photo, an optional caption with Clear, Share). The photo is a photo message of the
@@ -481,6 +504,32 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   the child foreign key's set-null still works) rechecks the shift window (`visit_too_old`) and
   stamps `edited_at`. `activity_at` must be within a day of `created_at`. Nobody deletes.
   Task details stay append-only. Tests: `tests/care-log-entries.test.mjs`.
+- **Intake Type and an attached photo (`20261203200000_carenest_care_log_intake_photo.sql`).**
+  A `note` entry gains `intake_type` (null, or `bottle_formula`, `snack`, `full_meal`:
+  `care_logs_intake_type_check`; set only when `activity` is `feeding`: `care_logs_intake_feeding`,
+  so changing the activity clears it in the same update) and `photo_message_id` (null, or a
+  `messages` row; `on delete set null`; only on `note` rows: `care_logs_photo_entry_only`; unique:
+  `care_logs_photo_message_key`, one photo per entry). `stamp_care_log` (insert) and
+  `stamp_care_log_edit` (update, only when the link changes; clearing it is always allowed) check
+  that the message is a photo message (kind `chat`, `photo_path` set, not removed) of the same
+  family space and the same shift as the entry, sent by the person writing the entry; anything
+  else raises `photo_message_not_found` (23503). Both columns join the insert and update column
+  grants for authenticated next to the other entry fields; nothing for anon. No Storage or photo
+  read rule changes: the photo stays an ordinary photo message (parents and sitters of the family
+  read it, a parent can remove it; the link then stays and the app shows no photo). The portion
+  columns stay free text (the steppers store fixed text). Tests:
+  `tests/care-log-intake-photo.test.mjs` (in `test:rls`) and `tests/care-log-portions.test.mjs`
+  (in `test:unit`).
+  Decision record: link to the existing photo message instead of a new photo column or table, so
+  one upload pipeline, one 20-per-shift cap, one set of Storage and read policies, and one parent
+  removal cover every photo (the standard: one record per thing, rules in the database). Rejected:
+  a `care_logs.photo_path` with its own Storage rules, which would duplicate the upload checks and
+  the removal and cleanup paths. Unique because a photo belongs to one entry, which lets the
+  timeline hide it as a Photo Update without guessing. What breaks next: a photo needs an open
+  shift, so an entry on an ended (still in-window) shift cannot get a new photo; an entry whose
+  save fails after its photo posted leaves that photo in the album (the form retries with it).
+  Reversal: drop the two columns and their constraints and restore the 20261203000000 trigger
+  bodies; the photo messages stay as shared photos.
 - **Checklist to-dos (`20261203100000_carenest_checklist_tasks.sql`).** `checklist_tasks`: one
   row per untimed to-do, for one family space and one local calendar date. RLS: members
   (`is_member`, parents and sitters) select, insert, and update; no delete policy or grant; anon

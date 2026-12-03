@@ -58,6 +58,17 @@
     portions: $("entry-portions"),
     offered: $("entry-offered"),
     eaten: $("entry-eaten"),
+    stepperLive: $("entry-stepper-live"),
+    intakeField: $("entry-intake-field"),
+    intake: $("entry-intake"),
+    photoAdd: $("entry-photo-add"),
+    photoFile: $("entry-photo-file"),
+    photoChosen: $("entry-photo-chosen"),
+    photoPreview: $("entry-photo-preview"),
+    photoChange: $("entry-photo-change"),
+    photoRemove: $("entry-photo-remove"),
+    photoShared: $("entry-photo-shared"),
+    photoNote: $("entry-photo-note"),
     locationField: $("entry-location-field"),
     location: $("entry-location"),
     detailField: $("entry-detail-field"),
@@ -116,11 +127,121 @@
     const familyTitle = () =>
       data.familyName && kidsApi && kidsApi.familyBase ? `${kidsApi.familyBase(data.familyName)} Family` : "Your family";
 
-    // Activity options for the form (once).
-    els.activity.insertAdjacentHTML(
-      "beforeend",
-      careLog.ACTIVITIES.map((a) => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("")
-    );
+    // Activity Category tiles (Figma 421:1292) and Intake Type chips (303:1267), once. Native
+    // radios: the group is one tab stop, arrow keys move and select, and the form reset clears them.
+    els.activity.innerHTML = careLog.ACTIVITIES.map(
+      (a) => `<label class="tag-option care-log-tile entry-tile"><input type="radio" name="activity" value="${esc(a.id)}" /><span><span class="care-log-tile-icon entry-tile-icon" aria-hidden="true"><img src="assets/category-${esc(a.id)}.svg" alt="" width="20" height="20" /></span>${esc(a.label)}</span></label>`
+    ).join("");
+    els.intake.innerHTML = careLog.INTAKE_TYPES.map(
+      (t) => `<label class="tag-option entry-chip"><input type="radio" name="intake" value="${esc(t.id)}" /><span>${esc(t.label)}</span></label>`
+    ).join("");
+    const activityValue = () => (els.form.querySelector('input[name="activity"]:checked') || {}).value || "";
+    const intakeValue = () => (els.form.querySelector('input[name="intake"]:checked') || {}).value || "";
+    function setRadio(name, value) {
+      els.form.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
+        input.checked = input.value === value;
+      });
+    }
+
+    // Offered Portion / Portion Eaten steppers: the stored text is the truth; its place on the
+    // list (js/care-log.js portionScale) depends on the Intake Type.
+    const portions = { offered: "", eaten: "" };
+    const PORTION_NAMES = { offered: "Offered Portion", eaten: "Portion Eaten" };
+    function renderStepper(field) {
+      const box = els[field];
+      const scale = careLog.portionScale(field, intakeValue() || null);
+      const text = portions[field];
+      const index = careLog.portionIndex(scale, text);
+      box.querySelector(".entry-stepper-text").textContent = text || "Not set";
+      box.classList.toggle("is-empty", !text);
+      // 0 is "not set"; a saved value that is not on the list reads as itself.
+      box.setAttribute("aria-valuemin", "0");
+      box.setAttribute("aria-valuemax", String(scale.values.length));
+      box.setAttribute("aria-valuenow", String(index === null ? 0 : index + 1));
+      box.setAttribute("aria-valuetext", text || "Not set");
+      const row = box.parentElement;
+      row.querySelector('[data-step="-1"]').disabled = !text;
+      row.querySelector('[data-step="1"]').disabled = index !== null && index === scale.values.length - 1;
+    }
+    function renderSteppers() {
+      renderStepper("offered");
+      renderStepper("eaten");
+    }
+    function stepTo(field, nextIndex, announce) {
+      const scale = careLog.portionScale(field, intakeValue() || null);
+      portions[field] = careLog.portionText(scale, nextIndex);
+      renderStepper(field);
+      setError("");
+      if (announce) els.stepperLive.textContent = `${PORTION_NAMES[field]}: ${portions[field] || "Not set"}`;
+    }
+    function step(field, delta, announce) {
+      const scale = careLog.portionScale(field, intakeValue() || null);
+      stepTo(field, careLog.stepPortion(scale, careLog.portionIndex(scale, portions[field]), delta), announce);
+    }
+
+    // The optional photo: a new file (posted on save), or the photo message already attached.
+    // postedId: a photo posted by a save that then failed, sent again instead of a second upload.
+    const photo = { file: null, messageId: null, url: null, postedId: null };
+    function photoPathOf(messageId) {
+      const item = (shift.state.gallery || []).find((g) => g.id === messageId);
+      return item && item.photoPath && !item.photoRemoved ? item.photoPath : null;
+    }
+    function clearPhotoUrl() {
+      if (photo.url && photo.url.startsWith("blob:") && photo.file) URL.revokeObjectURL(photo.url);
+      photo.url = null;
+    }
+    function renderPhoto() {
+      const has = Boolean(photo.file || photo.messageId);
+      const st = shift.state;
+      // A new photo is a photo message, which needs an open shift (stamp_message).
+      const canAddPhoto = Boolean(st.active);
+      els.photoChosen.hidden = !has;
+      els.photoAdd.hidden = has || !canAddPhoto;
+      els.photoChange.hidden = !canAddPhoto;
+      // A photo already posted is shared in the family album; taking it off the entry doesn't
+      // unshare it, so say so (a parent can remove it from the album).
+      const posted = Boolean(photo.postedId || (photo.messageId && !photo.file));
+      els.photoRemove.textContent = posted ? "Remove from entry" : "Remove photo";
+      els.photoShared.hidden = !posted;
+      const note = !canAddPhoto && !has ? "Photos can be added while the shift is open." : "";
+      els.photoNote.textContent = note;
+      els.photoNote.hidden = !note;
+      if (!has) {
+        els.photoPreview.removeAttribute("src");
+        return;
+      }
+      els.photoPreview.hidden = false;
+      if (photo.url) {
+        els.photoPreview.src = photo.url;
+        return;
+      }
+      const path = photoPathOf(photo.messageId);
+      els.photoPreview.removeAttribute("src");
+      els.photoPreview.hidden = !path;
+      if (!path) {
+        // A parent removed it (or it is past the album's limit): say so instead of a broken image.
+        els.photoNote.textContent = "The attached photo is no longer available.";
+        els.photoNote.hidden = false;
+        return;
+      }
+      els.photoPreview.alt = "The photo attached to this entry";
+      const wanted = photo.messageId;
+      Promise.resolve(shift.photoUrl(path))
+        .then((url) => {
+          if (url && photo.messageId === wanted && !photo.file) {
+            photo.url = url;
+            els.photoPreview.src = url;
+          }
+        })
+        .catch(() => {});
+    }
+    function resetPhoto(messageId) {
+      clearPhotoUrl();
+      photo.file = null;
+      photo.messageId = messageId || null;
+      photo.postedId = null;
+      renderPhoto();
+    }
 
     // ------------------------------------------------------------ text helpers
 
@@ -209,7 +330,11 @@
         .sessionEntries(st, children(), data.schedule)
         .filter((e) => e.kind === "task" || (kid && e.childId === kid.id));
       const visitId = st.visit && st.visit.id;
-      const photos = careLog.photoEntries((st.gallery || []).filter((p) => visitId && p.visitId === visitId));
+      // A photo attached to an entry shows on that entry, not again as a Photo Update.
+      const photos = careLog.photoEntries(
+        (st.gallery || []).filter((p) => visitId && p.visitId === visitId),
+        careLog.linkedPhotoIds(st)
+      );
       return entries.concat(photos).sort((a, b) => a.at - b.at);
     }
 
@@ -283,13 +408,16 @@
       return (shift.state.logs || []).find((l) => l.id === id && !l.taskId && l.mine) || null;
     }
 
-    // Feeding shows the portions; Play & Learn the location; the others a Logged Detail line. A
-    // field that already holds something stays visible, so editing never hides saved text.
+    // Feeding shows the Intake Type and the portions; Play & Learn the location; the others a
+    // Logged Detail line. A field that already holds something stays visible, so editing never
+    // hides saved text (portions and the Intake Type are saved only for Feeding).
     function showActivityFields() {
-      const activity = els.activity.value;
-      els.portions.hidden = activity !== "feeding" && !els.offered.value && !els.eaten.value;
+      const activity = activityValue();
+      els.intakeField.hidden = activity !== "feeding";
+      els.portions.hidden = activity !== "feeding" && !portions.offered && !portions.eaten;
       els.locationField.hidden = activity !== "play" && !els.location.value;
       els.detailField.hidden = activity === "feeding" && !els.detail.value;
+      renderSteppers();
     }
 
     function updateDay() {
@@ -313,11 +441,13 @@
       const kid = currentChild();
       if (r.mode === "edit") {
         const log = editingLog(r.id);
-        els.activity.value = log.activity || "";
+        setRadio("activity", log.activity || "");
+        setRadio("intake", log.intakeType || "");
         els.name.value = log.title || "";
         els.time.value = careLog.timeInputValue(log.activityAt || log.createdAt);
-        els.offered.value = log.offered || "";
-        els.eaten.value = log.eaten || "";
+        portions.offered = log.offered || "";
+        portions.eaten = log.eaten || "";
+        resetPhoto(log.photoMessageId);
         els.location.value = log.location || "";
         els.detail.value = log.detail || "";
         els.note.value = log.note || "";
@@ -325,6 +455,9 @@
         els.saveText.textContent = "Save Changes";
         els.foot.hidden = true;
       } else {
+        portions.offered = "";
+        portions.eaten = "";
+        resetPhoto(null);
         els.time.value = careLog.timeInputValue(Date.now());
         els.title.textContent = `Log Care for ${kid ? firstName(kid) : "your child"}`;
         els.saveText.textContent = "Log Activity";
@@ -351,7 +484,8 @@
         // Reopening the same one after closing it with X keeps what was typed.
         fillForm(r);
         formKey = key;
-        els.activity.focus();
+        const firstTile = els.form.querySelector('input[name="activity"]:checked') || els.form.querySelector('input[name="activity"]');
+        if (firstTile) firstTile.focus();
       } else if (!wantEntry && wasEntry) {
         const target = r && r.mode === "edit" ? null : els.add;
         if (target && !target.hidden) target.focus();
@@ -405,12 +539,57 @@
     els.back.addEventListener("click", () => closeForm(true)); // keeps what was typed
     els.cancel.addEventListener("click", () => {
       els.form.reset();
+      resetPhoto(null);
       setError("");
       closeForm();
     });
-    els.activity.addEventListener("change", () => {
+    els.form.addEventListener("change", (e) => {
+      if (e.target.name !== "activity" && e.target.name !== "intake") return;
       setError("");
       showActivityFields();
+    });
+    // Steppers: - / + buttons, and the spinbutton's keys (Up/Down, Home = not set, End = most).
+    els.portions.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-step]");
+      if (!btn || btn.disabled) return;
+      step(btn.closest("[data-portion]").dataset.portion, Number(btn.dataset.step), true);
+    });
+    els.portions.addEventListener("keydown", (e) => {
+      const box = e.target.closest('[role="spinbutton"]');
+      if (!box) return;
+      const field = box.closest("[data-portion]").dataset.portion;
+      const scale = careLog.portionScale(field, intakeValue() || null);
+      if (e.key === "ArrowUp" || e.key === "ArrowRight") step(field, 1, false);
+      else if (e.key === "ArrowDown" || e.key === "ArrowLeft") step(field, -1, false);
+      else if (e.key === "Home") stepTo(field, -1, false);
+      else if (e.key === "End") stepTo(field, scale.values.length - 1, false);
+      else return;
+      e.preventDefault();
+    });
+    els.photoAdd.addEventListener("click", () => els.photoFile.click());
+    els.photoChange.addEventListener("click", () => els.photoFile.click());
+    els.photoRemove.addEventListener("click", () => {
+      resetPhoto(null);
+      setError("");
+      (els.photoAdd.hidden ? els.photoNote : els.photoAdd).focus();
+    });
+    els.photoFile.addEventListener("change", () => {
+      const file = els.photoFile.files && els.photoFile.files[0];
+      els.photoFile.value = ""; // choosing the same photo again still fires change
+      if (!file) return;
+      if (!/^image\//.test(file.type || "")) {
+        setError("That file isn't a photo. Choose a JPEG, PNG, or WebP image.");
+        return;
+      }
+      clearPhotoUrl();
+      photo.file = file;
+      photo.messageId = null;
+      photo.postedId = null;
+      photo.url = URL.createObjectURL(file);
+      els.photoPreview.alt = "The photo you chose for this entry";
+      setError("");
+      renderPhoto();
+      els.photoRemove.focus();
     });
     els.time.addEventListener("input", updateDay);
     els.form.addEventListener("input", (e) => {
@@ -435,6 +614,7 @@
       note: els.note,
       offered: els.offered,
       eaten: els.eaten,
+      intake: els.intake.querySelector("input"),
       location: els.location,
       detail: els.detail,
       time: els.time,
@@ -450,11 +630,15 @@
       const base = formBase();
       const input = {
         childId: kid.id,
-        activity: els.activity.value || null,
+        activity: activityValue() || null,
         title: els.name.value,
         activityAt: careLog.timeOnDay(els.time.value, base),
-        offered: els.offered.value,
-        eaten: els.eaten.value,
+        offered: portions.offered,
+        eaten: portions.eaten,
+        intakeType: intakeValue() || null,
+        // A photo already posted by a failed save is sent by id, not uploaded again.
+        photoFile: photo.postedId ? null : photo.file,
+        photoMessageId: photo.postedId || (photo.file ? null : photo.messageId),
         location: els.location.value,
         detail: els.detail.value,
         note: els.note.value,
@@ -473,12 +657,18 @@
       setError("");
       const write = editing ? shift.updateSessionEntry(r.id, input, ids) : shift.addSessionEntry(input, ids);
       write
-        .then(() => {
+        .then((res) => {
           els.form.reset();
+          resetPhoto(null);
           closeForm();
-          ui.announce(editing ? "Changes saved." : `Entry saved for ${displayName(kid)}.`);
+          const saved = editing ? "Changes saved." : `Entry saved for ${displayName(kid)}.`;
+          ui.announce(res && res.refreshed === false ? `${saved} Reload the page to see it.` : saved);
         })
         .catch((err) => {
+          if (err && err.postedPhotoId) {
+            photo.postedId = err.postedPhotoId;
+            renderPhoto(); // the photo is shared now, so the form says it stays in the album
+          }
           // What was typed stays in the form so the sitter can try again.
           setError(`${editing ? "Your changes weren't saved." : "Your entry wasn't saved."} ${shift.errorMessage(err)}`);
           els.save.focus();
