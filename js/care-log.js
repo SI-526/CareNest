@@ -440,6 +440,13 @@
   const PENCIL = "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z";
   const PIN = "M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z";
 
+  // Shift Handover Readiness (Figma 303:634): the shift's handoff note (visits.handoff_note),
+  // shown after the child's timeline. Empty, blank, or no shift: "" and the card stays hidden.
+  function handoverText(visit) {
+    const note = visit && typeof visit.handoffNote === "string" ? visit.handoffNote : "";
+    return note.trim();
+  }
+
   // The Shift Timeline on the Care Log page (Figma 303:634): a rail of category dots, one card
   // per entry with its title, time, and an edit pencil (the author's own entries, while the shift
   // can still be changed), and the details in an inset box. Photo Updates show the photo (its
@@ -888,6 +895,7 @@
     INTAKE_TYPES,
     PORTION_SCALES,
     activityLabel,
+    handoverText,
     intakeLabel,
     portionScale,
     portionIndex,

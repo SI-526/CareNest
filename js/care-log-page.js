@@ -50,6 +50,8 @@
     list: $("session-log-list"),
     empty: $("session-log-empty"),
     emptyCopy: $("session-log-empty-copy"),
+    handover: $("session-log-handover"),
+    handoverText: $("session-log-handover-text"),
     form: $("session-entry-form"),
     activity: $("entry-activity"),
     name: $("entry-name"),
@@ -367,6 +369,10 @@
       els.list.hidden = !shown.length;
       hydratePhotos();
       els.empty.hidden = shown.length > 0 || Boolean(st.loadError);
+      // The note is about the whole shift, so it shows under every filter.
+      const handover = careLog.handoverText(st.visit);
+      els.handoverText.textContent = handover;
+      els.handover.hidden = !handover || Boolean(st.loadError);
       els.emptyTitle.textContent = "No Entries Logged Yet";
       els.emptyCopy.textContent = isParent
         ? `Notes your sitter adds about ${kid ? firstName(kid) : "your child"} will show up here.`

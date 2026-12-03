@@ -337,7 +337,7 @@
       if (planId) {
         const res = await client
           .from("visits")
-          .select("id, visit_date, started_at, started_by, ended_at, ended_by, moment_at")
+          .select("id, visit_date, started_at, started_by, ended_at, ended_by, moment_at, handoff_note")
           .eq("plan_id", planId)
           .order("visit_date", { ascending: false })
           .order("started_at", { ascending: false })
@@ -488,6 +488,7 @@
               endedAt: visit.ended_at ? Date.parse(visit.ended_at) : null,
               endedByName: visit.ended_at ? nameOf(visit.ended_by) : null,
               momentAt: Date.parse(visit.moment_at),
+              handoffNote: visit.handoff_note || "",
             }
           : null,
         active: inWindow && !ended,
@@ -1102,6 +1103,7 @@
           endedAt: shift.endedAt,
           endedByName: ended ? sitter : null,
           momentAt: shift.momentAt,
+          handoffNote: shift.handoffNote || "",
         },
         active: !ended,
         ended,

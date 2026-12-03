@@ -23,11 +23,15 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Intentionally not built: the "Notify Parents Instantly" toggle. The app sends no
     notifications (no push), so a toggle would promise something that doesn't happen.
 
-- [ ] **Shift Handover Readiness card** [303:634]
+- [x] **Shift Handover Readiness card** [303:634] (slice 9)
   - Figma: a card at the end of the child's timeline ("Dad pickup scheduled for 8:00pm. All
     mandatory health notes and meal milestones completed.").
-  - App: not shown. The shift has a handoff note in the database (`visits.handoff_note`) that
-    could feed it.
+  - App: built. The card shows the shift's handoff note (`visits.handoff_note`) after the child's
+    timeline, under every filter chip, and is hidden when the note is empty.
+  - Still open: no screen writes the note. The column, its grant (members may update it while the
+    shift's date is in the window) and the `stamp_handoff` trigger exist, but no form sets it, so
+    for signed-in families the card stays hidden until a writer is added. Figma has no frame for
+    writing it.
 
 - [ ] **Edit on Photo Update entries** [303:634]
   - Figma: Photo Update entries have the edit pencil.
