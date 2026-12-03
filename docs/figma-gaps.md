@@ -234,3 +234,16 @@ Each item: what Figma shows, what the app does today, and what it would take.
   app uses the darker `#397456`. The parent home "Active" status pill still uses `#268514`
   (3.95:1) and should get the same fix.
 - [ ] **Album filter chip, selected:** Navy with white text (Navy on Aqua was 3.76:1).
+
+## Navigation
+
+### Aligned
+
+- [x] **Parent tab bar: five tabs** [316:2360, 239:1560]
+  - Figma: Home, Schedule, Care Log, Children, and a last tab labelled "Account" on some frames
+    and "Profile" on the Profile frame.
+  - App: the parent nav no longer has an Album tab, and the last tab stays "Profile" (decided).
+    The family photo album is reached from the Care Log ("View photo album"). The parent's saved
+    photos (`parent.html#album`) are linked from the album page ("Your saved photos", parents
+    only); Care Log is the current tab there.
+

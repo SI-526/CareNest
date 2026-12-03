@@ -194,7 +194,8 @@
     }
 
     function renderChrome() {
-      const current = view === "album" ? "album" : "home";
+      // Saved photos are reached from the Care Log's family album, so that tab stays current.
+      const current = view === "album" ? "care-log" : "home";
       document.querySelectorAll(".primary-nav [data-nav]").forEach((link) => {
         if (link.dataset.nav === current) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
@@ -857,7 +858,7 @@
       render();
     });
 
-    ui.renderParentNav(view);
+    ui.renderParentNav(view === "album" ? "care-log" : "home");
     renderDevTools();
     shift.subscribe(render);
     if (window.CareNestFamily && window.CareNestFamily.subscribe) {
