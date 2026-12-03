@@ -168,6 +168,12 @@
           updatedAt: Date.now() - 2 * HOUR,
         },
       ],
+      // The Checklist's untimed to-dos for today (Figma 2090:1167); one is already checked.
+      checklistTasks: [
+        { id: "todo-bag", date: dateKey(0), childId: "jack", title: "Pack Jack’s school bag", notes: "", done: false, createdAt: Date.now() - 3 * HOUR },
+        { id: "todo-jacket", date: dateKey(0), childId: "kylie", title: "Bring Kylie’s jacket", notes: "", done: true, createdAt: Date.now() - 3 * HOUR + MINUTE },
+        { id: "todo-homework", date: dateKey(0), childId: null, title: "Finish homework", notes: "", done: false, createdAt: Date.now() - 3 * HOUR + 2 * MINUTE },
+      ],
       contacts,
       schedule,
       appointments: [
@@ -332,6 +338,9 @@
           updatedAt: Date.now() - 2 * HOUR,
         },
       ],
+      checklistTasks: [
+        { id: "todo-library", date: dateKey(0), childId: null, title: "Put the library books in her backpack", notes: "Blue tote by the stairs", done: false, createdAt: Date.now() - 4 * HOUR },
+      ],
       contacts,
       schedule,
       appointments: [
@@ -438,6 +447,8 @@
         // A tab saved before children existed has no `children`: start that family afresh.
         if (saved && typeof saved === "object" && Array.isArray(saved.children)) {
           saved.child.dateLabel = todayLabel();
+          // A tab saved before the Checklist existed gets the sample to-dos.
+          if (!Array.isArray(saved.checklistTasks)) saved.checklistTasks = FAMILIES[id]().checklistTasks || [];
           return derive(saved);
         }
       } catch (e) {

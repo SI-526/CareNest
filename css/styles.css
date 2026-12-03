@@ -883,8 +883,6 @@ button {
 .schedule-request-actions { display: flex; gap: 8px; }
 .schedule-request-notice .primary-btn, .schedule-request-notice .photo-source-btn { width: auto; min-height: 36px; padding: 6px 14px; }
 .schedule-new-session { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 8px; padding: 8px 0; color: var(--accent-strong); font-size: 16px; line-height: 24px; font-weight: var(--weight-semibold); }
-/* The parent's schedule has no checklist (Figma); only the sitter's page moves it into a slot (SI-71). */
-body[data-page="schedule"] .app > #checklist { display: none; }
 
 /* Schedule Details (SI-74): Figma "Add Schedule page". */
 .confirm-dialog-body.schedule-details-form { width: min(100%, 480px); max-height: min(780px, 88vh); overflow: auto; gap: 0; color: #000; }
@@ -6212,75 +6210,15 @@ body[data-page="parent"] .feed-section > #feed-empty {
   box-shadow: none;
 }
 
-/* The sitter's Schedule page shows the same checklist as Home (SI-71), under Current Shift.
-   The Schedule frames (238:687, 239:1040) sit on white with flat Cloud cards, so here the checklist
-   is a Cloud card like Current Shift, with Schedule List rows: a 64px centred Navy time,
-   24px gap, DM Sans Bold 14 title, 12/18 grey detail, Soft Border rules. */
 body[data-page="schedule"] {
   background: var(--card);
 }
 
-.schedule-checklist {
-  margin-top: 24px;
-}
-
-body[data-page="schedule"] #checklist.panel {
-  gap: 8px;
-  padding: 16px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--cloud);
-  box-shadow: none;
-}
-
-body[data-page="schedule"] #checklist .panel-header {
-  align-items: center;
-  padding: 0;
-}
-
-body[data-page="schedule"] #checklist .panel-title {
+body[data-page="schedule"] .todo-panel .panel-title {
   color: var(--blue);
   font-family: var(--font);
   font-size: var(--text-sub1);
   line-height: 26px;
-}
-
-body[data-page="schedule"] #checklist .card {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-body[data-page="schedule"] #checklist .schedule-item {
-  padding: 8px 0;
-}
-
-body[data-page="schedule"] #checklist .schedule-time {
-  width: 64px;
-  font-family: var(--font-body);
-  text-align: center;
-  white-space: nowrap;
-}
-
-body[data-page="schedule"] #checklist .schedule-title {
-  font-family: var(--font-body);
-}
-
-body[data-page="schedule"] #checklist .schedule-body {
-  gap: 0;
-}
-
-body[data-page="schedule"] #checklist .schedule-detail,
-body[data-page="schedule"] #checklist .schedule-location p {
-  color: var(--grey);
-  font-size: var(--text-caption);
-  line-height: 18px;
-}
-
-body[data-page="schedule"] #checklist .schedule-divider {
-  margin: 0;
-  background: var(--line);
 }
 
 /* Profile tab (Figma 316:2252, 316:2360): identity, personal information, account settings,
@@ -9212,7 +9150,7 @@ body[data-page="schedule"] {
 body[data-page="schedule"] .current-shift-card,
 body[data-page="schedule"] .schedule-overview,
 body[data-page="schedule"] .upcoming-shifts,
-body[data-page="schedule"] #checklist.panel {
+body[data-page="schedule"] .todo-panel {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -9222,15 +9160,12 @@ body[data-page="schedule"] #checklist.panel {
 body[data-page="schedule"] .current-shift-card--sitter > .schedule-card-title,
 body[data-page="schedule"] .schedule-heading,
 body[data-page="schedule"] .upcoming-shifts > h2,
-body[data-page="schedule"] #checklist .panel-header {
+body[data-page="schedule"] .todo-panel > .panel-header {
   margin: 0 0 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
 
-body[data-page="schedule"] #checklist.panel {
-  gap: 0;
-}
 
 /* The parent's Current Session keeps its markup (title and date share a wrapper beside the edit
    pencil); a grid lays the title and pencil on one row, the divider under both, then the date. */
@@ -9273,10 +9208,6 @@ body[data-page="schedule"] .schedule-tabs {
 
 body[data-page="schedule"] .upcoming-shift:first-child {
   margin-top: 0;
-}
-
-body[data-page="schedule"] .schedule-checklist {
-  margin-top: 16px;
 }
 
 body[data-page="schedule"] .schedule-body-grid {
@@ -9404,21 +9335,453 @@ body[data-page="carelog"] .care-hub {
 }
 
 /* ---------------------------------------------------------------- Figma alignment, slice 2: section
-   order. Sitter Schedule (238:687): Current Shift, Schedule, Checklist, Upcoming Shifts. The
-   checklist now sits inside the body grid between the Schedule card and Upcoming. On a wide screen
-   it stays under the Schedule card in the left column and Upcoming keeps the right column. */
-body[data-page="schedule"] .schedule-body-grid > .schedule-checklist {
-  margin-top: 0;
-}
-
+   order. Schedule (238:687, 239:1560): Current Shift or Session, Schedule, Checklist, Upcoming.
+   The Checklist (slice 3, .todo-panel) sits inside the body grid between the Schedule card and
+   Upcoming, for both roles. On a wide screen it stays under the Schedule card in the left column
+   and Upcoming keeps the right column. */
 @media (min-width: 768px) {
-  body[data-page="schedule"] .schedule-page:not(.schedule-page--parent) .schedule-body-grid > .schedule-overview,
-  body[data-page="schedule"] .schedule-page:not(.schedule-page--parent) .schedule-body-grid > .schedule-checklist {
+  body[data-page="schedule"] .schedule-body-grid > .schedule-overview,
+  body[data-page="schedule"] .schedule-body-grid > .todo-panel {
     grid-column: 1;
   }
 
-  body[data-page="schedule"] .schedule-page:not(.schedule-page--parent) .schedule-body-grid > .upcoming-shifts {
+  body[data-page="schedule"] .schedule-body-grid > .upcoming-shifts {
     grid-column: 2;
     grid-row: 1 / span 2;
+  }
+}
+
+/* ---------------------------------------------------------------- Figma alignment, slice 3: the
+   Checklist (2090:1167), untimed to-dos on sitter Home and on Schedule (both roles), and its New
+   Task sheet (2097:2132, 2100:1315). js/checklist-tasks.js. Rows: a 20px box (radius 5) and the
+   title in Body (DM Sans 14/21 Navy), 12px apart, 8px above and below; a checked box is Green with
+   a white check (4.7:1). The open box's edge is Light Gray (#8E8E8E, 3.3:1 on white) rather than
+   the frame's Soft Border, so the box itself is visible (WCAG 1.4.11). "+ New Task" is Teal. */
+/* Figma: 5px between the title block and each row. */
+.todo-panel,
+body[data-page="home"] .panel.todo-panel,
+body[data-page="schedule"] .todo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+body[data-page="schedule"] .todo-panel > .panel-header {
+  margin-bottom: 0;
+}
+
+.todo-date {
+  margin: 2px 0 0;
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-list[hidden] {
+  display: none;
+}
+
+.todo-row {
+  position: relative;
+}
+
+/* The real checkbox stays in the page for keyboards and screen readers; .todo-box draws it. */
+.todo-checkbox {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.todo-row-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.todo-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 0.5px;
+  border: 1px solid #8e8e8e;
+  border-radius: 5px;
+  background: var(--card);
+  color: #ffffff;
+}
+
+.todo-box svg {
+  visibility: hidden;
+}
+
+.todo-checkbox:checked + .todo-row-label .todo-box {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.todo-checkbox:checked + .todo-row-label .todo-box svg {
+  visibility: visible;
+}
+
+.todo-checkbox:focus-visible + .todo-row-label .todo-box {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.todo-checkbox:disabled + .todo-row-label {
+  cursor: progress;
+}
+
+.todo-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.todo-name {
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+
+.todo-meta {
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: var(--text-caption);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.todo-status {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.todo-status[hidden],
+.todo-error[hidden] {
+  display: none;
+}
+
+.todo-error {
+  padding: 4px 0;
+}
+
+.todo-add {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 12px;
+  min-height: 37px;
+  padding: 8px 8px 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.todo-add:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.todo-add:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Home: the card keeps its 8px side padding, so the rows line up with the title's 16px inset. */
+body[data-page="home"] .todo-panel > :not(.panel-header) {
+  margin-right: 8px;
+  margin-left: 8px;
+}
+
+/* The New Task sheet: a centred dialog on wide screens, a bottom sheet on phones. */
+.confirm-dialog.todo-sheet {
+  max-width: 420px;
+  max-height: calc(100dvh - 32px);
+  padding: 24px 20px 28px;
+  border-radius: 24px;
+  overflow: auto;
+}
+
+.confirm-dialog.todo-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.todo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.todo-form [hidden] {
+  display: none !important;
+}
+
+.todo-sheet-handle {
+  display: none;
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  margin-bottom: -8px;
+  border-radius: 3px;
+  background: #8e8e8e;
+}
+
+.todo-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.todo-sheet-title {
+  margin: 0;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: var(--weight-bold);
+}
+
+.todo-sheet-cancel {
+  min-height: 44px;
+  margin: -11px -8px -11px 0;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.todo-sheet-cancel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  border-radius: 6px;
+}
+
+.todo-sheet-help,
+.todo-sheet-date {
+  margin: 0;
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.todo-sheet-date {
+  margin-top: -12px;
+  color: var(--blue);
+  font-weight: var(--weight-semibold);
+}
+
+.todo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.todo-for {
+  gap: 10px;
+}
+
+.todo-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.todo-label {
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-semibold);
+}
+
+.todo-required {
+  margin-left: 5px;
+  color: var(--grey);
+  font-weight: var(--weight-regular);
+}
+
+.todo-optional {
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.todo-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.todo-input::placeholder {
+  color: var(--grey);
+  opacity: 1;
+}
+
+.todo-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.todo-notes-input {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.todo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.todo-chip {
+  position: relative;
+  display: inline-flex;
+}
+
+.todo-chip input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.todo-chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 41px;
+  padding: 9px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.todo-chip input:checked + span {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+.todo-chip input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.todo-info {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--cloud);
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.todo-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent-strong);
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.todo-submit:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--blue);
+}
+
+.todo-submit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.todo-submit:disabled {
+  background: #dfe0e9;
+  color: var(--grey);
+  cursor: not-allowed;
+}
+
+@media (max-width: 599px) {
+  .confirm-dialog.todo-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 48px);
+    margin: auto 0 0;
+    padding: 12px 20px calc(28px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+  }
+
+  .todo-sheet-handle {
+    display: block;
   }
 }

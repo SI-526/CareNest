@@ -153,6 +153,8 @@ const tables = [
   "schedule_requests",
   // SI-45 (20261102000000_carenest_children.sql); tested in "children: ...".
   "children",
+  // 20261204000000_carenest_checklist_tasks.sql; tested in checklist-tasks.test.mjs.
+  "checklist_tasks",
 ];
 
 // Internal tables: RLS on, and no anon or authenticated privilege at all (only SECURITY DEFINER
@@ -2835,6 +2837,7 @@ test("authenticated can execute only the pinned public functions; Realtime publi
       "appointments",
       "care_items",
       "care_logs",
+      "checklist_tasks",
       "children",
       "contacts",
       "day_notes",

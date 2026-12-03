@@ -50,17 +50,13 @@
         if (page === "home") {
           initHome();
           initDayNotes(ctx);
+          // The Checklist's to-dos for today (js/checklist-tasks.js).
+          if (window.CareNestTodos) {
+            window.CareNestTodos.mount(document.getElementById("todo-panel"), { ctx, followToday: true });
+          }
         } else {
           initDayNotes(ctx);
         }
-      });
-    } else if (page === "schedule" && window.CareNestShift && !(ctx && ctx.role === "parent")) {
-      // SI-71: the sitter's Schedule page shows the same checklist as Home (js/secondary.js
-      // places the panel). Parents check tasks off on their Today page instead.
-      window.CareNestShift.ready.then((backend) => {
-        if (!backend) return;
-        shift = backend;
-        initScheduleChecklist();
       });
     } else if (page === "food") {
       renderFood();
@@ -100,24 +96,6 @@
       applyShiftLockToCompleteModal();
     });
     onFamilyChange(renderHomeFamily);
-  }
-
-  // SI-71: the Schedule page's copy of the checklist. Same tasks, checks, and check-off flow as
-  // Home (the shift backend), so checking a task on one page shows on the other.
-  function initScheduleChecklist() {
-    const panel = document.getElementById("checklist");
-    if (!panel) return;
-    if (window.CareNestTaskModals) window.CareNestTaskModals.ensure();
-    panel.hidden = false;
-    initModal();
-    initCompleteModal();
-    const render = () => {
-      renderSchedule(document.getElementById("schedule-list"));
-      applyShiftLockToCompleteModal();
-    };
-    render();
-    shift.subscribe(render);
-    onFamilyChange(render);
   }
 
   // Everything on the home page drawn from the family's data (sitter, child, schedule, contacts).
@@ -984,9 +962,8 @@
     }
 
     if (!items.length) {
-      // Home titles this section "Today's Schedule" (Figma 153:5); the Schedule page still calls it Checklist.
-      const emptyText = page === "home" ? "Nothing on today’s schedule." : "No checklist items for today.";
-      el.innerHTML = `<li><div class="empty-state checklist-empty"><p>${emptyText}</p></div></li>`;
+      // Home's "Today's Schedule" (Figma 153:5), the only page that lists the timed checks.
+      el.innerHTML = '<li><div class="empty-state checklist-empty"><p>Nothing on today’s schedule.</p></div></li>';
       return;
     }
 
@@ -1076,9 +1053,7 @@
   function lockText(st) {
     if (st.loadError || st.noPlan || st.active) return "";
     if (!st.visit) {
-      return page === "schedule"
-        ? "Start your shift on Home to check off tasks."
-        : "Start your shift to check off tasks.";
+      return "Start your shift to check off tasks.";
     }
     if (st.tooOld) {
       return `This shift was on ${shiftDayLabel(st.visit)} and is read-only now. Shifts before yesterday can't be changed.`;

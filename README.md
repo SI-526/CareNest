@@ -36,8 +36,8 @@ home address and primary contact in Family info. Pages that list care info for t
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
 The sitter's Home (`index.html`, Figma 153:5) runs, top to bottom: Current Shift (or Your Next
-Shift), Emergency Contacts, What's important today, Today's Schedule, then What's next, If
-something goes wrong, and Good to Know (on a wide screen the last three, with the localhost demo
+Shift), Emergency Contacts, What's important today, Today's Schedule, the Checklist, then What's
+next, If something goes wrong, and Good to Know (on a wide screen the last three, with the localhost demo
 tools, sit in the side column). Emergency Contacts is the family's primary contact only
 (`contacts.is_primary`, with a call button; "All contacts" opens the first child's page on the
 Children tab, which lists every contact), or "No primary contact yet.".
@@ -52,9 +52,22 @@ start date's own heading. Parents pick the date for each note in the "Important 
 fail to load only that section says so.
 Today's Schedule is the day's tasks with "x of y done", checked off the usual way (a photo, an
 optional tag and note, then the "Add details" prompt); with no tasks it says "Nothing on today's
-schedule." The Schedule tab shows the same list, titled Checklist, between the Schedule card and
-Upcoming Shifts for the sitter; both read the shift's task checks, so a task checked or unchecked
-on one page shows on the other, and there it says "No checklist items for today." when empty.
+schedule." Timed tasks are checked off on Home only; the Schedule tab lists them without checks.
+The Checklist (Figma 2090:1167, `js/checklist-tasks.js`) is the day's untimed to-dos ("Pack Jack's
+school bag"), separate from the timed schedule: each row is a checkbox (Green with a white check
+when done) and the title, with a small grey line for who it is for ("For Jack") and its notes when
+there are any, then "+ New Task". New Task opens a sheet (a bottom sheet on phones, a dialog on
+wider screens; Figma 2097:2132): Task name (required, up to 140 characters; Add Task stays
+disabled until one is typed), For (All children or one child; left out when the family has one
+child), optional Notes (up to 500), and "Untimed tasks appear in the checklist on Home and
+Schedule." If saving fails the sheet stays open with what was typed and says why. Parents and
+sitters both add and check to-dos; nobody deletes one (not in Figma yet). Home shows today's local
+date (re-checked at local midnight); the Schedule tab shows the same card, for both roles, between
+the Schedule card and Upcoming, for the day selected in the Schedule card (today by default, so a
+parent can add a to-do for a coming session; the card shows that day's date when it is not today).
+To-dos are `checklist_tasks` rows and refresh live (Realtime), so a check on one phone shows on
+the other; in demo mode they are kept in the tab with the demo family (three sample to-dos for the
+Thomas family, one done). Empty, it says "No to-dos for today." (or "for this day.").
 "What's next" (SI-69) shows the one next activity, with its name and
 time, which is the earliest task not yet checked off whose time is now or later (re-checked every
 minute, so a 3:00pm activity gives way to the next one at 3:01pm; tasks with no time are left out;
@@ -275,6 +288,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `invites` | Email-bound invites (token hash, 7-day expiry) | Created by `create_invite`; parents revoke |
 | `care_items` | Preferences, where things are, instructions, emergency steps, food/allergies (with severity). Food, preferences, and instructions belong to one child (`child_id` set, enforced by a check); where things are and emergency steps are family-wide (`child_id` is null, enforced by a check) | Parents. A composite foreign key means an item can only point at a child of its own family space. Deleting a child deletes that child's items |
 | `contacts` | People and places to call (including the hospital, with address), shared by the family space; at most one primary contact per family space (`is_primary`, a deferrable exclusion constraint, so one update can move primary to another contact) | Parents |
+| `checklist_tasks` | The Checklist's untimed to-dos for one local calendar date (`task_date`, set by the client like `day_notes.note_date`): title, notes, the child it is for (null = all children), done, who checked it and when, who added it and when | Members (parents and sitters) add and check or uncheck; members read; nobody deletes. Column grants: insert only `household_id`, `task_date`, `child_id`, `title`, `notes`; update only `done`. A trigger (`stamp_checklist_task`) sets `created_by`/`created_at` and `done_by`/`done_at` and keeps every other column on update. A composite foreign key keeps the child in the same family space; deleting the child deletes its to-dos |
 | `day_notes` | "Important today": notes for one calendar date (category, title, detail); who wrote and last edited each, and when | Parents add, edit, delete; members read. Authorship and edit times are set by the database (a trigger), so "Updated" cannot be forged; a note never moves to another family space |
 | `plans`, `tasks` | The child's day (one plan per family space): ordered tasks with time, detail, location, care note, usual hours | Parents; clients update only a plan's `schedule` (its household and title are fixed); archived tasks are frozen |
 | `appointments` | Care booked ahead on the plan: date (the day the session starts), start and end time (an end earlier than the start ends the next day, an overnight session; never equal to the start, `appointments_end_differs_from_start`), note, activities (each with the children it is for), and the children the session is for (`child_ids`). No overlap rule in the database (the app checks) | Parents book and edit the date, times, note, activities, and children, and delete a session; members read. Household and plan are fixed (an appointment never moves to another family space or plan). Every id in `child_ids` must be a child of the same family space (a trigger, `child_not_found`) |
@@ -447,6 +461,28 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   the child foreign key's set-null still works) rechecks the shift window (`visit_too_old`) and
   stamps `edited_at`. `activity_at` must be within a day of `created_at`. Nobody deletes.
   Task details stay append-only. Tests: `tests/care-log-entries.test.mjs`.
+- **Checklist to-dos (`20261204000000_carenest_checklist_tasks.sql`).** `checklist_tasks`: one
+  row per untimed to-do, for one family space and one local calendar date. RLS: members
+  (`is_member`, parents and sitters) select, insert, and update; no delete policy or grant; anon
+  nothing. Column grants: insert `household_id, task_date, child_id, title, notes`; update `done`
+  only. `stamp_checklist_task` (security invoker, `search_path = ''`, no EXECUTE grant needed)
+  stamps `created_by = auth.uid()` and `created_at = now()` on insert, keeps the family, date,
+  child, title, notes, and creation stamps on every update (even the service role's), and sets
+  `done_by = auth.uid()`, `done_at = now()` when `done` turns true and clears both when it turns
+  false (an unchanged `done` keeps the stamp; a null author or checker is let through for the
+  `on delete set null` of a deleted account). `title` is 1 to 140 characters after trim, `notes`
+  at most 500. `child_id` is null (all children) or a child of the same family space (composite
+  foreign key to `children (id, household_id)`, `on delete cascade`). Published to Realtime.
+  Tests: `tests/checklist-tasks.test.mjs`.
+  Decision record: a new table rather than reusing `tasks`/`task_checks`, because a to-do has no
+  time, plan, shift, or photo proof and both roles may add one (the standard: one table per kind
+  of record, rules in the database, as `day_notes`). Keyed by local date like `day_notes`, not by
+  shift, so a parent can add one for a coming session and Home needs no open shift. Rejected: a
+  `tasks` row with no time (it would inherit parent-only writes, the photo-proof check flow, and
+  archive rules). What breaks next: nobody can delete or edit a mistyped to-do (update is `done`
+  only); a to-do does not follow an overnight shift past midnight (Home shows today's date). To
+  reverse: drop the table (no other table references it) and remove `js/checklist-tasks.js`; to
+  allow edit or delete, add the grant and a policy in a new migration.
 - Each check stores a snapshot of the task as it was when it was checked (`task_title`,
   `task_time_of_day`, `task_detail`, `task_location`, `task_care_note`), filled by the database.
   **Frontend: past shifts render the snapshot, not the live task.** Archived tasks are frozen
@@ -543,7 +579,9 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   UUIDs, no content) of unchecks in other family spaces. The same applies to `visits` and
   `shift_events` rows removed when a family space or plan is deleted (one random UUID each), and
   to `messages` and `care_logs` (one random UUID each; clients never delete messages or care
-  logs, so only cascades emit them), to `day_notes` (one random UUID per deleted note), and to
+  logs, so only cascades emit them), to `day_notes` (one random UUID per deleted note), to
+  `checklist_tasks` (one random UUID per to-do removed with its child or family space; clients
+  never delete to-dos, and the app refetches only when the deleted id is one it is showing), and to
   `contacts`, `care_items`, `plans`, `tasks`, `households`, `children`, `appointments`, and
   `schedule_requests` (one random UUID per deleted row; clients never delete schedule requests,
   so only cascades emit them; parents delete appointments, and the app refetches only when the
