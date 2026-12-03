@@ -105,8 +105,9 @@ in its own column, the title, one grey line of notes or the place, a meal's alle
 line of red text, and a rule between rows. Nothing is checked off there (the Checklist below is
 where to-dos are ticked); with no activities it says "Nothing on today's schedule." (a parent also
 gets a link to Family info). The list is in time order with "Any time" tasks last (SI-98,
-`js/next-activity.js` `scheduleTimeline`): the next activity (the earliest at or after now) has
-its time in Teal with "Next" under it, and times already gone by are grey. The marks update each
+`js/next-activity.js` `scheduleTimeline`): the next activity (the earliest at or after now) sits
+on a soft Bg Teal fill with rounded corners, its time in Teal with "Next" under it, and activities
+whose time has gone by are greyed out. The marks update each
 minute without closing an open row. Each row has a chevron; tapping it opens the parent's
 instructions in place (the task's notes, its location with Open in Maps, and the care note), or
 "No additional instructions provided." when there are none. The parent's Today page shows the
