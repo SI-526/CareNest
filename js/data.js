@@ -170,9 +170,10 @@
       ],
       // The Checklist's untimed to-dos for today (Figma 2090:1167); one is already checked.
       checklistTasks: [
-        { id: "todo-bag", date: dateKey(0), childId: "jack", title: "Pack Jack’s school bag", notes: "", done: false, createdAt: Date.now() - 3 * HOUR },
-        { id: "todo-jacket", date: dateKey(0), childId: "kylie", title: "Bring Kylie’s jacket", notes: "", done: true, createdAt: Date.now() - 3 * HOUR + MINUTE },
-        { id: "todo-homework", date: dateKey(0), childId: null, title: "Finish homework", notes: "", done: false, createdAt: Date.now() - 3 * HOUR + 2 * MINUTE },
+        { id: "todo-bag", date: dateKey(0), childId: "jack", title: "Pack Jack’s school bag", notes: "", done: false, createdBy: "demo-parent", createdAt: Date.now() - 3 * HOUR },
+        { id: "todo-jacket", date: dateKey(0), childId: "kylie", title: "Bring Kylie’s jacket", notes: "", done: true, createdBy: "demo-parent", createdAt: Date.now() - 3 * HOUR + MINUTE },
+        // Added by the demo sitter, so the sitter's demo has one to-do they can edit.
+        { id: "todo-homework", date: dateKey(0), childId: null, title: "Finish homework", notes: "", done: false, createdBy: "demo-sitter", createdAt: Date.now() - 3 * HOUR + 2 * MINUTE },
       ],
       contacts,
       schedule,
@@ -343,7 +344,7 @@
         },
       ],
       checklistTasks: [
-        { id: "todo-library", date: dateKey(0), childId: null, title: "Put the library books in her backpack", notes: "Blue tote by the stairs", done: false, createdAt: Date.now() - 4 * HOUR },
+        { id: "todo-library", date: dateKey(0), childId: null, title: "Put the library books in her backpack", notes: "Blue tote by the stairs", done: false, createdBy: "demo-parent", createdAt: Date.now() - 4 * HOUR },
       ],
       contacts,
       schedule,

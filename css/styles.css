@@ -9686,6 +9686,100 @@ body[data-page="schedule"] .todo-panel > .panel-header {
 
 .todo-row {
   position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.todo-row > .todo-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Edit (SI-106): a small Teal text button at the row's end, on to-dos this person may edit. */
+.todo-edit {
+  flex: none;
+  min-width: 44px;
+  min-height: 37px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.todo-edit:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.todo-edit:focus-visible,
+.todo-edit-cancel:focus-visible,
+.todo-edit-save:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.todo-row.is-editing {
+  display: block;
+  padding: 8px 0;
+}
+
+.todo-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.todo-edit-form [hidden] {
+  display: none;
+}
+
+.todo-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.todo-edit-cancel,
+.todo-edit-save {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.todo-edit-cancel {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--blue);
+}
+
+.todo-edit-save {
+  border: 0;
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+.todo-edit-save:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--blue);
+}
+
+.todo-edit-save:disabled {
+  background: #dfe0e9;
+  color: var(--grey);
+  cursor: not-allowed;
 }
 
 /* The real checkbox stays in the page for keyboards and screen readers; .todo-box draws it. */
