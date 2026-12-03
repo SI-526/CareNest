@@ -10337,3 +10337,39 @@ body[data-page="profile"] .account-panel .account-switcher [data-switch-family] 
 body[data-page="profile"] .account-panel .danger-btn {
   margin-top: 12px;
 }
+
+/* Shift Handover Readiness (Figma 303:634): the shift's handoff note after the child's timeline,
+   full width (outside the rail), same card as the entries. Hidden when the note is empty. */
+.session-log-handover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 17px;
+  border: 1px solid var(--cloud);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: 0 2px 8px -2px rgba(0, 61, 102, 0.03);
+}
+
+.session-log-handover[hidden] {
+  display: none;
+}
+
+.session-log-handover-title {
+  margin: 0;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub3);
+  font-weight: var(--weight-bold);
+  line-height: 21px;
+}
+
+.session-log-handover-text {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

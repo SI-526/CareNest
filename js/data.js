@@ -228,6 +228,9 @@
       // Today's shift as the tester finds it: the first two tasks done, with care logs.
       shiftSeed: {
         startedMinutesAgo: 95,
+        // The shift's handoff note (visits.handoff_note), shown as Shift Handover Readiness at
+        // the end of each child's timeline. The Rivera sample has none, so the card is hidden there.
+        handoffNote: "Dad pickup scheduled for 8:00pm. All mandatory health notes and meal milestones completed.",
         completions: [
           { taskId: "snack", minutesAgo: 80, note: "Sliced apples and the dairy-free cheese from his bin." },
           { taskId: "playground", minutesAgo: 20, note: "" },
@@ -654,7 +657,7 @@
       completions,
       messages,
       // The photo prompt ("moment") is due a few minutes after the tester opens the page.
-      shift: { id: shiftId, startedAt: at(seed.startedMinutesAgo), endedAt: null, momentAt: now + (2 + Math.floor(Math.random() * 3)) * MINUTE, events: [] },
+      shift: { id: shiftId, startedAt: at(seed.startedMinutesAgo), endedAt: null, momentAt: now + (2 + Math.floor(Math.random() * 3)) * MINUTE, handoffNote: seed.handoffNote || "", events: [] },
       reads: {},
       saves: {},
       insights: {},

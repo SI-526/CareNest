@@ -110,7 +110,12 @@ that child's log (`care-log.html?child=<id>`), and "View photo album". The day o
 the database files the shift under, so an evening shift in the US no longer reads as "Tomorrow";
 Home's "This shift was on ..." uses the same day. A child's log (Figma
 303:634) shows entries about that child, the shift's task details, and the shift's shared photos
-as Photo Updates, with chips per activity (Feeding, Naptimes, Bath, Play…). Log Activity
+as Photo Updates, with chips per activity (Feeding, Naptimes, Bath, Play…). After the timeline,
+a "Shift Handover Readiness" card shows the shift's handoff note (`visits.handoff_note`, line
+breaks kept) under every chip; with no note, or only spaces, there is no card. No screen writes the
+note yet (the database already lets members write it while the shift's date is in the window), so
+today it shows only when a note was set another way; the demo's Thomas family has a sample note
+and the Rivera family has none. Log Activity
 (`#new`) and the pencil on the sitter's own entries (`#edit=<id>`) open Log Care / Edit Care
 (Figma 421:1058 / 421:1282, 2139:1669 / 2139:1818): Activity Category as six icon tiles (Feeding,
 Medication, Nap & Rest, Bath Time, Potty Time, Play & Learn; a native radio group, so arrow keys
