@@ -257,13 +257,16 @@ Each item: what Figma shows, what the app does today, and what it would take.
     Parent preview as an in-page sub-view (`profile.html#profile-management`), no longer under the
     buttons. Manage household goes to Family info (`manage.html`), which now links to People and
     invites (`people.html`) at the top, and People's Back arrow returns to Family info; the separate Family info row is gone. Notifications opens a
-    sub-view (`#profile-notifications`) for both roles: the sitter's private "Receive session update
-    reminders" switch (moved out of the public profile form), and for both an explanation that
-    CareNest shows alerts in the app while it is open, with no push notifications.
+    sub-view (`#profile-notifications`) for both roles with one card explaining that CareNest shows
+    alerts in the app while it is open, with no push notifications.
   - Still different: (1) no "Login & security" row: sign-in is Google only, so there is no password
     or sign-in preference to manage. (2) Manage household is parents only: `manage.html` is a
-    parent page and sends a sitter away. (3) The parent's Notifications sub-view has no switch,
-    because there is no stored preference to change. (4) Profile management's subtitle reads
+    parent page and sends a sitter away. (3) Notifications has no switch for either role. The
+    sitter's "Receive session update reminders" switch was removed: it saved
+    `sitter_profiles.wants_updates`, but nothing read it and CareNest cannot reach anyone while the
+    app is closed (no push, email or text), so it promised something that never happens (the same
+    reason as the "Notify Parents Instantly" toggle above). The column and its stored value are
+    kept, untouched by profile saves, for when real reminders exist. (4) Profile management's subtitle reads
     "Personal details" (parent) or "Your public profile" (sitter), without "& profile photo": there
     is no profile photo upload. (5) The sub-views are not drawn in Figma; they reuse the Profile
     cards, form fields and switches, with a Back arrow and the title above.

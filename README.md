@@ -23,8 +23,10 @@ role (with no name or phone yet, the chick mascot on a teal circle and "Your pro
 (only with more than one family), Log out, Delete my account and data (with a confirmation), and Privacy / Terms. Account
 settings has Profile management (a parent goes to `account.html`; a sitter opens their public profile form and Parent preview),
 Manage household (parents only: Family info, `manage.html`, which links on to People and invites, `people.html`, whose Back arrow returns to Family info), and
-Notifications. Notifications holds a sitter's private "Receive session update reminders" switch; for a parent it explains that
-CareNest shows alerts in the app while it is open and sends no push notifications. The sitter's two sub-views open in the page
+Notifications. Notifications, for both roles, explains that CareNest shows alerts in the app while it is open and sends no
+push notifications. It has no switches: the sitter's old "Receive session update reminders" switch was removed because
+CareNest cannot reach anyone while the app is closed (no push, email or text), so it promised reminders that never came. Its
+stored value (`sitter_profiles.wants_updates`) is kept unchanged for when real reminders exist. The sitter's two sub-views open in the page
 by hash (`profile.html#profile-management`, `#profile-notifications`), so Back or the phone's back button returns to the list.
 There is no "Login & security" row: sign-in is Google only. In demo mode both buttons stay on the device: Log out ends the demo (as "Exit demo" does) and Delete
 resets this tab's sample data, and the email is a sample `@example.com` address made from the demo name. The children,
@@ -410,7 +412,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `message_reads` | Which messages a user has seen | Each user, for themselves; private |
 | `photo_saves` | A parent's saved-photo album | Each parent, for themselves; private |
 | `concept_flags` | **Concept only**: the demo "child seems off" alert on a photo; nothing analyses photos | Parents set and clear; members read |
-| `sitter_profiles` | A sitter's public profile: display name, about, phone, availability, which of about/phone/availability parents may see, and their private "session update reminders" preference | Each user, for their own row only (create and edit; nobody deletes, account deletion removes it). Parents never read the table; they get only the shared fields through `household_sitter_profiles` |
+| `sitter_profiles` | A sitter's public profile: display name, about, phone, availability, which of about/phone/availability parents may see, and a private `wants_updates` flag (no longer shown in the app; kept for future reminders) | Each user, for their own row only (create and edit; nobody deletes, account deletion removes it). Parents never read the table; they get only the shared fields through `household_sitter_profiles` |
 | `removed_photos` | Every Storage path a parent removed (internal) | Nobody directly; only `remove_photo` and `remove_all_photos`. Clients cannot read it |
 | Storage `photos` | Private bucket, 5 MB, JPEG/PNG/WebP, at `<household_id>/<visit_id>/<uuid>.<jpg\|png\|webp>` | Members upload into an open, in-window shift of their household (at most 2 photos per active task + 10 per shift); members read photos that were not removed; no overwrite |
 
@@ -439,7 +441,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   see a sitter's profile only through `household_sitter_profiles(household)`, which returns
   rows to a parent of that family space, only for its current caretakers, and returns about,
   phone, and availability as NULL unless the sitter chose to share them. That filtering is
-  server-side, so hidden fields and the private reminders preference never reach a parent's
+  server-side, so hidden fields and the private `wants_updates` flag never reach a parent's
   browser. A profile saved on a device before this change is moved to the database once and
   the device copy is deleted.
 - **Children (SI-45).** `20261102000000_carenest_children.sql` gave every household exactly one
