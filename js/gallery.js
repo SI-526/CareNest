@@ -57,7 +57,12 @@
     if (data.familyName) {
       familyHeading.textContent = kidsApi && kidsApi.familyBase ? `${kidsApi.familyBase(data.familyName)} Family` : data.familyName;
     }
-    if (isParent) addBox.remove();
+    if (isParent) {
+      addBox.remove();
+      // The parent nav has no Album tab (Figma: five tabs); saved photos are reached from here.
+      const saved = document.getElementById("gallery-saved");
+      if (saved) saved.hidden = false;
+    }
     else {
       addBox.hidden = false;
       initAdd();

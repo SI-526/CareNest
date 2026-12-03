@@ -8831,6 +8831,16 @@ select.entry-input {
   font-size: var(--text-body);
 }
 
+/* Slice 7: the parent nav has no Album tab, so the parent's saved photos are linked from here. */
+.album-intro .album-saved-link {
+  display: inline-block;
+  margin-top: 8px;
+}
+
+.album-intro .album-saved-link[hidden] {
+  display: none;
+}
+
 .share-card {
   display: grid;
   gap: 12px;

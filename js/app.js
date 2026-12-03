@@ -1876,13 +1876,13 @@
     return `<a class="nav-item" href="${href}"${extra || ""}${id === current ? ' aria-current="page"' : ""}>${navIconSvg(id)}<span>${label}</span></a>`;
   }
 
+  // Five tabs, like the sitter's (Figma). The parent's saved photos (photo_saves, parent.js at
+  // #album) no longer have a tab: the family photo album links to them ("Your saved photos").
   function parentNavItems() {
     return [
       { id: "home", href: "parent.html#today", label: "Home" },
       { id: "schedule", href: "schedule.html?as=parent", label: "Schedule" },
       { id: "care-log", href: "care-log.html?as=parent", label: "Care Log" },
-      // The parent's saved photos (photo_saves), shown by parent.js at #album.
-      { id: "album", href: "parent.html#album", label: "Album" },
       { id: "children", href: "children.html?as=parent", label: "Children" },
       { id: "profile", href: "profile.html?as=parent", label: "Profile" },
     ];
