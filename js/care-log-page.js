@@ -309,7 +309,7 @@
       const st = shift.state;
       const kids = children();
       els.hubHeading.textContent = isParent ? "Your family’s care log" : "Your current sit";
-      els.hubCopy.textContent = "Choose a child to open their care log, or browse family photos.";
+      els.hubCopy.textContent = "Choose a child to open their log, or browse family photos.";
       els.hubNote.hidden = isParent;
       const status = st.loadError || (!isParent && !st.visit ? statusText(st) : "");
       els.hubStatus.textContent = status;

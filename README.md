@@ -106,7 +106,10 @@ live. If saving fails the form says "Your entry wasn't saved" with the reason an
 typed, so Save can be tapped again. New entry is offered only while the shift's date is in the
 window (open or ended); before the sitter starts a shift the page says to start it on Home, and an
 older session is read-only. Parents read the log and do not add to it.
-The Care Log tab now opens on a home screen (Figma 2065:977 "Care Log · Current sit"): the
+The Care Log tab now opens on a home screen (Figma 2065:977 "Care Log · Current sit"). Under the
+heading it says what the Care Log is for, apart from the Schedule: "The Schedule is the plan for the
+day. The Care Log is what actually happened: meals, naps, moods and photos, one log per child."
+Below that: the
 family in your care with an "Active sit" tag and today's window, one row per child that opens
 that child's log (`care-log.html?child=<id>`), and "View photo album". The day on that card ("Today",
 "Yesterday", or a date) is the local day the shift started (`js/shift-day.js`), not the UTC date
