@@ -9785,3 +9785,242 @@ body[data-page="home"] .todo-panel > :not(.panel-header) {
     display: block;
   }
 }
+
+/* ---------------------------------------------------------------- Figma alignment, slice 4: a
+   child's page (2117:1549; unfolded rows 2119:1572, 2119:1681). js/children-page.js.
+   Food & Allergies: one row per allergy, 10px above and below, a Soft Border rule between rows;
+   the name in Button/B2 (DM Sans SemiBold 14/21 Navy), a 24px tag (radius 6, Caption Bold 12/18):
+   Severe on #FFDCDC in Red with the error icon, Mild on #FDF9D1 in black, Moderate (allowed by the
+   database, not drawn) on the existing orange; "Show details ↓" in Caption Cool Gray. Unfolded,
+   the details sit 12px under the head in Body Cool Gray. Preferences: Cloud cards, 8px 10px.
+   Good to Know: "View all" (Poppins Medium 14 Navy) opposite the title; two 100px Cloud tiles. */
+body[data-page="children"] .child-food {
+  gap: 12px;
+}
+
+body[data-page="children"] .allergy-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body[data-page="children"] .allergy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+body[data-page="children"] .allergy + .allergy {
+  border-top: 1px solid var(--line);
+}
+
+body[data-page="children"] .allergy:first-child {
+  padding-top: 2px;
+}
+
+body[data-page="children"] .allergy:last-child {
+  padding-bottom: 0;
+}
+
+body[data-page="children"] .allergy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-page="children"] .allergy-label {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+body[data-page="children"] .allergy-name {
+  margin: 0;
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+body[data-page="children"] .allergy-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 3px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--tag-note);
+  color: #000;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+
+body[data-page="children"] .allergy-tag .cn-icon {
+  width: 20px;
+  height: 20px;
+}
+
+body[data-page="children"] .allergy-tag--severe {
+  background: var(--tag-alert);
+  color: var(--danger);
+}
+
+body[data-page="children"] .allergy-tag--mild {
+  background: var(--tag-caution);
+}
+
+body[data-page="children"] .allergy-tag--moderate {
+  background: #ffd6a5;
+}
+
+/* The tap target is 44px tall; the negative margin keeps the row at Figma's height. */
+body[data-page="children"] .allergy-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: auto;
+  min-height: 44px;
+  margin: -12px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+body[data-page="children"] .allergy-toggle-arrow {
+  margin-left: 4px;
+}
+
+body[data-page="children"] .allergy-toggle:hover {
+  background: var(--cloud);
+  color: var(--blue);
+}
+
+body[data-page="children"] .allergy-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+body[data-page="children"] .allergy-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+body[data-page="children"] .allergy-details[hidden] {
+  display: none;
+}
+
+body[data-page="children"] .allergy-details p {
+  margin: 0;
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+body[data-page="children"] .allergy-details .child-item-edit {
+  margin-top: 4px;
+}
+
+body[data-page="children"] .child-care-note,
+body[data-page="children"] .child-note {
+  padding: 8px 10px;
+  background: var(--cloud);
+}
+
+body[data-page="children"] .child-notes {
+  gap: 8px;
+}
+
+body[data-page="children"] .child-contact {
+  padding: 10px 8px;
+}
+
+body[data-page="children"] .child-view-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -10px -8px -10px 0;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: normal;
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+body[data-page="children"] .child-view-all:hover {
+  background: var(--cloud);
+}
+
+body[data-page="children"] .child-view-all:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+body[data-page="children"] .child-know-tiles .know-tile {
+  gap: 5px;
+  height: auto;
+  min-height: 100px;
+  padding: 8px 4px;
+  line-height: normal;
+}
+
+/* Parents: this child's instructions, by title, with Add and Edit. */
+body[data-page="children"] .child-manage-hint {
+  margin: 0;
+  color: var(--grey);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+body[data-page="children"] .child-manage-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body[data-page="children"] .child-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+body[data-page="children"] .child-manage-row + .child-manage-row {
+  border-top: 1px solid var(--line);
+}
+
+body[data-page="children"] .child-manage-row .child-item-edit {
+  align-self: center;
+}

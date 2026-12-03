@@ -1,0 +1,22 @@
+[
+  {
+    "file": "sitter__child__402.png",
+    "url": "/children.html?demo=1&child=jack",
+    "errors": []
+  },
+  {
+    "file": "sitter__child__1280.png",
+    "url": "/children.html?demo=1&child=jack",
+    "errors": []
+  },
+  {
+    "file": "parent__child__402.png",
+    "url": "/children.html?demo=1&as=parent&child=jack",
+    "errors": []
+  },
+  {
+    "file": "parent__child__1280.png",
+    "url": "/children.html?demo=1&as=parent&child=jack",
+    "errors": []
+  }
+]

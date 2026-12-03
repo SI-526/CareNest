@@ -95,6 +95,20 @@
     return ((child && child.food) || []).filter((item) => item.severity === "Severe").map((item) => item.name);
   }
 
+  // The tag on one allergy row of a child's page (Figma 2117:1549): Figma draws two, Severe (red,
+  // with the error icon) and Mild (yellow). The database also allows Moderate
+  // (care_items.severity in Mild, Moderate, Severe); it keeps its own word and an orange tag
+  // rather than being shown as Mild (understates a reaction) or Severe (overstates it). Any other
+  // stored text is shown as typed in a neutral tag; no severity means no tag (null).
+  const ALLERGY_TONES = { severe: "severe", moderate: "moderate", mild: "mild" };
+  function allergyTag(severity) {
+    const label = String(severity == null ? "" : severity).trim();
+    if (!label) return null;
+    const tone = ALLERGY_TONES[label.toLowerCase()] || "neutral";
+    const word = tone === "neutral" ? label : tone.charAt(0).toUpperCase() + tone.slice(1);
+    return { label: word, tone, icon: tone === "severe" };
+  }
+
   function hasAnyInfo(child) {
     return PER_CHILD.some((key) => ((child && child[key]) || []).length) || Boolean(child && child.careNote);
   }
@@ -250,6 +264,7 @@
     displayParts,
     familyBase,
     severeAllergies,
+    allergyTag,
     hasAnyInfo,
     nextSit,
     fromRows,
