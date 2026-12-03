@@ -29,3 +29,4 @@ compose('home-shift-vs-153-5.png', [('Figma 153:5', os.path.join(figma, '153-5.p
 compose('schedule-vs-238-687.png', [('Figma 238:687', os.path.join(figma, '238-687.png')), ('Before (main)', s('before-schedule.png')), ('After', s('after-schedule.png'))])
 compose('parent-children.png', [('Before (main), parent', s('before-parent-children.png')), ('After, parent', s('after-parent-children.png')), ('After: Edit Jack', s('after-parent-edit.png'))])
 compose('rivera-sofia.png', [('Before (main), Rivera', s('before-rivera-children.png')), ('After, Rivera', s('after-rivera-children.png')), ('After, Rivera Home', s('after-rivera-home.png'))])
+compose('parent-home.png', [('Before (main), parent Home', s('before-parent-home.png')), ('After, parent Home', s('after-parent-home.png'))])

@@ -37,6 +37,7 @@ const shots = [
   }],
   ['rivera-children', 'children.html?demo=1', 'rivera'],
   ['rivera-home', 'index.html?demo=1', 'rivera'],
+  ['parent-home', 'parent.html?demo=1', 'thomas'],
 ];
 
 const browser = await chromium.launch();
@@ -51,12 +52,17 @@ for (const [label, root] of [['before', beforeRoot], ['after', afterRoot]]) {
     await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => (/fonts\.(googleapis|gstatic)/.test(r.request().url()) ? r.continue() : r.abort()));
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // Console errors, minus the external scripts and fonts this harness blocks on purpose.
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    page.on('requestfailed', (r) => { if (r.url().startsWith(base)) errors.push(`request failed: ${r.url()}`); });
+    page.on('response', (r) => { if (r.url().startsWith(base) && r.status() >= 400) errors.push(`${r.status()}: ${r.url()}`); });
     await page.goto(base + url, { waitUntil: 'networkidle' });
     if (action) await action(page);
     await page.waitForTimeout(700);
     const photos = await page.$$eval('[data-photo]', (els) => els.map((el) => `${el.className}:${el.classList.contains('has-photo')}`));
+    const named = await page.$$eval('[data-photo].has-photo', (els) => els.map((el) => `${el.className.split(' ')[0]}=${el.getAttribute('data-photo').replace(/^assets\/demo\//, '')}`));
     await page.screenshot({ path: path.join(outDir, `${label}-${name}.png`), fullPage: !action });
-    console.log(label, name, 'errors:', errors.length ? errors : 'none', 'photo avatars:', photos.length, 'loaded:', photos.filter((p) => p.endsWith(':true')).length);
+    console.log(label, name, 'errors:', errors.length ? errors : 'none', 'photo avatars:', photos.length, 'loaded:', photos.filter((p) => p.endsWith(':true')).length, named.join(' '));
     await context.close();
   }
   server.close();
