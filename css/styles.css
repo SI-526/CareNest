@@ -9925,6 +9925,11 @@ body[data-page="schedule"] .todo-panel > .panel-header {
   overflow-wrap: anywhere;
 }
 
+/* "Edited" on a to-do whose title or notes changed: part of the grey meta line, kept on one line. */
+.todo-edited {
+  white-space: nowrap;
+}
+
 .todo-status {
   margin: 0;
   padding: 8px 0;

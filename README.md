@@ -109,7 +109,7 @@ Schedule." If saving fails the sheet stays open with what was typed and says why
 sitters both add and check to-dos; nobody deletes one (not in Figma yet). A parent can edit the
 title and notes of any to-do in the family, and a sitter only the ones they added: those rows
 have an Edit button that turns the row into Task name and Notes fields (the same limits as New
-Task) with Save and Cancel, and the database enforces the same rule (SI-106). Home shows today's local
+Task) with Save and Cancel, and the database enforces the same rule (SI-106). A to-do whose title or notes were changed shows a small grey "Edited" in its meta line, and hovering it (or a screen reader) gives when, such as "Edited at 3:42 PM" (SI-108, `js/todo-edited.js`); checking one off does not count as an edit. Home shows today's local
 date (re-checked at local midnight); the Schedule tab shows the same card, for both roles, between
 the Schedule card and Upcoming, for the day selected in the Schedule card (today by default, so a
 parent can add a to-do for a coming session; the card shows that day's date when it is not today).
