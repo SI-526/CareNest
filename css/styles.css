@@ -10603,3 +10603,329 @@ body[data-page="profile"] .account-panel .danger-btn {
 .session-log-handover-form[hidden] {
   display: none;
 }
+
+/* ---------- Allergies on meals and the Home quick view (SI-92 to SI-96, js/meal-allergies.js) ----------
+   Unscoped, so Home and the Schedule tab share them. The tags follow the Children page's
+   allergy tags: the severity word is always written, the color only backs it up. */
+.meal-allergy-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 3px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--tag-note);
+  color: #000;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: var(--weight-bold);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.meal-allergy-tag .cn-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.meal-allergy-tag--severe {
+  background: var(--tag-alert);
+  color: var(--danger);
+}
+
+.meal-allergy-tag--moderate {
+  background: #ffd6a5;
+}
+
+.meal-allergy-tag--mild {
+  background: var(--tag-caution);
+}
+
+.schedule-meal-tag {
+  display: flex;
+  margin: 4px 0 0;
+}
+
+.meal-allergies {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--blue);
+  font-size: var(--text-body);
+  line-height: 21px;
+  text-align: left;
+}
+
+.meal-allergies p {
+  margin: 0;
+}
+
+.meal-allergies-title {
+  margin: 0;
+  color: var(--blue);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-bold);
+}
+
+.meal-allergies-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meal-allergies-child + .meal-allergies-child {
+  padding-top: 12px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.meal-allergies-child-head,
+.allergy-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meal-allergies-name,
+.allergy-quick-name {
+  margin: 0;
+  color: #000;
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.meal-allergies-category {
+  color: var(--grey);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.meal-allergies-none,
+.meal-allergies-empty {
+  color: var(--grey);
+}
+
+.meal-allergy-list,
+.meal-pref-list,
+.allergy-quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meal-allergy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meal-allergy-name {
+  color: #000;
+  overflow-wrap: anywhere;
+}
+
+.meal-pref-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.meal-pref-title {
+  color: #000;
+  font-weight: var(--weight-semibold);
+}
+
+.meal-pref-detail {
+  color: var(--grey);
+}
+
+.meal-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.meal-prefs[hidden] {
+  display: none;
+}
+
+.meal-allergies-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  margin: -12px 0;
+  color: var(--accent-strong);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+}
+
+.meal-prefs-toggle {
+  align-self: flex-start;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.meal-prefs-toggle:focus-visible,
+.meal-allergies-link:focus-visible,
+.schedule-activity-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The Schedule tab: a meal row is a button that opens its allergies and preferences. */
+.schedule-activity-list li.schedule-activity-meal {
+  display: block;
+}
+
+.schedule-activity-button {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 24px;
+  gap: 24px;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.schedule-activity-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.schedule-activity-text strong {
+  color: #000;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.schedule-activity-text small {
+  display: block;
+  color: var(--grey);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.schedule-activity-text .schedule-activity-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.schedule-activity-meal.is-open .schedule-chevron {
+  transform: rotate(180deg);
+}
+
+.schedule-activity-panel {
+  margin: 8px 0 4px 88px;
+}
+
+.schedule-activity-panel[hidden] {
+  display: none;
+}
+
+/* Home's quick view card (SI-96). */
+.allergy-quick-card {
+  padding: 12px 16px;
+}
+
+.allergy-quick-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.allergy-quick-child + .allergy-quick-child {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.allergy-quick-list {
+  gap: 10px;
+}
+
+.allergy-quick-empty {
+  margin: 0;
+  color: var(--grey);
+}
+
+@media (max-width: 480px) {
+  .schedule-activity-panel {
+    margin-left: 0;
+  }
+
+  .schedule-panel .meal-allergies {
+    margin-left: -80px;
+  }
+}
+
+.allergy-quick-card p {
+  margin: 0;
+}
+
+/* The Schedule tab's list styles its own rows (li, p); keep them off the meal details. */
+.schedule-activity-panel li {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.schedule-activity-panel .meal-allergy-item {
+  display: flex;
+  gap: 8px;
+}
+
+.schedule-activity-panel .meal-pref-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.schedule-activity-panel .meal-allergies p {
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.schedule-activity-panel p.meal-allergies-name {
+  color: #000;
+}
+
+.schedule-activity-panel p.meal-allergies-category {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.schedule-activity-panel .meal-pref-item {
+  align-items: flex-start;
+  text-align: left;
+}

@@ -209,6 +209,15 @@
     const picked = sessionKids.filter((child) => ids.includes(child.id));
     return picked.length && picked.length < sessionKids.length ? picked.map(firstName).join(", ") : "";
   }
+  // Meals (SI-92, SI-93, SI-95): an activity named like a meal carries an allergy tag, and on the
+  // schedule list it opens to the children's allergies and preferences (js/meal-allergies.js).
+  // The children are the ones the activity names, else the whole family (js/children.js).
+  const kidsApi = window.CareNestChildren;
+  const meals = window.CareNestMealAllergies;
+  const mealChildren = (activity) => (kidsApi && meals && kidsApi.isMealTitle(activity.title) ? kidsApi.childrenForActivity(activity, familyChildren()) : null);
+  const mealTag = (activity) => { const children = mealChildren(activity); return children ? meals.mealTagHtml(children) : ""; };
+  // Which meal rows are open, by session and activity, so a live re-render keeps them open.
+  const openMeals = new Set();
   // Figma: a 32px initials avatar with the first name underneath (photos are out of scope).
   const personHtml = (name, extraClass) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}" aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
   const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child")).join("");
@@ -461,9 +470,31 @@
       // A booked session with no activities yet is still a schedule: show its hours, not "Request".
       if (!activities.length && !several) return `<div class="schedule-empty"><p>Session ${esc(sessionHours(appointment))}</p><small>No activities added yet.</small>${editable ? `<button class="schedule-empty-button" type="button" data-edit-schedule="${id}">Edit Schedule</button>` : ""}</div>${notes}`;
       const list = activities.length
-        ? `<ol class="schedule-activity-list">${activities.map((item) => `<li><time>${esc(displayTime(item.time) || "Any time")}</time><div><strong>${esc(item.title)}</strong>${activityDetails(item, "p")}${forWhom(item) ? `<p class="schedule-activity-for">For ${esc(forWhom(item))}</p>` : ""}</div></li>`).join("")}</ol>`
+        ? `<ol class="schedule-activity-list">${activities.map((item, index) => activityRowHtml(appointment, item, index, forWhom(item))).join("")}</ol>`
         : '<p class="schedule-session-empty">No activities added yet.</p>';
       return `${heading}${list}${notes}${editable ? `<button type="button" class="schedule-edit-button" data-edit-schedule="${id}">Edit Schedule</button>` : ""}`;
+    }
+    // One activity row. A meal is a button that opens its allergies and preferences (like Home's
+    // rows: aria-expanded and aria-controls); other activities stay plain rows.
+    function activityRowHtml(appointment, item, index, forWhom) {
+      const time = esc(displayTime(item.time) || "Any time");
+      const forHtml = (tag) => (forWhom ? `<${tag} class="schedule-activity-for">For ${esc(forWhom)}</${tag}>` : "");
+      const children = mealChildren(item);
+      if (!children) return `<li><time>${time}</time><div><strong>${esc(item.title)}</strong>${activityDetails(item, "p")}${forHtml("p")}</div></li>`;
+      const key = `${appointment.id}:${item.id}`;
+      const open = openMeals.has(key);
+      const panelId = `meal-panel-${String(appointment.id).replace(/[^A-Za-z0-9_-]/g, "")}-${index}`;
+      const tag = meals.mealTagHtml(children);
+      return `<li class="schedule-activity-meal${open ? " is-open" : ""}"><button type="button" class="schedule-activity-button" data-meal-row="${esc(key)}" aria-expanded="${open}" aria-controls="${panelId}"><time>${time}</time><span class="schedule-activity-text"><strong>${esc(item.title)}</strong>${activityDetails(item, "small")}${forHtml("small")}${tag ? `<span class="schedule-meal-tag">${tag}</span>` : ""}<span class="visually-hidden">, allergies and preferences</span></span><span class="schedule-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path fill="currentColor" d="M12 15.4 6 9.4 7.4 8l4.6 4.6L16.6 8 18 9.4l-6 6Z" /></svg></span></button><div class="schedule-activity-panel" id="${panelId}"${open ? "" : " hidden"}>${meals.mealDetailHtml(children, panelId)}</div></li>`;
+    }
+    function toggleMeal(button) {
+      const key = button.dataset.mealRow;
+      const open = button.getAttribute("aria-expanded") !== "true";
+      if (open) openMeals.add(key); else openMeals.delete(key);
+      button.setAttribute("aria-expanded", String(open));
+      button.closest("li").classList.toggle("is-open", open);
+      const panel = document.getElementById(button.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !open;
     }
     // Today's list after midnight (SI-80): last night's session still under way, as one line that
     // opens yesterday's list, where its activities are.
@@ -600,7 +631,7 @@
         list.innerHTML = rows.length
           ? rows.map((item) => {
             const forWhom = activityFor(item, activityChoices());
-            return `<div data-activity-row="${esc(item.id)}"><time>${esc(displayTime(item.time) || "Any time")}</time><span><b>${esc(item.title)}</b>${activityDetails(item, "small")}${forWhom ? `<small class="schedule-activity-for">For ${esc(forWhom)}</small>` : ""}</span><span class="schedule-activity-actions"><button type="button" data-edit-activity="${esc(item.id)}" aria-label="Edit ${esc(item.title)}">${ICONS.edit}</button></span></div>`;
+            return `<div data-activity-row="${esc(item.id)}"><time>${esc(displayTime(item.time) || "Any time")}</time><span><b>${esc(item.title)}</b>${activityDetails(item, "small")}${forWhom ? `<small class="schedule-activity-for">For ${esc(forWhom)}</small>` : ""}${mealTag(item) ? `<small class="schedule-meal-tag">${mealTag(item)}</small>` : ""}</span><span class="schedule-activity-actions"><button type="button" data-edit-activity="${esc(item.id)}" aria-label="Edit ${esc(item.title)}">${ICONS.edit}</button></span></div>`;
           }).join("")
           : '<p class="schedule-session-empty">No activities added yet.</p>';
       }
@@ -832,6 +863,7 @@
       if (target.dataset.date) { selected = addDays(selected, target.dataset.date === "next" ? 1 : -1); render(); }
       if (target.dataset.calendarDate) { selected = target.dataset.calendarDate; render(); }
       if (target.dataset.showDate) { selected = target.dataset.showDate; render(); }
+      if (target.dataset.mealRow) toggleMeal(target);
       if (target.matches("[data-request-schedule]")) requestSchedule(target);
       if (target.dataset.requestAdd) { selected = target.dataset.requestAdd; view = "list"; render(); openBooking(null, selected); }
       if (target.dataset.requestDismiss && live) dismissRequest(target);
