@@ -80,6 +80,8 @@
         careNote: "Spend ~1 hour playing. Make sure to pack snacks and drinks!",
       }),
       task("dinner", "5:00pm", "Dinner", "Pasta and vegetables"),
+      // No notes on purpose: Home shows "No additional instructions provided." for it (SI-98).
+      task("tidy-up", "6:30pm", "Tidy up toys"),
       task("wind-down", "7:00pm", "Wind down", "Bath time and reading"),
     ];
     const contacts = [

@@ -71,6 +71,15 @@ fail to load only that section says so.
 Today's Schedule is the day's tasks with "x of y done", checked off the usual way (a photo, an
 optional tag and note, then the "Add details" prompt); with no tasks it says "Nothing on today's
 schedule." Timed tasks are checked off on Home only; the Schedule tab lists them without checks.
+The list is in time order with "Any time" tasks last (SI-98, `js/next-activity.js`
+`scheduleTimeline`): each row shows its time, the next activity (the same one as What's next) is
+tinted with a "Next" tag, activities whose time has passed without a check are muted, and the check
+mark appears only for a real check, never because the time went by. The marks update each minute
+without closing an open row. Each row has a chevron; tapping it opens the parent's instructions
+in place (the task's notes, its location with Open in Maps, and the care note), or "No additional
+instructions provided." when there are none. A checked-off row also links to "Check-off details"
+(the photo, note, care log and Uncheck sheet). The demo's Thomas family has "Tidy up toys" at
+6:30 PM with no notes, to show that case.
 The Checklist (Figma 2090:1167, `js/checklist-tasks.js`) is the day's untimed to-dos ("Pack Jack's
 school bag"), separate from the timed schedule: each row is a checkbox (Green with a white check
 when done) and the title, with a small grey line for who it is for ("For Jack") and its notes when

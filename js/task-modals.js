@@ -60,7 +60,7 @@
       <p class="modal-detail" data-modal-detail hidden></p>
 
       <p class="modal-detail modal-empty" data-modal-empty hidden>
-        No information provided
+        No additional instructions provided.
       </p>
 
       <div class="care-note modal-care" data-modal-care hidden>
