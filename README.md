@@ -20,13 +20,18 @@ session: signed out goes to `signin.html`, no family space goes to `onboarding.h
 home is `parent.html`, a sitter's is `index.html`, and a page for the other role redirects to the
 right one. The Profile tab (`profile.html`, both roles, Figma 316:2252 / 316:2360) shows the signed-in account: name and
 role, Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
-(only with more than one family), Log out, and Delete my account and data (with a confirmation); a sitter's public profile form
-and Parent preview follow. In demo mode both buttons stay on the device: Log out ends the demo (as "Exit demo" does) and Delete
+(only with more than one family), Log out, Delete my account and data (with a confirmation), and Privacy / Terms. Account
+settings has Profile management (a parent goes to `account.html`; a sitter opens their public profile form and Parent preview),
+Manage household (parents only: Family info, `manage.html`, which links on to People and invites, `people.html`), and
+Notifications. Notifications holds a sitter's private "Receive session update reminders" switch; for a parent it explains that
+CareNest shows alerts in the app while it is open and sends no push notifications. The sitter's two sub-views open in the page
+by hash (`profile.html#profile-management`, `#profile-notifications`), so Back or the phone's back button returns to the list.
+There is no "Login & security" row: sign-in is Google only. In demo mode both buttons stay on the device: Log out ends the demo (as "Exit demo" does) and Delete
 resets this tab's sample data, and the email is a sample `@example.com` address made from the demo name. The children,
 the schedule, care info (Good to know, food and allergies, emergency steps) and contacts come from
 the family space in Supabase (`js/family-data.js` loads them into the shape `js/data.js` defines);
 parents edit them on `manage.html` ("Family info"). Family info is not a nav tab: a parent reaches it
-from the "Family info" button at the top of their Children tab (SI-84), the Family info row on Profile, and
+from the "Family info" button at the top of their Children tab (SI-84), the Manage household row on Profile, and
 in-page links, which all name it "Family info" (for example "Add it in Family info", "Add tasks in Family info").
 Sitters never see the button.
 The Children tab (`children.html`, both roles, Figma 210:155) shows one card per family the
