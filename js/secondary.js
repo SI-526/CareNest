@@ -218,9 +218,9 @@
   const mealTag = (activity) => { const children = mealChildren(activity); return children ? meals.mealTagHtml(children) : ""; };
   // Which meal rows are open, by session and activity, so a live re-render keeps them open.
   const openMeals = new Set();
-  // Figma: a 32px initials avatar with the first name underneath (photos are out of scope).
-  const personHtml = (name, extraClass) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}" aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
-  const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child")).join("");
+  // Figma: a 32px avatar (initials, photo over them once loaded: js/child-photo.js) with the first name underneath.
+  const personHtml = (name, extraClass, src) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}"${window.CareNestChildPhoto.attr({ photo: src, photoPath: src })} aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
+  const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child", "", window.CareNestChildPhoto.photoOf(child))).join("");
   // Appointments and tasks hang off a plan, but onboarding doesn't create one. A family's first
   // booking or task makes it here, so a save never depends on a plan that isn't there yet.
   async function ensurePlanId(ctx) {
@@ -256,7 +256,7 @@
     const people = '<div class="schedule-people" data-current-children></div>';
     const caregiver = sharedSitter && sharedSitter.display_name || data.babysitter && data.babysitter.name || "Caregiver";
     const current = editable
-      ? `<section class="current-shift-card current-session-card"><div class="current-session-title"><div><p class="schedule-card-title">Current Session</p><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p></div><button type="button" class="schedule-icon-button" data-edit-schedule aria-label="Edit current session">${ICONS.cardEdit}</button></div><div class="current-session-people"><div><strong>Children</strong>${people}</div><span class="current-session-divider" aria-hidden="true"></span><div><strong>Caregiver</strong><div class="schedule-people">${personHtml(caregiver, "schedule-avatar--sitter")}</div></div></div>${caregiverDetails()}</section>`
+      ? `<section class="current-shift-card current-session-card"><div class="current-session-title"><div><p class="schedule-card-title">Current Session</p><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p></div><button type="button" class="schedule-icon-button" data-edit-schedule aria-label="Edit current session">${ICONS.cardEdit}</button></div><div class="current-session-people"><div><strong>Children</strong>${people}</div><span class="current-session-divider" aria-hidden="true"></span><div><strong>Caregiver</strong><div class="schedule-people">${personHtml(caregiver, "schedule-avatar--sitter", window.CareNestChildPhoto.demoSrc(caregiver))}</div></div></div>${caregiverDetails()}</section>`
       : `<section class="current-shift-card current-shift-card--sitter"><p class="schedule-card-title">Current Shift</p><div class="current-shift-details"><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p>${people}</div></section>`;
     return `<section class="schedule-page${editable ? " schedule-page--parent" : ""}" data-schedule-page data-parent="${editable}" data-today="${today}" data-appointments="${esc(JSON.stringify(appointments))}">
       <header class="schedule-topnav"><h1>Schedule</h1></header>
@@ -286,7 +286,8 @@
 
   // Profile tab (Figma 316:2252 / 316:2360): who is signed in, their contact details, and the
   // account settings list. Read-only; the sitter edits name and phone in the public-profile form
-  // below, and a parent edits theirs on account.html (Profile management).
+  // (the Profile management sub-view, #profile-management), and a parent edits theirs on
+  // account.html (Profile management).
   // The sign-in address under "Email address" (the same ctx.email account.html shows). The demo
   // family has no account, so it shows ui.demoEmail() of the demo person's name, the same
   // address account.html shows in the demo.
@@ -309,7 +310,7 @@
     const empty = !name && !phone;
     const avatar = empty
       ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/mascot-chick.png" alt="" width="40" height="40"></span>'
-      : `<span class="profile-id-avatar" aria-hidden="true">${esc(initials(name || "?"))}</span>`;
+      : `<span class="profile-id-avatar"${window.CareNestChildPhoto.nameAttr(name)} aria-hidden="true">${esc(initials(name || "?"))}</span>`;
     // The demo is not a real sign-in: match the yellow banner (js/auth.js) instead of "Signed in".
     const status = ctx && ctx.demo ? "Demo account, not signed in" : "Signed in";
     const identity = `<header class="profile-identity">${avatar}<div><h1>${empty ? "Your profile" : esc(name)}</h1><p>${empty ? status : `${isParent ? "Parent" : "Sitter"} · ${status}`}</p></div></header>`;
@@ -320,53 +321,94 @@
     const emptyBlock = `<div class="profile-info-empty"><p class="profile-info-empty-title">No information provided.</p><p>Add your name and contact details using Profile management.</p>${ctx && ctx.demo ? "" : '<p class="profile-info-empty-note">You&#39;re still signed in to your account.</p>'}</div>`;
     const info = empty ? emptyBlock + rows.join("") : rows.length ? rows.join("") : '<p class="profile-info-missing">No contact details provided.</p>';
     const settingsRow = (href, icon, title, sub) => `<li><a class="profile-settings-row" href="${href}"><span class="profile-settings-icon" aria-hidden="true"><img src="assets/${icon}" alt=""></span><span class="profile-settings-text"><span class="profile-settings-title">${title}</span><span class="profile-settings-sub">${sub}</span></span><img class="profile-settings-chevron" src="assets/icon-chevron-right.svg" alt="" aria-hidden="true"></a></li>`;
+    // Figma order: Profile management, Manage household, Notifications. No "Login & security"
+    // (Google sign-in has no password to manage). Manage household is Family info (manage.html,
+    // which links on to People and invites) and is parents only: manage.html sends a sitter away.
     const settings = [
-      settingsRow(isParent ? "account.html" : "#profile-management", "icon-person.svg", "Profile management", "Personal details"),
-      isParent ? settingsRow("people.html", "icon-home.svg", "Manage household", "People &amp; invites") : "",
-      isParent ? settingsRow("manage.html", "icon-family-info.svg", "Family info", "Care details, contacts &amp; tasks") : "",
-      isParent ? "" : settingsRow("#profile-updates", "icon-notifications.svg", "Notifications", "Care reminders &amp; family updates"),
+      settingsRow(isParent ? "account.html" : "#profile-management", "icon-person.svg", "Profile management", isParent ? "Personal details" : "Your public profile"),
+      isParent ? settingsRow("manage.html", "icon-home.svg", "Manage household", "Family info, people &amp; invites") : "",
+      settingsRow("#profile-notifications", "icon-notifications.svg", "Notifications", "Care reminders &amp; family updates"),
     ].join("");
     return `${identity}<section class="profile-section" aria-labelledby="profile-info-title"><h2 class="profile-section-title" id="profile-info-title">Personal information</h2><div class="profile-block profile-info">${info}</div></section><section class="profile-section" aria-labelledby="profile-settings-title"><h2 class="profile-section-title" id="profile-settings-title">Account settings</h2><ul class="profile-block profile-settings-list">${settings}</ul></section>`;
+  }
+
+  const profileToggle = (name, label, on) => `<label class="switch-row"><span class="switch-row-title">${label}</span><input type="checkbox" role="switch" name="${name}"${on ? " checked" : ""}></label>`;
+
+  // A Profile sub-view: hidden until its hash is the page's (#profile-management,
+  // #profile-notifications; bindProfileViews), with a Back control and a heading that takes focus.
+  function profileSubview(id, title, body) {
+    return `<div class="profile-subview" id="${id}" data-profile-subview hidden><header class="detail-nav profile-subview-head"><button type="button" class="back-btn" data-profile-back aria-label="Back to Profile"><img src="assets/top-nav-back.svg" alt="" width="28" height="28"></button><h1 tabindex="-1" data-profile-subview-title>${title}</h1></header>${body}</div>`;
+  }
+
+  // Notifications sub-view. The sitter's one stored preference (sitter_profiles.wants_updates) is
+  // here, saved with the rest of their profile. A parent has no stored preference, so they get
+  // only the honest explanation: no fake switch.
+  function notificationsView(ctx) {
+    const isParent = Boolean(ctx && ctx.role === "parent");
+    const profile = (sitterProfileState && sitterProfileState.profile) || profileDefaults();
+    const examples = isParent ? "new photos and shift updates" : "new sessions and schedule changes";
+    const about = `<section class="profile-section" aria-labelledby="profile-alerts-title"><h2 class="profile-section-title" id="profile-alerts-title">How CareNest alerts you</h2><div class="profile-block"><p class="profile-notify-text">CareNest shows alerts in the app while it is open, such as ${examples}. There are no push notifications, so nothing reaches your phone while CareNest is closed.</p></div></section>`;
+    if (isParent) return about;
+    return `<section class="profile-section" aria-labelledby="profile-reminders-title"><h2 class="profile-section-title" id="profile-reminders-title">Your preferences</h2><form class="profile-block form-card" id="profile-notifications-form"><fieldset class="switch-group" aria-labelledby="profile-reminders-title">${profileToggle("updates", "Receive session update reminders", profile.updates)}</fieldset><p class="profile-section-note">Private: parents never see this setting.</p><div class="profile-save-row"><button class="primary-btn" type="submit">Save</button><p class="profile-save-status" id="profile-notifications-status" role="status" aria-live="polite"></p></div></form></section>${about}`;
   }
 
   function sitterProfile() {
     const profile = (sitterProfileState && sitterProfileState.profile) || profileDefaults();
     const field = (id, label, control) => `<div class="form-field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;
-    const toggle = (name, label, on) => `<label class="switch-row"><span class="switch-row-title">${label}</span><input type="checkbox" role="switch" name="${name}"${on ? " checked" : ""}></label>`;
+    const toggle = profileToggle;
     // Same sections as the summary above: a Poppins title on Cloud, then a white card.
-    return `<section class="profile-section profile-public" id="profile-management" aria-labelledby="profile-public-title"><h2 class="profile-section-title" id="profile-public-title">Your public profile</h2><p class="profile-section-note">Parents only see the fields you choose to share below.</p><form class="profile-block form-card" id="profile-settings-form">${field("profile-name", "Display name", `<input class="text-input" id="profile-name" name="name" maxlength="80" value="${esc(profile.name)}">`)}${field("profile-bio", 'About you <span class="field-optional">Optional</span>', `<textarea class="text-input profile-textarea" id="profile-bio" name="bio" maxlength="500" rows="4" placeholder="Friendly, dependable care for busy families.">${esc(profile.bio)}</textarea>`)}${field("profile-phone", 'Phone number <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-phone" name="phone" type="tel" maxlength="40" value="${esc(profile.phone)}">`)}${field("profile-availability", 'Availability <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-availability" name="availability" maxlength="160" placeholder="Weekday afternoons and weekends" value="${esc(profile.availability)}">`)}<fieldset class="switch-group"><legend class="field-label">What parents can see</legend>${toggle("showBio", "About you", profile.showBio)}${toggle("showPhone", "Phone number", profile.showPhone)}${toggle("showAvailability", "Availability", profile.showAvailability)}</fieldset><fieldset class="switch-group" id="profile-updates"><legend class="field-label">Your preferences</legend>${toggle("updates", "Receive session update reminders", profile.updates)}</fieldset><div class="profile-save-row"><button class="primary-btn" type="submit">Save profile</button><p class="profile-save-status" id="profile-save-status" role="status" aria-live="polite"></p></div></form></section><aside class="profile-section profile-preview" aria-labelledby="profile-preview-title"><h2 class="profile-section-title" id="profile-preview-title">Parent preview</h2><div class="profile-block profile-preview-card"><h3 class="profile-preview-name" id="profile-preview-name">${esc(profile.name) || "Your name"}</h3><p class="profile-preview-line" id="profile-preview-bio"${profile.showBio && profile.bio ? "" : " hidden"}>${esc(profile.bio)}</p><p class="profile-preview-line" id="profile-preview-phone"${profile.showPhone && profile.phone ? "" : " hidden"}>${esc(profile.phone)}</p><p class="profile-preview-line" id="profile-preview-availability"${profile.showAvailability && profile.availability ? "" : " hidden"}>${esc(profile.availability)}</p><p class="profile-private-note">Private fields stay visible only to you.</p></div></aside>`;
+    return `<section class="profile-section profile-public" aria-labelledby="profile-public-title"><h2 class="profile-section-title" id="profile-public-title">Your public profile</h2><p class="profile-section-note">Parents only see the fields you choose to share below.</p><form class="profile-block form-card" id="profile-settings-form">${field("profile-name", "Display name", `<input class="text-input" id="profile-name" name="name" maxlength="80" value="${esc(profile.name)}">`)}${field("profile-bio", 'About you <span class="field-optional">Optional</span>', `<textarea class="text-input profile-textarea" id="profile-bio" name="bio" maxlength="500" rows="4" placeholder="Friendly, dependable care for busy families.">${esc(profile.bio)}</textarea>`)}${field("profile-phone", 'Phone number <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-phone" name="phone" type="tel" maxlength="40" value="${esc(profile.phone)}">`)}${field("profile-availability", 'Availability <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-availability" name="availability" maxlength="160" placeholder="Weekday afternoons and weekends" value="${esc(profile.availability)}">`)}<fieldset class="switch-group"><legend class="field-label">What parents can see</legend>${toggle("showBio", "About you", profile.showBio)}${toggle("showPhone", "Phone number", profile.showPhone)}${toggle("showAvailability", "Availability", profile.showAvailability)}</fieldset><div class="profile-save-row"><button class="primary-btn" type="submit">Save profile</button><p class="profile-save-status" id="profile-save-status" role="status" aria-live="polite"></p></div></form></section><aside class="profile-section profile-preview" aria-labelledby="profile-preview-title"><h2 class="profile-section-title" id="profile-preview-title">Parent preview</h2><div class="profile-block profile-preview-card"><h3 class="profile-preview-name" id="profile-preview-name">${esc(profile.name) || "Your name"}</h3><p class="profile-preview-line" id="profile-preview-bio"${profile.showBio && profile.bio ? "" : " hidden"}>${esc(profile.bio)}</p><p class="profile-preview-line" id="profile-preview-phone"${profile.showPhone && profile.phone ? "" : " hidden"}>${esc(profile.phone)}</p><p class="profile-preview-line" id="profile-preview-availability"${profile.showAvailability && profile.availability ? "" : " hidden"}>${esc(profile.availability)}</p><p class="profile-private-note">Private fields stay visible only to you.</p></div></aside>`;
   }
 
   function bindSitterProfile(ctx) {
     const form = document.getElementById("profile-settings-form");
-    if (!form) return;
+    const notifyForm = document.getElementById("profile-notifications-form");
+    if (!form || !notifyForm) return;
     const status = document.getElementById("profile-save-status");
+    const notifyStatus = document.getElementById("profile-notifications-status");
     const demoSave = Boolean(ctx.demo && demo);
     const canSave = Boolean(!ctx.demo && ctx.client && ctx.user);
     // A failed load shows defaults; saving them would overwrite the saved profile, so Save stays
-    // off until the page is reloaded and the profile loads.
+    // off (in both sub-views) until the page is reloaded and the profile loads.
     const loadFailed = Boolean(canSave && sitterProfileState && sitterProfileState.error);
     if (loadFailed) {
-      form.querySelector('[type="submit"]').disabled = true;
-      status.textContent = `Your saved profile could not be loaded (${auth.friendlyError(sitterProfileState.error)}), so saving is turned off to keep it safe. Reload the page to try again.`;
+      const message = `Your saved profile could not be loaded (${auth.friendlyError(sitterProfileState.error)}), so saving is turned off to keep it safe. Reload the page to try again.`;
+      [[form, status], [notifyForm, notifyStatus]].forEach(([el, statusEl]) => {
+        el.querySelector('[type="submit"]').disabled = true;
+        statusEl.textContent = message;
+      });
+    }
+    // Both forms save the whole sitter_profiles row: `changes` over the profile as last saved.
+    // Returns the saved values, or null when saving failed (the message is already shown).
+    async function persist(changes, el, statusEl) {
+      const values = { ...((sitterProfileState && sitterProfileState.profile) || profileDefaults()), ...changes };
+      if (demoSave) {
+        const error = demo.saveSitterProfile(values);
+        if (error) { statusEl.textContent = error.message; return null; }
+      } else if (canSave) {
+        const button = el.querySelector('[type="submit"]');
+        button.disabled = true;
+        statusEl.textContent = "Saving…";
+        const { error } = await saveProfile(ctx, values);
+        button.disabled = false;
+        if (error) { statusEl.textContent = auth.friendlyError(error); return null; }
+        dropLegacyProfile(ctx.user.id);
+      }
+      // The name and phone at the top of the page follow what was just saved.
+      const summary = document.querySelector("[data-profile-summary]");
+      if (canSave || demoSave) {
+        sitterProfileState = { profile: values };
+        if (summary) summary.innerHTML = profileSummary(ctx);
+      }
+      return values;
     }
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (loadFailed) return;
-      const values = Object.fromEntries(new FormData(form).entries());
-      ["showBio", "showPhone", "showAvailability", "updates"].forEach((name) => { values[name] = form.elements[name].checked; });
-      if (demoSave) {
-        const error = demo.saveSitterProfile(values);
-        if (error) { status.textContent = error.message; return; }
-      } else if (canSave) {
-        const button = form.querySelector('[type="submit"]');
-        button.disabled = true;
-        status.textContent = "Saving…";
-        const { error } = await saveProfile(ctx, values);
-        button.disabled = false;
-        if (error) { status.textContent = auth.friendlyError(error); return; }
-        dropLegacyProfile(ctx.user.id);
-      }
+      const changes = Object.fromEntries(new FormData(form).entries());
+      ["showBio", "showPhone", "showAvailability"].forEach((name) => { changes[name] = form.elements[name].checked; });
+      const values = await persist(changes, form, status);
+      if (!values) return;
       document.getElementById("profile-preview-name").textContent = values.name || "Your name";
       [["bio", "showBio"], ["phone", "showPhone"], ["availability", "showAvailability"]].forEach(([field, visible]) => {
         const el = document.getElementById(`profile-preview-${field}`);
@@ -374,13 +416,52 @@
         el.hidden = !values[visible] || !values[field];
       });
       status.textContent = canSave || demoSave ? "Profile saved." : "Preview updated. Demo profiles are not saved.";
-      // The name and phone at the top of the page follow what was just saved.
-      const summary = document.querySelector("[data-profile-summary]");
-      if ((canSave || demoSave) && summary) {
-        sitterProfileState = { profile: { ...((sitterProfileState && sitterProfileState.profile) || profileDefaults()), ...values } };
-        summary.innerHTML = profileSummary(ctx);
-      }
     });
+    notifyForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (loadFailed) return;
+      if (!(await persist({ updates: notifyForm.elements.updates.checked }, notifyForm, notifyStatus))) return;
+      notifyStatus.textContent = canSave || demoSave ? "Notification setting saved." : "Demo settings are not saved.";
+    });
+  }
+
+  // Profile sub-views (Profile management for the sitter, Notifications for both roles) open from
+  // the Account settings rows by hash, like care-log.html#new, so the phone's back button returns
+  // to the Profile list. Back does the same; opened by a link straight to the hash, it replaces the
+  // hash instead so it never leaves the page.
+  function bindProfileViews() {
+    const pageEl = root.querySelector(".profile-page");
+    if (!pageEl) return;
+    const home = pageEl.querySelector("[data-profile-home]");
+    const subviews = Array.from(pageEl.querySelectorAll("[data-profile-subview]"));
+    let openedHere = false;
+    let lastHash = "";
+    const current = () => subviews.find((view) => `#${view.id}` === window.location.hash) || null;
+    function showView() {
+      const target = current();
+      home.hidden = Boolean(target);
+      subviews.forEach((view) => { view.hidden = view !== target; });
+      if (target) {
+        lastHash = window.location.hash;
+        window.scrollTo(0, 0);
+        target.querySelector("[data-profile-subview-title]").focus();
+        return;
+      }
+      openedHere = false;
+      // Back on the list: focus returns to the row that opened the sub-view.
+      const row = lastHash && Array.from(pageEl.querySelectorAll(".profile-settings-row")).find((el) => el.getAttribute("href") === lastHash);
+      lastHash = "";
+      if (row) row.focus();
+    }
+    pageEl.addEventListener("click", (event) => {
+      if (event.target.closest('.profile-settings-row[href^="#"]')) openedHere = true;
+      if (!event.target.closest("[data-profile-back]")) return;
+      if (openedHere) { window.history.back(); return; }
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      showView();
+    });
+    window.addEventListener("hashchange", showView);
+    showView();
   }
 
   function render(ctx) {
@@ -397,9 +478,10 @@
       },
       profile: {
         eyebrow: "", title: "Profile", intro: "",
-        // Identity, personal information and account settings, then Log out / Delete (the
-        // account panel, js/auth.js), then the sitter's public-profile form.
-        body: `<div class="profile-page"><div class="profile-summary" data-profile-summary>${profileSummary(ctx)}</div><div class="account-slot" id="account" data-account-panel></div>${ctx && ctx.role === "parent" ? "" : sitterProfile()}</div>`,
+        // Identity, personal information and account settings, then Family spaces, Log out and
+        // Delete (the account panel, js/auth.js). The sub-views behind the settings rows follow,
+        // hidden: the sitter's public-profile form (Profile management) and Notifications.
+        body: `<div class="profile-page"><div class="profile-home" data-profile-home><div class="profile-summary" data-profile-summary>${profileSummary(ctx)}</div><div class="account-slot" id="account" data-account-panel></div></div>${ctx && ctx.role === "parent" ? "" : profileSubview("profile-management", "Profile management", sitterProfile())}${profileSubview("profile-notifications", "Notifications", notificationsView(ctx))}</div>`,
       },
     }[page];
     if (!views) return;
@@ -411,6 +493,7 @@
     if (editable) bindEditors(ctx);
     if (page === "profile" && (!ctx || ctx.role !== "parent")) bindSitterProfile(ctx || {});
     if (page === "profile") auth.mountAccountPanel(root.querySelector("[data-account-panel]"), ctx);
+    if (page === "profile") bindProfileViews();
   }
 
   function bindSchedule(ctx, editable) {
@@ -605,7 +688,7 @@
       const minDate = existing && existing.date < today ? existing.date : today;
       const startValue = inputTime(existing && existing.start_time, "15:00");
       const endValue = inputTime(existing && existing.end_time, "19:00");
-      const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar" aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
+      const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
       const childrenGroup = kids.length
         ? `<div class="schedule-child-choices" role="group" aria-label="Children for this session">${kids.map((child) => childChip(child, "data-session-child", sessionIds.includes(child.id))).join("")}</div>`
         : '<p class="schedule-session-empty">No children added yet. Add them on the Children tab.</p>';
@@ -782,12 +865,19 @@
               : await ctx.client.from("appointments").insert({ household_id: ctx.household.id, plan_id: await ensurePlanId(ctx), ...fields }).select("id").single();
             if (result.error && result.error.code === "23505") return showError("There's already a session starting at that time on this day.");
             if (result.error && result.error.code === "23P01") {
-              // detail names the other session: {"date","start_time","end_time"}.
+              // The constraint (appointments_no_overlap) does not say which session clashed, so
+              // read the plan's sessions from the day before to the day after and find it here.
               let other = null;
-              try { other = JSON.parse(result.error.details || ""); } catch { other = null; }
-              return showError(other && other.date && other.start_time && other.end_time
-                ? overlapMessage({ date: other.date, start_time: formatTime(other.start_time), end_time: formatTime(other.end_time) })
-                : "This overlaps another session. Reload the page to see it.");
+              try {
+                const near = await ctx.client.from("appointments").select("id, plan_id, appointment_date, start_time, end_time").eq("household_id", ctx.household.id).gte("appointment_date", addDays(item.date, -1)).lte("appointment_date", addDays(item.date, 1)).order("appointment_date").order("start_time");
+                const rows = near.error ? [] : near.data || [];
+                const planId = (existing && (rows.find((row) => row.id === existing.id) || {}).plan_id) || await ensurePlanId(ctx);
+                other = rows
+                  .filter((row) => row.plan_id === planId && !(existing && row.id === existing.id))
+                  .map((row) => ({ date: row.appointment_date, start_time: formatTime(row.start_time), end_time: formatTime(row.end_time) }))
+                  .find((row) => sessionsOverlap(draft, sessionTimes(row))) || null;
+              } catch { other = null; }
+              return showError(other ? overlapMessage(other) : "This overlaps another session. Reload the page to see it.");
             }
             if (result.error) throw result.error;
             // RLS turns a refused or vanished update into zero rows, not an error.

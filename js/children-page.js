@@ -93,8 +93,9 @@
     return `info.html?category=${category}${asParent ? "&as=parent" : ""}`;
   }
 
-  function avatar(name, size) {
-    return `<span class="child-avatar child-avatar--${size}" aria-hidden="true">${esc(kids.initials(name))}</span>`;
+  // Initials, with the child's photo laid over them once it loads (js/child-photo.js).
+  function avatar(name, size, child) {
+    return `<span class="child-avatar child-avatar--${size}"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${esc(kids.initials(name))}</span>`;
   }
 
   // Material icons (assets/icon-*.svg), decorative: the text beside each says what it means.
@@ -452,7 +453,7 @@
     }
     const person = primary
       ? `<div class="family-detail">
-          ${ui.avatarHtml(null, primary.name, "contact-avatar", 32)}
+          ${ui.avatarHtml(primary.avatar, primary.name, "contact-avatar", 32)}
           <div><p class="family-detail-name">${esc(primary.name)}</p>${primary.role ? `<p class="family-detail-sub">${esc(primary.role)}</p>` : ""}</div>
         </div>`
       : "";
@@ -471,7 +472,7 @@
     const name = kids.displayName(child);
     return `<li class="child-card">
         <a class="child-row" href="${esc(hrefFor(child.id, familyId))}"${familyId ? "" : " data-route"}>
-          ${avatar(name, "large")}
+          ${avatar(name, "large", child)}
           <span class="child-row-text"><span class="child-name">${esc(name)}</span>${details(child)}</span>
           <span class="child-chevron" aria-hidden="true">${icon("chevron-right", 24)}</span>
         </a>
@@ -491,7 +492,7 @@
         <p class="children-header-family">${esc(family.familyName ? detailFamilyTitle(family.familyName) : "Children")}</p>
       </header>
       <section class="child-hero" aria-labelledby="child-name">
-        ${avatar(name, "large")}
+        ${avatar(name, "large", child)}
         <div class="child-hero-text"><h1 id="child-name">${esc(name)}</h1>${details(child)}</div>
         ${can ? `<button type="button" class="child-text-btn child-edit" data-edit-child="${esc(child.id)}">Edit</button>` : ""}
       </section>
@@ -628,7 +629,7 @@
       ? contacts
           .map(
             (contact) => `<li class="child-contact">
-              ${ui.avatarHtml(null, contact.name, "contact-avatar", 32)}
+              ${ui.avatarHtml(contact.avatar, contact.name, "contact-avatar", 32)}
               <div class="child-contact-text"><p><strong>${esc(contact.name)}</strong>${contact.role ? ` (${esc(contact.role)})` : ""}</p>${contact.phone ? `<p>${esc(contact.phone)}</p>` : ""}</div>
               ${contact.phoneHref ? `<a class="call-btn" href="${esc(contact.phoneHref)}" aria-label="Call ${esc(contact.name)}"><img src="assets/call.svg" alt="" width="23" height="22" /></a>` : ""}
             </li>`
@@ -659,6 +660,7 @@
           ${fields
             .map((field) => {
               const id = `child-field-${field.name}`;
+              if (field.type === "photo") return photoFieldHtml(field);
               const label = `<label class="field-label" for="${id}">${esc(field.label)}${field.required ? "" : ' <span class="field-optional">Optional</span>'}</label>`;
               if (field.type === "textarea") return `<div class="child-form-field">${label}<textarea class="text-input manage-textarea" id="${id}" name="${field.name}" rows="3" maxlength="${field.max || 2000}">${esc(field.value || "")}</textarea></div>`;
               if (field.type === "select") return `<div class="child-form-field">${label}<select class="text-input" id="${id}" name="${field.name}"><option value="">None</option>${field.options.map((o) => `<option${o === field.value ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
@@ -674,9 +676,12 @@
       dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close("cancel"));
       const remove = dialog.querySelector("[data-remove]");
       if (remove) remove.addEventListener("click", () => dialog.close("remove"));
+      const photo = wirePhotoField(dialog);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        const values = Object.fromEntries(fields.map((field) => [field.name, form.elements[field.name].value.trim()]));
+        const values = Object.fromEntries(fields.filter((field) => field.type !== "photo").map((field) => [field.name, form.elements[field.name].value.trim()]));
+        // The photo choice, only when changed: a File, or "remove" (js/child-photo.js save()).
+        if (photo && photo.change() !== undefined) values.photo = photo.change();
         const missing = fields.find((field) => field.required && !values[field.name]);
         if (missing) {
           errorEl.textContent = `Please enter a ${missing.label.toLowerCase()}.`;
@@ -694,6 +699,71 @@
       });
       dialog.showModal();
     });
+  }
+
+  // "Photo (optional)" on the child form: a preview (initials until a photo loads), Add/Change
+  // photo (a real button that opens the file picker), and Remove photo. field.value: the child.
+  function photoFieldHtml(field) {
+    const photos = window.CareNestChildPhoto;
+    const child = field.value || null;
+    const has = Boolean(photos.photoOf(child));
+    return `<div class="child-form-field child-photo-field" data-photo-field>
+        <span class="field-label" id="child-field-photo-label">${esc(field.label)} <span class="field-optional">Optional</span></span>
+        <div class="child-photo-control">
+          <span class="child-avatar child-avatar--large"${photos.attr(child)} aria-hidden="true">${esc(kids.initials(child ? kids.displayName(child) : ""))}</span>
+          <button type="button" class="child-text-btn" data-photo-pick aria-describedby="child-field-photo-label">${has ? "Change photo" : "Add photo"}</button>
+          <button type="button" class="child-text-btn" data-photo-remove${has ? "" : " hidden"}>Remove photo</button>
+          <input type="file" accept="image/*" hidden data-photo-input />
+        </div>
+      </div>`;
+  }
+
+  // Returns { change() } for the dialog's photo field, or null when it has none. Nothing is
+  // uploaded until Save.
+  function wirePhotoField(dialog) {
+    const field = dialog.querySelector("[data-photo-field]");
+    if (!field) return null;
+    const input = field.querySelector("[data-photo-input]");
+    const preview = field.querySelector(".child-avatar");
+    const pick = field.querySelector("[data-photo-pick]");
+    const removeBtn = field.querySelector("[data-photo-remove]");
+    let change;
+    let previewUrl = null;
+    const setPreview = (url) => {
+      preview.removeAttribute("data-photo");
+      preview.classList.remove("has-photo");
+      preview.querySelectorAll("img.avatar-photo").forEach((img) => img.remove());
+      if (url) window.CareNestChildPhoto.show(preview, url);
+      removeBtn.hidden = !url;
+      pick.textContent = url ? "Change photo" : "Add photo";
+    };
+    pick.addEventListener("click", () => input.click());
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
+      change = file;
+      setPreview(previewUrl);
+    });
+    removeBtn.addEventListener("click", () => {
+      change = "remove";
+      input.value = "";
+      setPreview(null);
+      pick.focus();
+    });
+    dialog.addEventListener("close", () => previewUrl && URL.revokeObjectURL(previewUrl));
+    return { change: () => change };
+  }
+
+  function savePhoto(child, change) {
+    return window.CareNestChildPhoto.save({ client: client(), demo: Boolean(ctx.demo), householdId: ctx.household.id, child, change });
+  }
+
+  // A saved child whose photo failed: say so instead of reloading (which would hide the error).
+  function photoFailed(error) {
+    const text = error && error.friendly ? error.message : auth.friendlyError(error);
+    return Object.assign(new Error(`Saved, but the photo wasn't: ${text} Reload the page to try the photo again.`), { friendly: true });
   }
 
   // RLS turns a refused write into zero rows, not an error.
@@ -729,11 +799,14 @@
     { name: "age_label", label: "Age", max: 40, value: child && child.age, placeholder: 'For example "Age 3" or "11 months"' },
     { name: "stage_label", label: "Stage", max: 40, value: child && child.stage, placeholder: 'For example "Preschooler" or "1st Grader"' },
     { name: "pinned_note", label: "Pinned note", max: 200, value: child && child.pinnedNote, placeholder: 'For example "Recovering from a cold"' },
+    { name: "photo", label: "Photo", type: "photo", value: child },
   ];
 
   async function addChild() {
     const values = await formDialog("Add a child", childFields(null));
     if (!values) return;
+    const photo = values.photo;
+    delete values.photo;
     const children = data().children || [];
     const position = children.reduce((max, c) => Math.max(max, c.position || 0), -1) + 1;
     try {
@@ -742,6 +815,14 @@
       );
       const id = Array.isArray(rows) ? rows[0].id : rows.id;
       if (id) window.history.pushState(null, "", hrefFor(id));
+      // The photo's path needs the new child's id, so it uploads after the insert.
+      if (id && photo && photo !== "remove") {
+        try {
+          await savePhoto({ id }, photo);
+        } catch (error) {
+          throw photoFailed(error);
+        }
+      }
       done();
     } catch (error) {
       showError(error);
@@ -751,8 +832,15 @@
   async function editChild(child) {
     const values = await formDialog(`Edit ${kids.displayName(child)}`, childFields(child));
     if (!values) return;
+    const photo = values.photo;
+    delete values.photo;
     try {
       await written(client().from("children").update(values).eq("id", child.id).select("id"));
+      try {
+        await savePhoto(child, photo);
+      } catch (error) {
+        throw photoFailed(error);
+      }
       done();
     } catch (error) {
       showError(error);
@@ -779,6 +867,9 @@
     });
     if (!ok) return;
     try {
+      // Best effort, before the row: once the child is gone the folder can no longer be listed
+      // (the read policy needs the child), so older photos would be left behind.
+      if (!ctx.demo) await window.CareNestChildPhoto.removeChildFolder(client(), ctx.household.id, child);
       await written(client().from("children").delete().eq("id", child.id).select("id"), "This couldn't be deleted. Reload the page and try again.");
       window.history.pushState(null, "", hrefFor(null));
       done();

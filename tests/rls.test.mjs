@@ -972,7 +972,7 @@ test("appointments: parents book and edit in their own plan, members read, nothi
 
 // 20261109100000_carenest_overnight_sessions.sql (SI-80): an end before the start ends the next
 // day; an end equal to the start is refused. Overlaps between sessions are covered by the SI-82
-// tests below (20261204000000_carenest_appointment_overlaps.sql).
+// tests below (20261205000000_carenest_appointment_overlap_constraint.sql).
 test("appointments: overnight sessions are accepted, equal start and end are refused, same-day is unchanged", async () => {
   const a = await newFamily("appt-night", 1);
   const p = a.parent.client;
@@ -1031,14 +1031,16 @@ test("appointments: overnight sessions are accepted, equal start and end are ref
   }
 });
 
-// 20261204000000_carenest_appointment_overlaps.sql (SI-82): the database refuses overlapping
-// sessions on one plan with the same rule as js/schedule-dates.js sessionsOverlap: half-open
-// [start, end), overnight sessions end the next day, touching ends are fine.
-function assertOverlap(result, clash, label) {
+// 20261205000000_carenest_appointment_overlap_constraint.sql (SI-82): the database refuses
+// overlapping sessions on one plan with the same rule as js/schedule-dates.js sessionsOverlap:
+// half-open [start, end), overnight sessions end the next day, touching ends are fine. An
+// exclusion constraint (appointments_no_overlap) replaced the 20261204000000 trigger.
+function assertOverlap(result, label) {
   assert.ok(result.error, `${label}: the overlap was saved`);
   assert.equal(result.error.code, "23P01", label);
-  assert.match(result.error.message, /appointment_overlap/, label);
-  assert.deepEqual(JSON.parse(result.error.details), clash, `${label}: detail names the other session`);
+  assert.match(result.error.message, /appointments_no_overlap/, label);
+  // RLS is on, so Postgres leaves the keys out of the detail: no other session's dates leak.
+  assert.equal(result.error.details, "Key conflicts with existing key.", label);
 }
 
 test("appointments: the database refuses overlapping sessions on one plan, across midnight too", async () => {
@@ -1054,8 +1056,8 @@ test("appointments: the database refuses overlapping sessions on one plan, acros
   const morning = await book(a, isoDate(20), "09:00", "12:00");
   assert.ifError(morning.error);
   // Same plan, same day, overlapping: refused, and nothing was saved.
-  assertOverlap(await book(a, isoDate(20), "11:00", "13:00"), { date: isoDate(20), start_time: "09:00:00", end_time: "12:00:00" }, "same-day overlap");
-  assertOverlap(await book(a, isoDate(20), "08:00", "13:00"), { date: isoDate(20), start_time: "09:00:00", end_time: "12:00:00" }, "a session around another");
+  assertOverlap(await book(a, isoDate(20), "11:00", "13:00"), "same-day overlap");
+  assertOverlap(await book(a, isoDate(20), "08:00", "13:00"), "a session around another");
   // Touching ends do not overlap, on either side.
   const after = await book(a, isoDate(20), "12:00", "14:00");
   assert.ifError(after.error);
@@ -1065,12 +1067,11 @@ test("appointments: the database refuses overlapping sessions on one plan, acros
   // An overnight session clashes with an early session the next day, and the reverse.
   const night = await book(a, isoDate(21), "22:00", "02:00");
   assert.ifError(night.error);
-  const nightClash = { date: isoDate(21), start_time: "22:00:00", end_time: "02:00:00" };
-  assertOverlap(await book(a, isoDate(22), "01:00", "03:00"), nightClash, "early next-day session");
-  assertOverlap(await book(a, isoDate(22), "00:00", "00:30"), nightClash, "a session from midnight");
+  assertOverlap(await book(a, isoDate(22), "01:00", "03:00"), "early next-day session");
+  assertOverlap(await book(a, isoDate(22), "00:00", "00:30"), "a session from midnight");
   const evening = await book(a, isoDate(20), "21:00", "23:00");
   assert.ifError(evening.error);
-  assertOverlap(await book(a, isoDate(20), "22:30", "00:30"), { date: isoDate(20), start_time: "21:00:00", end_time: "23:00:00" }, "overnight session over an evening one");
+  assertOverlap(await book(a, isoDate(20), "22:30", "00:30"), "overnight session over an evening one");
   // Starting when the overnight session ends is fine.
   const early = await book(a, isoDate(22), "02:00", "04:00");
   assert.ifError(early.error);
@@ -1083,12 +1084,12 @@ test("appointments: the database refuses overlapping sessions on one plan, acros
 
   // An edit into an overlap is refused too, and leaves the session as it was.
   const moved = await a.parent.client.from("appointments").update({ start_time: "01:30" }).eq("id", early.data.id).select("id");
-  assertOverlap(moved, nightClash, "edit into an overlap");
+  assertOverlap(moved, "edit into an overlap");
   const { data: kept } = await admin.from("appointments").select("start_time, end_time").eq("id", early.data.id).single();
   assert.deepEqual(kept, { start_time: "02:00:00", end_time: "04:00:00" });
   // Moving the overnight session forward into the next day's 2:00 AM is refused as well.
   const stretched = await a.parent.client.from("appointments").update({ end_time: "03:00" }).eq("id", night.data.id).select("id");
-  assertOverlap(stretched, { date: isoDate(22), start_time: "02:00:00", end_time: "04:00:00" }, "stretching an overnight session");
+  assertOverlap(stretched, "stretching an overnight session");
   // Edits that keep clear of other sessions still work.
   const shifted = await a.parent.client.from("appointments").update({ start_time: "13:00", end_time: "15:00" }).eq("id", after.data.id).select("start_time");
   assert.ifError(shifted.error);
@@ -1112,14 +1113,14 @@ test("appointments: moving only the date into an overlap is refused, across midn
   assert.ifError(night.error);
   const early = await book(isoDate(52), "01:00", "03:00");
   assert.ifError(early.error);
-  assertOverlap(await moveDate(early.data.id, isoDate(51)), { date: isoDate(50), start_time: "22:00:00", end_time: "02:00:00" }, "early session moved after an overnight one");
+  assertOverlap(await moveDate(early.data.id, isoDate(51)), "early session moved after an overnight one");
 
   // An overnight session moved onto the day before a morning session it runs into.
   const morning = await book(isoDate(56), "08:00", "10:00");
   assert.ifError(morning.error);
   const late = await book(isoDate(53), "23:00", "09:00");
   assert.ifError(late.error);
-  assertOverlap(await moveDate(late.data.id, isoDate(55)), { date: isoDate(56), start_time: "08:00:00", end_time: "10:00:00" }, "overnight session moved before a morning one");
+  assertOverlap(await moveDate(late.data.id, isoDate(55)), "overnight session moved before a morning one");
 
   const { data: kept } = await admin.from("appointments").select("id, appointment_date").in("id", [early.data.id, late.data.id]);
   assert.deepEqual(
@@ -1144,63 +1145,73 @@ test("appointments: one insert of two sessions that overlap each other is refuse
     .select("id");
   assert.ok(both.error, "two overlapping sessions in one insert were saved");
   assert.equal(both.error.code, "23P01");
-  assert.match(both.error.message, /appointment_overlap/);
+  assert.match(both.error.message, /appointments_no_overlap/);
   const { data: rows } = await admin.from("appointments").select("id").eq("plan_id", a.planId);
   assert.deepEqual(rows, [], "neither session was saved");
 });
 
-test("appointments: the overlap check refuses to run outside read committed", async (t) => {
+test("appointments: an overlap is refused at repeatable read and serializable too", async (t) => {
   if (!psqlAvailable()) {
     t.skip("psql is not on PATH; this test needs a direct database connection");
     return;
   }
   const a = await newFamily("appt-overlap-iso", 1);
-  const insert = `insert into public.appointments (household_id, plan_id, appointment_date, start_time, end_time)
-    values ('${uuid(a.householdId)}', '${uuid(a.planId)}', '${isoDate(46)}', '09:00', '10:00');`;
+  const insert = (start, end) => `insert into public.appointments (household_id, plan_id, appointment_date, start_time, end_time)
+    values ('${uuid(a.householdId)}', '${uuid(a.planId)}', '${isoDate(46)}', '${start}', '${end}');`;
+  const first = psqlScript(`begin isolation level read committed; ${insert("09:00", "11:00")} commit;`);
+  assert.equal(first.code, 0, first.stderr);
   for (const level of ["repeatable read", "serializable"]) {
+    // Already committed: refused at once.
     const run = psqlScript(`\\set VERBOSITY verbose
       begin isolation level ${level};
-      ${insert}
+      ${insert("10:00", "12:00")}
       commit;`);
-    assert.notEqual(run.code, 0, `an insert at ${level} was saved`);
-    assert.match(run.stderr, /0A000: appointment_overlap_isolation/, level);
+    assert.notEqual(run.code, 0, `an overlapping insert at ${level} was saved`);
+    assert.match(run.stderr, /23P01: conflicting key value violates exclusion constraint "appointments_no_overlap"/, level);
   }
-  const { data: none } = await admin.from("appointments").select("id").eq("plan_id", a.planId);
-  assert.deepEqual(none, []);
-  // The same insert at read committed (the default) goes through.
-  const ok = psqlScript(`begin isolation level read committed; ${insert} commit;`);
-  assert.equal(ok.code, 0, ok.stderr);
+  // Two writers at serializable at the same moment: the second waits on the first's index entry
+  // and is refused once it commits. The trigger could not check this level at all.
+  const holder = spawnPsql(`begin isolation level serializable; ${insert("13:00", "15:00")} select pg_sleep(2); commit;`);
+  await waitFor(
+    () =>
+      psqlQuery(`select count(*) from pg_stat_activity
+                  where query ilike '%pg_sleep(2)%' and wait_event = 'PgSleep' and pid <> pg_backend_pid()`) === "1",
+    5000,
+  );
+  const second = spawnPsql(`\\set VERBOSITY verbose
+    begin isolation level serializable; ${insert("14:00", "16:00")} commit;`, { captureStderr: true });
+  assert.equal(await holder, 0);
+  const refused = await second;
+  assert.notEqual(refused.code, 0, "both serializable writers saved an overlap");
+  assert.match(refused.stderr, /23P01|40001/, refused.stderr);
+  const { data: rows } = await admin.from("appointments").select("start_time").eq("plan_id", a.planId).order("start_time");
+  assert.deepEqual(rows, [{ start_time: "09:00:00" }, { start_time: "13:00:00" }]);
 });
 
-test("appointments: an overlap saved before the rule stays, and its note can still be edited", async (t) => {
-  if (!psqlAvailable()) {
-    t.skip("psql is not on PATH; this test needs a direct database connection");
-    return;
-  }
-  const a = await newFamily("appt-overlap-old", 1);
-  // Two overlapping rows as an older database could hold them (trigger off for this insert only).
-  const inserted = psqlScript(`
-    begin;
-    alter table public.appointments disable trigger appointments_no_overlap;
-    insert into public.appointments (household_id, plan_id, appointment_date, start_time, end_time)
-    values ('${uuid(a.householdId)}', '${uuid(a.planId)}', '${isoDate(30)}', '09:00', '12:00'),
-           ('${uuid(a.householdId)}', '${uuid(a.planId)}', '${isoDate(30)}', '10:00', '11:00');
-    alter table public.appointments enable trigger appointments_no_overlap;
-    commit;`);
-  assert.equal(inserted.code, 0, inserted.stderr);
-  const { data: old } = await admin.from("appointments").select("id, start_time").eq("plan_id", a.planId).order("start_time");
-  assert.equal(old.length, 2);
-  // Same date and times sent again (as the app's save does) with a new note: allowed.
+test("appointments: a session whose date and times stay the same can still be edited", async () => {
+  const a = await newFamily("appt-overlap-keep", 1);
+  const book = (start_time, end_time) =>
+    a.parent.client
+      .from("appointments")
+      .insert({ household_id: a.householdId, plan_id: a.planId, appointment_date: isoDate(30), start_time, end_time })
+      .select("id")
+      .single();
+  const morning = await book("09:00", "12:00");
+  assert.ifError(morning.error);
+  const noon = await book("12:00", "13:00");
+  assert.ifError(noon.error);
+  // Same date and times sent again (as the app's save does) with a new note: allowed, the row
+  // does not clash with itself or with the session it touches.
   const noted = await a.parent.client
     .from("appointments")
-    .update({ appointment_date: isoDate(30), start_time: "10:00", end_time: "11:00", note: "Pick up at 11" })
-    .eq("id", old[1].id)
+    .update({ appointment_date: isoDate(30), start_time: "12:00", end_time: "13:00", note: "Pick up at 1" })
+    .eq("id", noon.data.id)
     .select("note");
   assert.ifError(noted.error);
-  assert.deepEqual(noted.data, [{ note: "Pick up at 11" }]);
-  // Moving it still has to clear every session, the old one included.
-  const nudged = await a.parent.client.from("appointments").update({ start_time: "10:30" }).eq("id", old[1].id).select("id");
-  assertOverlap(nudged, { date: isoDate(30), start_time: "09:00:00", end_time: "12:00:00" }, "moving an old overlap");
+  assert.deepEqual(noted.data, [{ note: "Pick up at 1" }]);
+  // Moving it into the morning session is still refused.
+  const nudged = await a.parent.client.from("appointments").update({ start_time: "11:30" }).eq("id", noon.data.id).select("id");
+  assertOverlap(nudged, "moving into another session");
 });
 
 test("appointments: two clashing saves at the same moment cannot both succeed", async (t) => {
@@ -1209,43 +1220,57 @@ test("appointments: two clashing saves at the same moment cannot both succeed", 
     return;
   }
   const a = await newFamily("appt-overlap-race", 1);
-  // Hold the plan row so both saves are written and waiting at the overlap check together. A
-  // check without the lock would let both through here.
+  // A first save written but not yet committed: the second, clashing save waits on it and is
+  // refused once it commits.
   const holder = spawnPsql(
-    `begin; select 1 from public.plans where id = '${uuid(a.planId)}' for no key update; select pg_sleep(5); commit;`,
+    `begin;
+     insert into public.appointments (household_id, plan_id, appointment_date, start_time, end_time)
+     values ('${uuid(a.householdId)}', '${uuid(a.planId)}', '${isoDate(40)}', '09:00', '11:00');
+     select pg_sleep(3);
+     commit;`,
   );
   await waitFor(
     () =>
       psqlQuery(`select count(*) from pg_stat_activity
-                  where query ilike '%pg_sleep(5)%' and wait_event = 'PgSleep' and pid <> pg_backend_pid()`) === "1",
+                  where query ilike '%pg_sleep(3)%' and wait_event = 'PgSleep' and pid <> pg_backend_pid()`) === "1",
     5000,
   );
-  const saves = Promise.all(
-    [["09:00", "11:00"], ["10:00", "12:00"]].map(([start_time, end_time]) =>
-      a.parent.client
-        .from("appointments")
-        .insert({ household_id: a.householdId, plan_id: a.planId, appointment_date: isoDate(40), start_time, end_time })
-        .select("id")
-        .single(),
-    ),
+  // Promise.resolve sends the request now (a supabase-js query only runs once something awaits it).
+  const save = Promise.resolve(
+    a.parent.client
+      .from("appointments")
+      .insert({ household_id: a.householdId, plan_id: a.planId, appointment_date: isoDate(40), start_time: "10:00", end_time: "12:00" })
+      .select("id")
+      .single(),
   );
   await waitFor(
     () =>
       psqlQuery(`select count(*) from pg_stat_activity
                   where query ilike '%appointments%' and wait_event_type = 'Lock'
-                    and pid <> pg_backend_pid()`) === "2",
+                    and pid <> pg_backend_pid()`) === "1",
     5000,
   );
   assert.equal(await holder, 0);
-  const settled = await saves;
-  const ok = settled.filter((r) => !r.error);
-  const refused = settled.filter((r) => r.error);
-  assert.equal(ok.length, 1, "exactly one save succeeds");
-  assert.equal(refused.length, 1);
-  assert.equal(refused[0].error.code, "23P01");
-  assert.match(refused[0].error.message, /appointment_overlap/);
-  const { data: rows } = await admin.from("appointments").select("id").eq("plan_id", a.planId);
-  assert.equal(rows.length, 1);
+  const refused = await save;
+  assert.ok(refused.error, "both clashing saves succeeded");
+  assert.equal(refused.error.code, "23P01");
+  assert.match(refused.error.message, /appointments_no_overlap/);
+  const { data: rows } = await admin.from("appointments").select("start_time").eq("plan_id", a.planId);
+  assert.deepEqual(rows, [{ start_time: "09:00:00" }]);
+});
+
+test("appointments: the overlap trigger and its function are gone, replaced by the constraint", async (t) => {
+  if (!psqlAvailable()) {
+    t.skip("psql is not on PATH; this test needs a direct database connection");
+    return;
+  }
+  assert.equal(psqlQuery(`select count(*) from pg_trigger where tgname = 'appointments_no_overlap'`), "0");
+  assert.equal(psqlQuery(`select count(*) from pg_proc where proname = 'check_appointment_overlap'`), "0");
+  assert.equal(
+    psqlQuery(`select contype from pg_constraint
+                where conname = 'appointments_no_overlap' and conrelid = 'public.appointments'::regclass`),
+    "x",
+  );
 });
 
 test("appointments: the update policy refuses a plan from another family space even if plan_id were updatable", async (t) => {
@@ -3017,10 +3042,19 @@ test("authenticated can execute only the pinned public functions; Realtime publi
     executable,
     [
       "accept_invite(text)",
+      // Granted by 20261206000000_carenest_child_photos.sql: the child-photos Storage policy
+      // helpers and the account-deletion list (see child-photos.test.mjs). Its path parser,
+      // child_photo_path_parts(text), is called only inside those security definer helpers and
+      // stays ungranted.
+      "can_delete_child_photo(text)",
       "can_delete_photo(text,text)",
       "can_delete_removed_photo(text)",
+      "can_read_child_photo(text)",
       "can_read_photo(text)",
+      "can_see_child_photo_for_delete(text)",
+      "can_upload_child_photo(text)",
       "can_upload_photo(text)",
+      "child_photos_to_delete()",
       "complete_task(uuid,uuid,text,text,text)",
       "create_household(text,boolean)",
       "create_invite(uuid,text)",

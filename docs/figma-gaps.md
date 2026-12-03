@@ -74,9 +74,11 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Figma: a "Today" heading with a photo count ("2 photos").
   - App: one heading per shift date ("Thu, Dec 3"), no count.
 
-- [ ] **Child avatars are initials, not photos** [2065:977, 303:634]
+- [x] **Child avatars are initials, not photos** [2065:977, 303:634] (round 2, PR 2)
   - Figma: child photos.
-  - App: initials (there is no child photo upload yet).
+  - App: a parent can add an optional photo per child (Children tab, Edit); the family's sitters
+    see it on every child avatar, with initials as the fallback. The demo uses the Figma photos
+    and Unsplash stock photos (`assets/demo/CREDITS.md`).
 
 - [ ] **Edit Care time field** [2139:1669]
   - Figma: a static time with a "Today (Current)" pill.
@@ -149,7 +151,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     only: an allergy's Edit sits in its unfolded details, and a card below Good to Know lists
     the child's instructions by title with Add and Edit, since the page no longer shows them and
     the Instructions page is read-only. (6) A sitter's row with no details has no toggle.
-    (7) Children show initials, never photos (decided).
+    (7) Children show initials, never photos (decided; superseded in round 2: an optional parent-added photo per child, initials as the fallback).
 
 ## Section order
 
@@ -232,9 +234,25 @@ Each item: what Figma shows, what the app does today, and what it would take.
     the demo data?" and clears this tab's sample changes; neither calls the server. (2) With more
     than one family, a "Family spaces" card with the switch buttons sits between Account settings
     and Log out (the sitter demo shows it for the Rivera family); Figma has one family. (3) Small
-    Privacy and Terms links stay under Delete. (4) Account settings rows differ by role as before:
-    no "Login & security" row (Google sign-in has no password to manage), the parent has "Family
-    info" in its place, and the sitter's public profile form and Parent preview follow the buttons.
+    Privacy and Terms links stay under Delete. (4) Account settings rows: see the next item.
+- [x] **Account settings rows and their sub-views (round 2)** [316:2252, 316:2360]
+  - Figma: Profile management, Manage household ("People & invites"), Login & security and
+    Notifications, for both frames; nothing below Delete.
+  - App: Profile management, Manage household and Notifications in that order. The parent's
+    Profile management goes to `account.html`; the sitter's opens their public profile form and
+    Parent preview as an in-page sub-view (`profile.html#profile-management`), no longer under the
+    buttons. Manage household goes to Family info (`manage.html`), which now links to People and
+    invites (`people.html`) at the top; the separate Family info row is gone. Notifications opens a
+    sub-view (`#profile-notifications`) for both roles: the sitter's private "Receive session update
+    reminders" switch (moved out of the public profile form), and for both an explanation that
+    CareNest shows alerts in the app while it is open, with no push notifications.
+  - Still different: (1) no "Login & security" row: sign-in is Google only, so there is no password
+    or sign-in preference to manage. (2) Manage household is parents only: `manage.html` is a
+    parent page and sends a sitter away. (3) The parent's Notifications sub-view has no switch,
+    because there is no stored preference to change. (4) Profile management's subtitle reads
+    "Personal details" (parent) or "Your public profile" (sitter), without "& profile photo": there
+    is no profile photo upload. (5) The sub-views are not drawn in Figma; they reuse the Profile
+    cards, form fields and switches, with a Back arrow and the title above.
 
 ## Colors (Baby Design System)
 

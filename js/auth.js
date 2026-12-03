@@ -40,6 +40,8 @@
     not_parent: "Only a parent can do that.",
     // Schedule Details (SI-75): a picked child was deleted, or is not in this family space.
     child_not_found: "One of the children picked was removed. Reload the page and pick again.",
+    // Before photos_remaining: friendlyError matches the first key the message contains.
+    child_photos_remaining: "A child photo was added while your account was being deleted. Please try again.",
     photos_remaining: "A photo was added while your account was being deleted. Please try again.",
     invalid_email: "Please enter a valid email address.",
     invite_not_found: "We couldn't find this invite. Check that you opened the whole link.",
@@ -497,7 +499,7 @@
   // Renders "Your account" into `container` on the Profile page (Figma 316:2252, 316:2360), for
   // both roles: the family switcher (only with more than one family), then Log out and Delete my
   // account and data. The header already shows who is signed in, and parents reach People and
-  // invites from the "Manage household" row in Account Settings. In demo mode there is no account,
+  // invites through the "Manage household" row in Account Settings (Family info, manage.html). In demo mode there is no account,
   // so the two buttons act on the demo only (bindDemoAccount) and never call the server.
   function mountAccountPanel(container, ctx) {
     if (!container || !ctx) return;
@@ -637,7 +639,7 @@
       // kept, and a retry repeats both steps. For a caretaker, or a parent with a co-parent, the
       // list is empty. It runs whichever family is showing: a parent viewing a family where they
       // sit still owns their own family's photos.
-      let error = families.isParentAnywhere(memberships) ? await removeAllPhotos() : null;
+      let error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
       if (!error) ({ error } = await client.rpc("delete_my_account"));
       if (error) {
         if (errorEl) {
@@ -700,6 +702,20 @@
         if (removeError) return removeError;
       }
     }
+  }
+
+  // Deletes the child photos of every family space this parent is the only parent of (the ones
+  // delete_my_account() deletes), since nobody could reach them afterwards. delete_my_account()
+  // refuses with child_photos_remaining while one is left, and a retry repeats this step.
+  // Resolves null when done, else an { error } object.
+  async function removeChildPhotos() {
+    const { data: paths, error } = await client.rpc("child_photos_to_delete");
+    if (error) return error;
+    for (let i = 0; i < (paths || []).length; i += 100) {
+      const { error: removeError } = await client.storage.from("child-photos").remove(paths.slice(i, i + 100));
+      if (removeError) return removeError;
+    }
+    return null;
   }
 
   // A native <dialog> confirmation. Resolves true when confirmed.

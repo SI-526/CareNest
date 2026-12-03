@@ -724,12 +724,11 @@
       </section>`;
   }
 
-  // A photo when there is one, otherwise the person's initials.
-  function avatarHtml(src, name, className, size) {
-    if (src) {
-      return `<img class="${className}" src="${escapeHtml(src)}" alt="" width="${size}" height="${size}" />`;
-    }
-    return `<span class="${className} contact-initials" aria-hidden="true">${escapeHtml(initials(name || ""))}</span>`;
+  // The person's initials, with their photo laid over them once it loads (js/child-photo.js). src:
+  // a child photo's Storage path or a demo photo; anything else shows initials only.
+  function avatarHtml(src, name, className) {
+    const photo = window.CareNestChildPhoto ? window.CareNestChildPhoto.attr({ photo: src, photoPath: src }) : "";
+    return `<span class="${className} contact-initials"${photo} aria-hidden="true">${escapeHtml(initials(name || ""))}</span>`;
   }
 
   function callButtonHtml(contact) {
@@ -792,7 +791,7 @@
         <div class="card contacts-list">
           ${resolved
             .map((contact) => {
-              const avatar = avatarHtml(null, contact.name, "contact-avatar", 35);
+              const avatar = avatarHtml(contact.avatar, contact.name, "contact-avatar", 35);
               return `
             <article class="contact-card">
               ${avatar}
@@ -834,7 +833,7 @@
       ${children
         .map(
           (kid) => `<div class="shift-child">
-        ${avatarHtml(null, kid.name, "shift-avatar", 60)}
+        ${avatarHtml(window.CareNestChildPhoto.photoOf(kid), kid.name, "shift-avatar", 60)}
         <div class="shift-meta">
           <p class="shift-name">${escapeHtml((kid.name || "").trim() || "Child")}</p>
           ${kid.age ? `<p class="shift-age">${escapeHtml(kid.age)}</p>` : ""}
@@ -1150,7 +1149,7 @@
       .map(
         (contact) => `
       <article class="contact-card">
-        ${avatarHtml(null, contact.name, "contact-avatar", 35)}
+        ${avatarHtml(contact.avatar, contact.name, "contact-avatar", 35)}
         <div class="contact-meta">
           <p class="contact-name">${escapeHtml(contact.name)}</p>
           ${contact.role ? `<p class="contact-role">${escapeHtml(contact.role)}</p>` : ""}
