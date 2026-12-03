@@ -3,7 +3,7 @@
 // (Figma 2097:2132). Shown on the sitter's Home (index.html, today) and on the Schedule page
 // (schedule.html, both roles, the day selected in the Schedule card).
 //
-// Signed in, the to-dos are public.checklist_tasks rows (20261204000000): every member reads,
+// Signed in, the to-dos are public.checklist_tasks rows (20261203100000): every member reads,
 // adds, and checks or unchecks them; nobody deletes one. task_date is the LOCAL calendar date,
 // like day_notes.note_date. Changes arrive live through Realtime, so a check on one phone shows
 // on the other. In demo mode (?demo=1) they are window.CareNestData.checklistTasks (js/data.js),
@@ -20,6 +20,15 @@
 
   const TITLE_MAX = 140;
   const NOTES_MAX = 500;
+
+  // The same blank characters the database's title check lists: JS \s plus NEL and zero-width
+  // space. Trim, cap at `max` characters (code points, as Postgres char_length counts them, so an
+  // emoji is not cut in half), and trim again in case the cut left a space at the end.
+  const EDGE_BLANKS = /^[\s\u0085\u200b]+|[\s\u0085\u200b]+$/g;
+  function clean(value, max) {
+    const trimmed = String(value || "").replace(EDGE_BLANKS, "");
+    return Array.from(trimmed).slice(0, max).join("").replace(EDGE_BLANKS, "");
+  }
 
   function localDateKey(ms) {
     const d = new Date(ms);
@@ -198,7 +207,7 @@
       errorEl.hidden = !text;
     };
     const syncSubmit = () => {
-      submit.disabled = saving || !nameEl.value.trim();
+      submit.disabled = saving || !clean(nameEl.value, TITLE_MAX);
     };
     nameEl.addEventListener("input", syncSubmit);
     dialog.querySelector("[data-todo-cancel]").addEventListener("click", () => dialog.close("cancel"));
@@ -219,7 +228,7 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!current || saving) return;
-      const title = nameEl.value.trim();
+      const title = clean(nameEl.value, TITLE_MAX);
       if (!title) {
         showError("Please enter a task name.");
         nameEl.focus();
@@ -228,8 +237,8 @@
       const picked = form.querySelector('input[name="todo-child"]:checked');
       const values = {
         date: current.date,
-        title: title.slice(0, TITLE_MAX),
-        notes: form.elements.notes.value.trim().slice(0, NOTES_MAX),
+        title,
+        notes: clean(form.elements.notes.value, NOTES_MAX),
         childId: picked && picked.value ? picked.value : null,
       };
       saving = true;
