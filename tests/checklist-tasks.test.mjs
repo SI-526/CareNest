@@ -456,10 +456,9 @@ test("a sitter in two families cannot put one family's child on the other's to-d
       child_id: other.childId,
     });
     assert.ok(result.error, "another family's child was accepted");
-    assert.ok(
-      result.error.code === "23503" || result.error.code === "42501",
-      `expected a foreign key or RLS error, got ${result.error.code} ${result.error.message}`,
-    );
+    // The sitter belongs to both families, so RLS lets the row through and only the composite
+    // foreign key can refuse it.
+    assert.equal(result.error.code, "23503", `expected a foreign key error, got ${result.error.code} ${result.error.message}`);
     assert.deepEqual(await storedTitled(title), [], "a to-do with another family's child was stored");
   }
   // The same sitter can add for each family's own child.
