@@ -6058,7 +6058,27 @@ body[data-page="home"] .shift-status {
   opacity: 0.55;
 }
 
-#checklist .schedule-row.is-open .schedule-summary {
+#checklist .schedule-row.is-open .schedule-summary:not(.has-notes) {
+  display: none;
+}
+
+/* Notes preview on one line while closed; the open row shows them in full (no panel repeat). */
+#checklist .schedule-summary.has-notes .schedule-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#checklist .schedule-row.is-open .schedule-summary.has-notes .schedule-detail {
+  white-space: normal;
+}
+
+#checklist .schedule-row.is-open .schedule-summary.has-notes {
+  opacity: 1;
+}
+
+/* Nothing left to add below the notes: no empty gap under the row. */
+.schedule-panel:empty {
   display: none;
 }
 

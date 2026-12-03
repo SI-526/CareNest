@@ -74,11 +74,12 @@
 
   function thomasFamily() {
     const schedule = [
-      task("snack", "1:30pm", "Snack", "Apples and cheese"),
       task("playground", "3:00pm", "Playground", null, {
         location: "3175 Gallup Park Rd, Ann Arbor, MI 48104",
         careNote: "Spend ~1 hour playing. Make sure to pack snacks and drinks!",
       }),
+      // Inside the 3:00 to 7:00 PM shift, so its demo check-off can't come before the shift.
+      task("snack", "4:15pm", "Snack", "Apples and cheese"),
       task("dinner", "5:00pm", "Dinner", "Pasta and vegetables"),
       // No notes on purpose: Home shows "No additional instructions provided." for it (SI-98).
       task("tidy-up", "6:30pm", "Tidy up toys"),
@@ -228,25 +229,27 @@
         careNote: null,
         items: [],
       },
-      // Today's shift as the tester finds it: the first two tasks done, with care logs.
+      // Today's shift as the tester finds it. Every time ("at") is a clock time today, and
+      // shiftSeed() keeps only what has already happened by the tester's clock: before 2:55 PM
+      // there is no shift yet, by 4:30 PM the playground and the snack are both checked off.
       shiftSeed: {
-        startedMinutesAgo: 95,
+        startedAt: "2:55pm",
         // The shift's handoff note (visits.handoff_note), shown as Shift Handover Readiness at
         // the end of each child's timeline. The Rivera sample has none, so the card is hidden there.
         handoffNote: "Dad pickup scheduled for 8:00pm. All mandatory health notes and meal milestones completed.",
         completions: [
-          { taskId: "snack", minutesAgo: 80, note: "Sliced apples and the dairy-free cheese from his bin." },
-          { taskId: "playground", minutesAgo: 20, note: "" },
+          { taskId: "playground", at: "4:05pm", note: "" },
+          { taskId: "snack", at: "4:25pm", note: "Sliced apples and the dairy-free cheese from his bin." },
         ],
         logs: [
-          { taskId: "snack", minutesAgo: 78, category: "meal", mealAmount: "most", note: "Ate all the apple slices, left about half the cheese." },
-          { taskId: "playground", minutesAgo: 18, category: "care", note: "Sunscreen on at 3:00. Played tag and the big slide for an hour, no bumps or scrapes." },
-          { taskId: "playground", minutesAgo: 15, category: "care", note: "Drank his whole water bottle. A little tired on the walk back." },
+          { taskId: "playground", at: "4:07pm", category: "care", note: "Sunscreen on at 3:00. Played tag and the big slide for an hour, no bumps or scrapes." },
+          { taskId: "playground", at: "4:10pm", category: "care", note: "Drank his whole water bottle. A little tired on the walk back." },
+          { taskId: "snack", at: "4:27pm", category: "meal", mealAmount: "most", note: "Ate all the apple slices, left about half the cheese." },
           // Care Log entries about one child (Figma 303:634); the sitter can edit these.
           {
             childId: "jack",
             childName: "Jack Thomas",
-            minutesAgo: 70,
+            at: "4:20pm",
             activity: "feeding",
             intakeType: "bottle_formula",
             title: "Whole Milk & Afternoon Snack",
@@ -257,7 +260,7 @@
           {
             childId: "jack",
             childName: "Jack Thomas",
-            minutesAgo: 12,
+            at: "4:12pm",
             activity: "play",
             title: "Playground Visit",
             location: "3175 Gallup Park Rd, Ann Arbor, MI 48104",
@@ -265,8 +268,8 @@
           },
         ],
         messages: [
-          { sender: "parent", minutesAgo: 70, body: "Thanks Bethany! He's been asking about the playground all week." },
-          { sender: "sitter", minutesAgo: 14, body: "Back from the playground. He had a blast! Heading inside to start dinner prep." },
+          { sender: "parent", at: "3:05pm", body: "Thanks Bethany! He's been asking about the playground all week." },
+          { sender: "sitter", at: "4:08pm", body: "Back from the playground. He had a blast! Heading inside to start dinner prep." },
         ],
       },
     };
@@ -398,18 +401,18 @@
         items: [],
       },
       shiftSeed: {
-        startedMinutesAgo: 70,
+        startedAt: "3:10pm",
         completions: [
-          { taskId: "rivera-pickup", minutesAgo: 60, note: "" },
-          { taskId: "rivera-snack", minutesAgo: 35, note: "" },
+          { taskId: "rivera-pickup", at: "3:22pm", note: "" },
+          { taskId: "rivera-snack", at: "3:55pm", note: "" },
         ],
         logs: [
-          { taskId: "rivera-pickup", minutesAgo: 58, category: "care", note: "Picked up at 3:20 by the flagpole. Her teacher said she had a great day and read aloud to the class." },
-          { taskId: "rivera-snack", minutesAgo: 33, category: "meal", mealAmount: "some", note: "Ate the clementine, only a few crackers." },
+          { taskId: "rivera-pickup", at: "3:24pm", category: "care", note: "Picked up at 3:20 by the flagpole. Her teacher said she had a great day and read aloud to the class." },
+          { taskId: "rivera-snack", at: "3:57pm", category: "meal", mealAmount: "some", note: "Ate the clementine, only a few crackers." },
         ],
         messages: [
-          { sender: "sitter", minutesAgo: 57, body: "Got Sofia! She's in a great mood." },
-          { sender: "parent", minutesAgo: 50, body: "Yay, thank you! Don't forget piano tonight." },
+          { sender: "sitter", at: "3:23pm", body: "Got Sofia! She's in a great mood." },
+          { sender: "parent", at: "3:30pm", body: "Yay, thank you! Don't forget piano tonight." },
         ],
       },
     };
@@ -640,31 +643,47 @@
     },
   };
 
+  // "4:05pm" -> that clock time today, in ms.
+  function todayAt(clock) {
+    const match = String(clock).match(/^(\d{1,2}):(\d{2})(am|pm)$/);
+    if (!match) throw new Error(`Bad demo time: ${clock}`);
+    const hour = (Number(match[1]) % 12) + (match[3] === "pm" ? 12 : 0);
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, Number(match[2])).getTime();
+  }
+
   // The care log, check-offs, and messages this tab starts with (js/store.js reads it once).
+  // Only what has already happened by the tester's clock is kept, so nothing is checked off
+  // before its time and the shift never starts long before its window. Before the shift's start
+  // there is no shift at all: the tester starts it the normal way.
   function shiftSeed() {
     const seed = window.CareNestData.shiftSeed;
     if (!seed) return null;
     const now = Date.now();
-    const at = (minutesAgo) => now - minutesAgo * MINUTE;
+    const startedAt = todayAt(seed.startedAt);
+    if (startedAt > now) return null;
+    const happened = (row) => todayAt(row.at) <= now;
     const shiftId = newId("shift");
     const completions = {};
     const messages = [];
-    seed.completions.forEach((c) => {
-      completions[c.taskId] = { taskId: c.taskId, photoDataUrl: null, note: c.note || "", tag: "", sentAt: at(c.minutesAgo), sender: "sitter" };
+    seed.completions.filter(happened).forEach((c) => {
+      completions[c.taskId] = { taskId: c.taskId, photoDataUrl: null, note: c.note || "", tag: "", sentAt: todayAt(c.at), sender: "sitter" };
     });
-    seed.messages.forEach((m) => {
-      messages.push({ id: newId("msg"), kind: "chat", body: m.body, sender: m.sender, sentAt: at(m.minutesAgo) });
+    seed.messages.filter(happened).forEach((m) => {
+      messages.push({ id: newId("msg"), kind: "chat", body: m.body, sender: m.sender, sentAt: todayAt(m.at) });
     });
     messages.sort((a, b) => a.sentAt - b.sentAt);
+    // A task's care log only shows once its check-off has.
+    const logs = seed.logs.filter((l) => happened(l) && (!l.taskId || completions[l.taskId]));
     return {
       completions,
       messages,
       // The photo prompt ("moment") is due a few minutes after the tester opens the page.
-      shift: { id: shiftId, startedAt: at(seed.startedMinutesAgo), endedAt: null, momentAt: now + (2 + Math.floor(Math.random() * 3)) * MINUTE, handoffNote: seed.handoffNote || "", events: [] },
+      shift: { id: shiftId, startedAt, endedAt: null, momentAt: now + (2 + Math.floor(Math.random() * 3)) * MINUTE, handoffNote: seed.handoffNote || "", events: [] },
       reads: {},
       saves: {},
       insights: {},
-      logs: seed.logs.map((l) => ({
+      logs: logs.map((l) => ({
         id: newId("log"),
         shiftId,
         taskId: l.taskId || null,
@@ -676,7 +695,7 @@
         bottleOz: l.bottleOz == null ? null : l.bottleOz,
         activity: l.activity || null,
         title: l.title || "",
-        activityAt: l.activity ? at(l.minutesAgo) : null,
+        activityAt: l.activity ? todayAt(l.at) : null,
         offered: l.offered || "",
         eaten: l.eaten || "",
         intakeType: l.intakeType || null,
@@ -685,7 +704,7 @@
         detail: l.detail || "",
         editedAt: null,
         author: l.author === "parent" ? "parent" : "sitter",
-        createdAt: at(l.minutesAgo),
+        createdAt: todayAt(l.at),
       })),
     };
   }
