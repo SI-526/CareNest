@@ -54,11 +54,26 @@ and set the home address and primary contact in Family info. Pages that list car
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
 The sitter's Home (`index.html`, Figma 153:5) runs, top to bottom: Current Shift (or Your Next
-Shift), Emergency Contacts, What's important today, Today's Schedule, the Checklist, then What's
+Shift), Emergency Contacts, Allergies, What's important today, Today's Schedule, the Checklist, then What's
 next, If something goes wrong, and Good to Know (on a wide screen the last three, with the localhost demo
 tools, sit in the side column). Emergency Contacts is the family's primary contact only
 (`contacts.is_primary`, with a call button; "All contacts" opens the first child's page on the
 Children tab, which lists every contact), or "No primary contact yet.".
+Allergies (SI-96) is a quick view: each child's name with their allergies, most serious first, each
+with its Severe, Moderate, or Mild tag; a child with none says "No allergies" (or "No allergies or
+preferences" when they have no preferences either), and Details opens the child's page.
+Meals carry allergies (SI-92 to SI-95, `js/children.js` `isMealTitle`, `js/meal-allergies.js`): a
+task or Schedule-tab activity whose title has one of the words breakfast, brunch, lunch, dinner,
+supper, snack, meal, bottle, feeding, or feed (a whole word, any case, plurals too) is a meal. Its
+row shows a tag without tapping ("3 allergies, 2 Severe", red with the word Severe when any is
+severe); a meal for children with no allergies has no tag. Opening the row shows "Allergies and
+preferences": per child (the ones the activity is for, else the whole family; Home tasks are for
+everyone), "Allergies" with each severity tag, always shown, or "No allergies"; "Preferences",
+folded behind "Show preferences" ("Hide preferences" when open); "No allergies or preferences" for
+a child with neither; and a link to the child's page. The show or hide choice applies to every
+meal on the page and is remembered on this device (`localStorage` key `carenest.showPreferences`;
+folded when storage is unavailable). On the Schedule tab a meal row is a button that opens in
+place, and the parent's Schedule Details list shows the same tag.
 "What's important today" holds the parent's notes
 for that day (`day_notes`: routine change, special instruction, schedule change, food or
 medication, other), each opening in place to its details and marked "Updated <time>" after a
