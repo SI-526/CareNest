@@ -436,3 +436,55 @@ test("delete_my_account is unaffected for a parent with a co-parent, and for a s
   assert.ok(await exists(path), "the family's photo stays");
   assert.ok(await canDownload(fam.mom, path), "and the remaining parent still reads it");
 });
+
+// TUS resumable uploads (/storage/v1/upload/resumable) are a second way in, besides the plain
+// upload the app uses. Raw protocol, no tus-js-client: POST creates the upload, PATCH sends the
+// bytes. Storage checks the INSERT policy when the upload is created, so the same people are
+// refused there (403 on the POST, before any bytes are sent).
+const b64 = (s) => Buffer.from(s).toString("base64");
+async function tusUpload(user, path) {
+  const { data } = await user.client.auth.getSession();
+  const auth = { Authorization: `Bearer ${data.session.access_token}`, apikey: publicKey, "Tus-Resumable": "1.0.0" };
+  const bytes = new Uint8Array(await TINY_JPEG.arrayBuffer());
+  const create = await fetch(`${apiUrl}/storage/v1/upload/resumable`, {
+    method: "POST",
+    headers: {
+      ...auth,
+      "Upload-Length": String(bytes.length),
+      "Upload-Metadata": `bucketName ${b64(BUCKET)},objectName ${b64(path)},contentType ${b64("image/jpeg")}`,
+    },
+  });
+  const createText = await create.text();
+  const location = create.headers.get("location");
+  if (create.status !== 201 || !location) return { created: create.status, patched: null, body: createText };
+  const patch = await fetch(new URL(location, apiUrl), {
+    method: "PATCH",
+    headers: { ...auth, "Upload-Offset": "0", "Content-Type": "application/offset+octet-stream" },
+    body: bytes,
+  });
+  return { created: create.status, patched: patch.status, body: await patch.text() };
+}
+
+test("TUS resumable upload: refused for the family's sitter and another family's parent", async (t) => {
+  const fam = await family("tus");
+  for (const [who, user] of [["sitter", fam.sitter], ["another family's parent", B.mom]]) {
+    const path = childPath(fam.hh, fam.x);
+    const res = await tusUpload(user, path);
+    t.diagnostic(`${who}: POST ${res.created}, PATCH ${res.patched ?? "not reached"}`);
+    assert.ok(res.created !== 201 || (res.patched !== null && res.patched >= 400), `${who}: refused (${JSON.stringify(res)})`);
+    assert.equal(await exists(path), false, `${who}: nothing stored`);
+  }
+  // Another family's parent into their own folder but under this family's child: refused too.
+  const mixed = `${B.hh}/${fam.x}/${randomUUID()}.jpg`;
+  const res = await tusUpload(B.mom, mixed);
+  t.diagnostic(`other family's parent, mixed path: POST ${res.created}, PATCH ${res.patched ?? "not reached"}`);
+  assert.ok(res.created !== 201 || res.patched >= 400, `own folder, other family's child: refused (${JSON.stringify(res)})`);
+  assert.equal(await exists(mixed), false);
+
+  // The family's parent, within the rules (own folder, own child, uuid.jpg, JPEG): stored.
+  const ok = childPath(fam.hh, fam.x);
+  const done = await tusUpload(fam.mom, ok);
+  assert.deepEqual([done.created, done.patched], [201, 204], `parent: stored (${done.body})`);
+  assert.ok(await exists(ok), "the parent's TUS upload is there");
+  assert.ok(await canDownload(fam.sitter, ok), "and the family's sitter reads it");
+});

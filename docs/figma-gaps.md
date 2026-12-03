@@ -78,7 +78,9 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Figma: child photos.
   - App: a parent can add an optional photo per child (Children tab, Edit); the family's sitters
     see it on every child avatar, with initials as the fallback. The demo uses the Figma photos
-    and Unsplash stock photos (`assets/demo/CREDITS.md`).
+    and Unsplash stock photos (`assets/demo/CREDITS.md`). Checked signed in on the local stack
+    (round 2 tail, `docs/design-proof/round2-tail/check-child-photo-e2e.mjs`): the parent adds a
+    photo, the family's sitter sees it, and removing it brings the initials back.
 
 - [ ] **Edit Care time field** [2139:1669]
   - Figma: a static time with a "Today (Current)" pill.
@@ -177,7 +179,9 @@ Each item: what Figma shows, what the app does today, and what it would take.
     wrong" is a closed fold inside Emergency Contacts (callout, steps, link to the full page).
     Every fold on Home starts closed. At 768px and wider Home is one centred 720px column (no
     side column). The parent's Today page has the same card set and order (no parent Home frame
-    in Figma), then Care log and Photos as closed folds with a count in the summary.
+    in Figma), then Care log and Photos as closed folds with a count in the summary. The styles
+    of the removed cards (What's next, the Emergency entry card, the Good to Know grid) are gone
+    from `css/styles.css` too (round 2 tail), with no visible change.
   - Round 2 (Home, 4 of 4): the chick mascot replaces the initials avatar in the welcome row, on
     the sitter's Home and the parent's Today page (Figma 153:5, 158:193, 2100:1316). The Profile
     tab's empty identity shows it on a teal circle (316:2360).
@@ -252,7 +256,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     Profile management goes to `account.html`; the sitter's opens their public profile form and
     Parent preview as an in-page sub-view (`profile.html#profile-management`), no longer under the
     buttons. Manage household goes to Family info (`manage.html`), which now links to People and
-    invites (`people.html`) at the top; the separate Family info row is gone. Notifications opens a
+    invites (`people.html`) at the top, and People's Back arrow returns to Family info; the separate Family info row is gone. Notifications opens a
     sub-view (`#profile-notifications`) for both roles: the sitter's private "Receive session update
     reminders" switch (moved out of the public profile form), and for both an explanation that
     CareNest shows alerts in the app while it is open, with no push notifications.

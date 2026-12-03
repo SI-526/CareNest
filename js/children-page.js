@@ -869,8 +869,14 @@
     try {
       // Best effort, before the row: once the child is gone the folder can no longer be listed
       // (the read policy needs the child), so older photos would be left behind.
-      if (!ctx.demo) await window.CareNestChildPhoto.removeChildFolder(client(), ctx.household.id, child);
-      await written(client().from("children").delete().eq("id", child.id).select("id"), "This couldn't be deleted. Reload the page and try again.");
+      const photosRemoved = ctx.demo ? 0 : await window.CareNestChildPhoto.removeChildFolder(client(), ctx.household.id, child);
+      try {
+        await written(client().from("children").delete().eq("id", child.id).select("id"), "This couldn't be deleted. Reload the page and try again.");
+      } catch (error) {
+        if (!photosRemoved) throw error;
+        // The photo went first, so say so: otherwise the child just shows initials with no reason.
+        throw Object.assign(new Error(`${first} was not deleted, but their photo was removed. Reload the page and try again, or add the photo again with Edit.`), { friendly: true, cause: error });
+      }
       window.history.pushState(null, "", hrefFor(null));
       done();
     } catch (error) {

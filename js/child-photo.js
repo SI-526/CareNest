@@ -201,7 +201,8 @@
 
   // Every object in a child's folder ('<household>/<child>/'), plus the row's own path. Called
   // before the child row is deleted, while the parent can still list the folder, so older photos
-  // left by failed replace deletes go too. Best effort, never throws.
+  // left by failed replace deletes go too. Best effort, never throws. Returns how many objects it
+  // asked Storage to remove, so the caller can say the photo is gone if the row delete then fails.
   async function removeChildFolder(client, householdId, child) {
     const paths = new Set(isStoragePath(child.photoPath) ? [child.photoPath] : []);
     try {
@@ -212,6 +213,7 @@
       /* best effort: the row's own path is still removed */
     }
     await removeObjects(client, [...paths]);
+    return paths.size;
   }
 
   const api = {
