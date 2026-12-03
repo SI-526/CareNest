@@ -327,7 +327,7 @@
     const settings = [
       settingsRow(isParent ? "account.html" : "#profile-management", "icon-person.svg", "Profile management", isParent ? "Personal details" : "Your public profile"),
       isParent ? settingsRow("manage.html", "icon-home.svg", "Manage household", "Family info, people &amp; invites") : "",
-      settingsRow("#profile-notifications", "icon-notifications.svg", "Notifications", "Care reminders &amp; family updates"),
+      settingsRow("#profile-notifications", "icon-notifications.svg", "Notifications", "How CareNest alerts you"),
     ].join("");
     return `${identity}<section class="profile-section" aria-labelledby="profile-info-title"><h2 class="profile-section-title" id="profile-info-title">Personal information</h2><div class="profile-block profile-info">${info}</div></section><section class="profile-section" aria-labelledby="profile-settings-title"><h2 class="profile-section-title" id="profile-settings-title">Account settings</h2><ul class="profile-block profile-settings-list">${settings}</ul></section>`;
   }
