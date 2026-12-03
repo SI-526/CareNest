@@ -88,9 +88,34 @@ Each item: what Figma shows, what the app does today, and what it would take.
     child), Profile (both roles) and the Care Log home. Schedule, Children and Profile moved from
     a white page or grey cards to Cloud with white cards. CSS only (`css/styles.css`, end of
     file); no markup changed.
-  - Still different: the allergy rows' folding
-    and Good to Know "View all" on a child's page are later slices. The card edge uses the
+  - Still different: the allergy rows' folding and Good to Know "View all" on a child's page
+    were done in slice 4 (below). The card edge uses the
     `#EDEDED` swatch, not the file's `#DFE0E9` variable (see Colors).
+
+## A child's page
+
+- [x] **Allergy rows, preferences, contacts, Good to Know (alignment slice 4)** [2117:1549,
+  2119:1572, 2119:1681, 255:790]
+  - Figma: Food & Allergies as one row per allergy (name, Severe or Mild tag, "Show details ↓" /
+    "Hide details ↑" unfolding the row's details), all folded in the base frame [255:790];
+    Preferences as short Cloud cards; Contacts; Good to Know with "View all" and two tiles,
+    Where things are and Instructions. No Instructions section.
+  - App: built as drawn (`js/children-page.js`, end of `css/styles.css`). Each toggle is a
+    `<button>` with `aria-expanded` and `aria-controls`, named for its row ("Show details for
+    Nut-free"), with a 44px tap target and a Teal focus ring. A row stays open across a live
+    re-render. Instructions are reached from the Good to Know tile (`info.html?category=instructions`).
+  - Still different: (1) the database allows a third severity, Moderate; it keeps its word on an
+    orange tag (no icon) instead of being shown as Mild or Severe (`allergyTag()` in
+    `js/children.js`). (2) The care note (the EpiPen) is for the child, not one allergy, so it
+    stays in view under the rows instead of inside Nut-free's details [2119:1681]. (3) "View all"
+    has no Figma target: a sitter goes to Home's Good to Know (four tiles); a parent to the
+    Children list's "Shared by the whole family" (where things are, emergency steps, contacts,
+    editable). (4) The Emergency steps tile is gone from this page, as in Figma; emergency steps
+    stay on Home (If something goes wrong) and at `info.html?category=emergency`. (5) Parents
+    only: an allergy's Edit sits in its unfolded details, and a card below Good to Know lists
+    the child's instructions by title with Add and Edit, since the page no longer shows them and
+    the Instructions page is read-only. (6) A sitter's row with no details has no toggle.
+    (7) Children show initials, never photos (decided).
 
 ## Section order
 

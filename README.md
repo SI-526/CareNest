@@ -28,11 +28,17 @@ sit) to the top of the page while the list scrolls under it (SI-68), then shows 
 any severe allergies. A sitter in several families switches household from the pinned card or the
 family bar without leaving the tab: the pin shows the new household at once and the previous
 family's children are cleared until the new family's load. Each child's page keeps the family name
-pinned in its header. Tapping a child (`children.html?child=<id>`) shows that child's food and
-allergies, preferences, and instructions, the family's contacts, and links to where things are and
-emergency steps, which stay family-wide. A category with nothing in it says "No information
-provided". Parents add, edit, and delete children and each child's items there too, and set the
-home address and primary contact in Family info. Pages that list care info for the whole family
+pinned in its header. Tapping a child (`children.html?child=<id>`, Figma 2117:1549) shows, in
+white cards: that child's food and allergies, one row each with a Severe, Moderate, or Mild tag and
+a "Show details" button that unfolds the row's details (all folded when the page opens); the
+child's care note, if any, under the rows; their preferences as short cards; the family's
+contacts; and Good to Know, with tiles for Where things are and Instructions
+(`info.html?category=where` and `?category=instructions`) and "View all" (a sitter's Home Good to
+Know, or for a parent the Children list's shared info). Instructions are read from that tile, not
+listed on the child's page. A category with nothing in it says "No information provided". Parents
+add, edit, and delete children and each child's items there too (an allergy's Edit is in its
+unfolded details; a parent-only card lists the child's instructions by title with Add and Edit),
+and set the home address and primary contact in Family info. Pages that list care info for the whole family
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
 The sitter's Home (`index.html`, Figma 153:5) runs, top to bottom: Current Shift (or Your Next

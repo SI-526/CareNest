@@ -157,3 +157,15 @@ test("nextSit: an overnight sit (end before start) counts until it ends the next
   // Yesterday's same-day sit never carries over.
   assert.equal(kids.nextSit([sit("2026-11-06", "3:00 PM", "7:00 PM")], new Date(2026, 10, 7, 0, 30)), null);
 });
+
+test("allergyTag: Severe and Mild as in Figma 2117:1549; Moderate keeps its own word", () => {
+  assert.deepEqual(kids.allergyTag("Severe"), { label: "Severe", tone: "severe", icon: true });
+  assert.deepEqual(kids.allergyTag("Mild"), { label: "Mild", tone: "mild", icon: false });
+  // The database also allows Moderate; it is neither shown as Mild nor as Severe.
+  assert.deepEqual(kids.allergyTag("Moderate"), { label: "Moderate", tone: "moderate", icon: false });
+  assert.deepEqual(kids.allergyTag(" severe "), { label: "Severe", tone: "severe", icon: true });
+  assert.deepEqual(kids.allergyTag("Life-threatening"), { label: "Life-threatening", tone: "neutral", icon: false });
+  assert.equal(kids.allergyTag(""), null);
+  assert.equal(kids.allergyTag(null), null);
+  assert.equal(kids.allergyTag(undefined), null);
+});

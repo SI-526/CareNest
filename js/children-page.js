@@ -3,8 +3,9 @@
 // (js/active-family.js); a sitter in several families switches with that bar.
 //
 //   children.html            the family card and its children
-//   children.html?child=ID   one child: their food, preferences, and instructions, plus the
-//                            family-wide contacts and links to where things are and emergency steps
+//   children.html?child=ID   one child (Figma 2117:1549): their food and allergies (one row each,
+//                            details folded), preferences, the family-wide contacts, and Good to
+//                            Know tiles for where things are and instructions
 //
 // Everyone in the family space sees the same information. Parents also get Add, Edit, and Delete,
 // which write through RLS (or, in the demo, to this tab: js/data.js). Data comes from
@@ -30,6 +31,8 @@
   const SEVERITIES = ["Mild", "Moderate", "Severe"];
 
   let ctx = null;
+  // Allergy rows the reader has unfolded, by item id, so a live re-render keeps them open.
+  const openAllergies = new Set();
 
   ready.then((context) => {
     ctx = context;
@@ -114,6 +117,10 @@
     if (!id) {
       root.innerHTML = listHtml();
       document.title = "CareNest · Children";
+      // A child's Good to Know "View all" (parents) lands on #family-wide-title, which exists only
+      // once the list is drawn, so the browser's own jump on load misses it.
+      const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
+      if (target) target.scrollIntoView();
       return;
     }
     const child = kids.findChild(data(), id);
@@ -268,8 +275,9 @@
     true
   );
 
-  // Parents only: the family-wide info, editable where it is listed. Sitters reach it through
-  // Good to know on each child's page.
+  // Parents only: the family-wide info, editable where it is listed (a child's Good to Know "View
+  // all" links here). Sitters reach it through Good to Know (where things are), Home (emergency
+  // steps), and each child's Contacts card.
   const FAMILY_WIDE = [
     { key: "where", title: "Where things are", noun: "item" },
     { key: "emergency", title: "Emergency steps", noun: "step" },
@@ -356,18 +364,48 @@
         ${can ? `<button type="button" class="child-text-btn child-edit" data-edit-child="${esc(child.id)}">Edit</button>` : ""}
       </section>
       ${child.pinnedNote ? `<p class="child-tag child-tag--pinned">${icon("keep", 20)}<span><span class="visually-hidden">Note: </span>${esc(child.pinnedNote)}</span></p>` : ""}
-      ${SECTIONS.map((section) => sectionHtml(child, section, can)).join("")}
+      ${sectionHtml(child, SECTIONS[0], can)}
+      ${sectionHtml(child, SECTIONS[1], can)}
       ${contactsHtml(family)}
-      <section class="child-card-section child-card-section--compact" aria-labelledby="child-know">
+      ${knowHtml()}
+      ${can ? manageInstructionsHtml(child) : ""}
+      ${can ? `<button type="button" class="schedule-delete child-delete" data-delete-child="${esc(child.id)}">Delete ${esc(kids.firstName(child))}</button>` : ""}`;
+  }
+
+  // Good to Know (2117:1549): two tiles and "View all". Instructions live here now, not in their
+  // own section. View all: a sitter's Home lists every Good to Know tile; a parent's shared info
+  // (where things are, emergency steps, contacts) is edited on the Children list.
+  function knowHtml() {
+    const viewAll = isParent() ? `${hrefFor(null)}#family-wide-title` : "index.html#know-heading";
+    return `<section class="child-card-section child-card-section--compact child-know" aria-labelledby="child-know">
         <div class="child-section-head">
           <h2 class="child-section-title" id="child-know">Good to Know</h2>
+          <a class="child-view-all" href="${esc(viewAll)}">View all<span class="visually-hidden"> care information</span></a>
         </div>
         <div class="child-know-tiles">
           <a class="know-tile" href="${esc(infoHref("where"))}"><img src="assets/orders.svg" alt="" width="24" height="24" /><span>Where things are</span></a>
-          <a class="know-tile" href="${esc(infoHref("emergency"))}"><img src="assets/emergency.svg" alt="" width="24" height="24" /><span>Emergency steps</span></a>
+          <a class="know-tile" href="${esc(infoHref("instructions"))}"><img src="assets/assignment.svg" alt="" width="24" height="24" /><span>Instructions</span></a>
         </div>
-      </section>
-      ${can ? `<button type="button" class="schedule-delete child-delete" data-delete-child="${esc(child.id)}">Delete ${esc(kids.firstName(child))}</button>` : ""}`;
+      </section>`;
+  }
+
+  // Parents only. Instructions are no longer a section of the child's page (sitters open them
+  // from Good to Know), so a parent adds and edits this child's here, by title.
+  function manageInstructionsHtml(child) {
+    const items = child.instructions || [];
+    const first = kids.firstName(child);
+    return `<section class="child-card-section child-manage" aria-labelledby="child-instructions">
+        <div class="child-section-head">
+          <h2 class="child-section-title" id="child-instructions"><img src="assets/assignment.svg" alt="" width="24" height="24" />${esc(first)}’s instructions</h2>
+          <button type="button" class="child-text-btn child-add-item" data-add-item="instructions">Add</button>
+        </div>
+        <p class="child-manage-hint">Your sitter sees these under Good to Know, Instructions.</p>
+        ${items.length
+          ? `<ul class="child-manage-list">${items
+              .map((item) => `<li class="child-manage-row"><span>${esc(item.title)}</span>${editButton("instructions", item.id, item.title)}</li>`)
+              .join("")}</ul>`
+          : `<p class="child-no-info">${NO_INFO}</p>`}
+      </section>`;
   }
 
   function sectionHtml(child, section, can) {
@@ -386,24 +424,59 @@
       </section>`;
   }
 
+  // One row per allergy (2117:1549, 2119:1572, 2119:1681): name, severity tag, and a "Show
+  // details" button that unfolds the row. Folded by default (255:790). The button names its row
+  // for screen readers and points at the details with aria-controls. A row with no details has no
+  // button for a sitter; a parent's row always has one, since its Edit sits in the details.
+  function allergyHtml(item, index, can) {
+    const tag = kids.allergyTag(item.severity);
+    const tagHtml = tag
+      ? `<span class="allergy-tag allergy-tag--${tag.tone}">${tag.icon ? icon("error", 20) : ""}<span><span class="visually-hidden">Severity: </span>${esc(tag.label)}</span></span>`
+      : "";
+    const foldable = Boolean(item.description || can);
+    const open = foldable && openAllergies.has(item.id);
+    const detailsId = `allergy-${index}-details`;
+    const toggle = foldable
+      ? `<button type="button" class="allergy-toggle" data-allergy-toggle="${esc(item.id)}" aria-expanded="${open}" aria-controls="${detailsId}">${toggleLabel(open)}<span class="visually-hidden"> for ${esc(item.name)}</span></button>`
+      : "";
+    const details = foldable
+      ? `<div class="allergy-details" id="${detailsId}"${open ? "" : " hidden"}>
+          ${item.description ? `<p>${esc(item.description)}</p>` : '<p class="allergy-details-none">No details added.</p>'}
+          ${can ? editButton("food", item.id, item.name) : ""}
+        </div>`
+      : "";
+    return `<li class="allergy${open ? " is-open" : ""}">
+        <div class="allergy-head">
+          <div class="allergy-label"><h3 class="allergy-name">${esc(item.name)}</h3>${tagHtml}</div>
+          ${toggle}
+        </div>
+        ${details}
+      </li>`;
+  }
+
+  function toggleLabel(open) {
+    return `<span data-toggle-text>${open ? "Hide details" : "Show details"}</span><span class="allergy-toggle-arrow" aria-hidden="true" data-toggle-arrow>${open ? "↑" : "↓"}</span>`;
+  }
+
+  function toggleAllergy(button) {
+    const details = document.getElementById(button.getAttribute("aria-controls"));
+    if (!details) return;
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(open));
+    button.querySelector("[data-toggle-text]").textContent = open ? "Hide details" : "Show details";
+    button.querySelector("[data-toggle-arrow]").textContent = open ? "↑" : "↓";
+    details.hidden = !open;
+    button.closest(".allergy").classList.toggle("is-open", open);
+    if (open) openAllergies.add(button.dataset.allergyToggle);
+    else openAllergies.delete(button.dataset.allergyToggle);
+  }
+
+  // The care note (an EpiPen, say) is for the child, not one allergy, so it stays in view under
+  // the rows rather than inside one row's details as in 2119:1681.
   function foodHtml(child, can) {
-    const rows = child.food
-      .map(
-        (item) => `<article class="restriction-item">
-          <span class="food-tile" aria-hidden="true"><img src="assets/grocery.svg" alt="" width="28" height="28" /></span>
-          <div class="restriction-content">
-            <div class="restriction-top">
-              <h3 class="restriction-name">${esc(item.name)}</h3>
-              ${item.severity ? `<span class="badge ${esc(item.severityClass || "")}">${item.severity === "Severe" ? icon("error", 20) : ""}${esc(item.severity)}</span>` : ""}
-            </div>
-            ${item.description ? `<p class="restriction-desc">${esc(item.description)}</p>` : ""}
-            ${can ? editButton("food", item.id, item.name) : ""}
-          </div>
-        </article>`
-      )
-      .join("");
+    const rows = child.food.map((item, index) => allergyHtml(item, index, can)).join("");
     const note = child.careNote ? `<div class="child-care-note"><p class="child-care-note-title">Care note</p><p>${esc(child.careNote)}</p></div>` : "";
-    return `<div class="child-food">${rows}${note}</div>`;
+    return `<div class="child-food">${rows ? `<ul class="allergy-list">${rows}</ul>` : ""}${note}</div>`;
   }
 
   function noteHtml(item, section, can) {
@@ -675,6 +748,12 @@
   }
 
   root.addEventListener("click", (event) => {
+    // Anyone can unfold an allergy row; only parents get past the editable() check below.
+    const toggle = event.target.closest("button[data-allergy-toggle]");
+    if (toggle) {
+      toggleAllergy(toggle);
+      return;
+    }
     const link = event.target.closest("a[data-route]");
     if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
       event.preventDefault();
