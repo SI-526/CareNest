@@ -166,4 +166,5 @@ test("account deletion: the warning covers every family the account is in", () =
   assert.doesNotMatch(twoSits, /only parent/);
   assert.match(twoSits, /every family space where you are a sitter/);
   assert.equal(deleteConsequence([]), "Your account is permanently deleted.");
+  assert.doesNotMatch(both, /messages/i, "Messages was removed from the app");
 });
