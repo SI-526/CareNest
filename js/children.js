@@ -109,6 +109,67 @@
     return { label: word, tone, icon: tone === "severe" };
   }
 
+  // Meals in the schedule (SI-92, SI-93, SI-95): an activity or task whose title has one of these
+  // words, as a whole word and in any case ("After-school snack", "Bottle", "DINNER"). A trailing
+  // "s" counts too ("Pack snacks"), so a plural never hides an allergy. One list, easy to change.
+  const MEAL_WORDS = ["breakfast", "brunch", "lunch", "dinner", "supper", "snack", "meal", "bottle", "feeding", "feed"];
+  const MEAL_PATTERN = new RegExp(`(^|[^a-z0-9])(${MEAL_WORDS.join("|")})s?(?![a-z0-9])`, "i");
+  function isMealTitle(title) {
+    return MEAL_PATTERN.test(String(title == null ? "" : title));
+  }
+
+  // The children an activity is for: the ones it names (an appointment activity's childIds), else
+  // every child in the family. Home tasks have no childIds, so they are for everyone.
+  function childrenForActivity(activity, children) {
+    const all = (children || []).filter(Boolean);
+    const ids = activity && Array.isArray(activity.childIds) ? activity.childIds : [];
+    const picked = all.filter((child) => ids.includes(child.id));
+    return picked.length ? picked : all;
+  }
+
+  // Most serious first: Severe, Moderate, Mild, then anything else or no severity. Stable.
+  const SEVERITY_RANK = { severe: 0, moderate: 1, mild: 2 };
+  const rankOf = (item) => {
+    const key = String((item && item.severity) || "").trim().toLowerCase();
+    return key in SEVERITY_RANK ? SEVERITY_RANK[key] : 3;
+  };
+  function sortBySeverity(items) {
+    return (items || []).map((item, index) => ({ item, index }))
+      .sort((a, b) => rankOf(a.item) - rankOf(b.item) || a.index - b.index)
+      .map((entry) => entry.item);
+  }
+
+  // One child's allergies (food items, most serious first) and preferences, and whether they
+  // have neither ("No allergies or preferences").
+  function childAllergyInfo(child) {
+    const allergies = sortBySeverity((child && child.food) || []);
+    const preferences = ((child && child.preferences) || []).slice();
+    return { allergies, preferences, none: !allergies.length && !preferences.length };
+  }
+
+  // The tag on a meal row (seen without tapping): "1 allergy", "3 allergies, 2 Severe", "2 Severe
+  // allergies". Tone is
+  // the most serious severity, so Severe reads in words and in red. null when nobody the meal is
+  // for has an allergy (the row then shows no tag).
+  function allergySummary(children) {
+    const items = (children || []).flatMap((child) => (child && child.food) || []);
+    if (!items.length) return null;
+    const severe = items.filter((item) => rankOf(item) === 0).length;
+    const top = sortBySeverity(items)[0];
+    const tag = allergyTag(top.severity);
+    const noun = items.length === 1 ? "allergy" : "allergies";
+    let label = `${items.length} ${noun}`;
+    if (severe === items.length) label = `${items.length} Severe ${noun}`;
+    else if (severe) label = `${label}, ${severe} Severe`;
+    return {
+      total: items.length,
+      severe,
+      label,
+      tone: tag ? tag.tone : "neutral",
+      icon: severe > 0,
+    };
+  }
+
   function hasAnyInfo(child) {
     return PER_CHILD.some((key) => ((child && child[key]) || []).length) || Boolean(child && child.careNote);
   }
@@ -293,6 +354,12 @@
     familyBase,
     severeAllergies,
     allergyTag,
+    MEAL_WORDS,
+    isMealTitle,
+    childrenForActivity,
+    sortBySeverity,
+    childAllergyInfo,
+    allergySummary,
     hasAnyInfo,
     nextSit,
     orderFamilies,

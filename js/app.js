@@ -120,6 +120,23 @@
     renderNextActivity();
     renderEmergencyEntry(document.getElementById("emergency-entry"));
     renderContacts(document.getElementById("contacts-list"));
+    renderAllergyQuickView(document.getElementById("allergy-quick"));
+  }
+
+  // Allergies at a glance (SI-96): each child's allergies with severity, near the top of Home.
+  function renderAllergyQuickView(el) {
+    const meals = window.CareNestMealAllergies;
+    if (!el || !meals) return;
+    el.innerHTML = meals.quickViewHtml(data.children || []);
+  }
+
+  // A meal row's allergy tag and details (SI-92): Home tasks are for every child in the family.
+  function mealParts(item) {
+    const kids = window.CareNestChildren;
+    const meals = window.CareNestMealAllergies;
+    if (!kids || !meals || !kids.isMealTitle(item.title)) return null;
+    const children = kids.childrenForActivity(item, data.children || []);
+    return { children, tag: meals.mealTagHtml(children), label: meals.mealTagText(children) };
   }
 
   // ---------- care log details (SI-28, SI-34) ----------
@@ -1025,16 +1042,19 @@
           ? `, completed${item.check && item.check.afterReopen ? ", added after reopen" : ""}`
           : "";
         const nextTag = state === "next" ? `<span class="schedule-next-tag" aria-hidden="true">Next</span>` : "";
+        const meal = mealParts(item);
+        const mealLabel = meal && meal.label ? `, ${meal.label}` : "";
 
         return `
           <li class="schedule-row is-${state}${item.completed ? " is-completed" : ""}${open ? " is-open" : ""}">
             <div class="schedule-item-wrap">
-              <button type="button" class="schedule-item" data-schedule-id="${escapeHtml(item.id)}" aria-expanded="${open}" aria-controls="${panelId}" aria-label="${escapeHtml(time)}, ${escapeHtml(item.title)}${stateLabel}${completedLabel}">
+              <button type="button" class="schedule-item" data-schedule-id="${escapeHtml(item.id)}" aria-expanded="${open}" aria-controls="${panelId}" aria-label="${escapeHtml(time)}, ${escapeHtml(item.title)}${stateLabel}${completedLabel}${escapeHtml(mealLabel)}">
                 <span class="schedule-time">${escapeHtml(time)}</span>
                 <div class="schedule-body">
                   ${nextTag}
                   <p class="schedule-title">${escapeHtml(item.title)}</p>
                   <div class="schedule-summary">${summaryHtml}</div>
+                  ${meal && meal.tag ? `<p class="schedule-meal-tag">${meal.tag}</p>` : ""}
                   ${metaHtml}
                 </div>
                 <span class="schedule-trailing">${photoThumb}${chevron}${completedMark}</span>
@@ -1042,7 +1062,7 @@
               ${completeButton}
             </div>
             <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>
-              ${instructionsHtml(item)}
+              ${instructionsHtml(item, meal ? window.CareNestMealAllergies.mealDetailHtml(meal.children, panelId) : "")}
             </div>
             ${divider}
           </li>`;
@@ -1106,7 +1126,7 @@
   }
 
   // What the parent wrote for the activity: its notes, where it is, and the care note.
-  function instructionsHtml(item) {
+  function instructionsHtml(item, mealHtml) {
     const parts = [];
     if (item.detail) parts.push(`<p class="schedule-panel-detail">${escapeHtml(item.detail)}</p>`);
     if (item.location) {
@@ -1121,9 +1141,9 @@
     if (item.careNote) {
       parts.push(`<div class="care-note schedule-panel-care"><h3>Care note</h3><p>${escapeHtml(item.careNote)}</p></div>`);
     }
-    const body = parts.length
+    const body = (parts.length
       ? parts.join("")
-      : `<p class="schedule-panel-empty">No additional instructions provided.</p>`;
+      : `<p class="schedule-panel-empty">No additional instructions provided.</p>`) + (mealHtml || "");
     const more = item.completed
       ? `<button type="button" class="schedule-more" data-schedule-more="${escapeHtml(item.id)}">Check-off details</button>`
       : "";

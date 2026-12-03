@@ -262,12 +262,23 @@
     );
     const ordered = kids.orderFamilies(cards, currentId);
     return `<header class="children-header"><h1>Children</h1></header>
+      ${editable() ? familyInfoLinkHtml() : ""}
       ${ordered
         .map((card, index) => {
           const html = familyCardHtml(card, index);
           return card.current && editable() ? html + familyWideHtml(current) : html;
         })
         .join("")}`;
+  }
+
+  // SI-84: Family info (manage.html) is not a tab, so a parent of the current family gets it as the
+  // first thing on the Children list. Sitters never see it (editable() is parents only).
+  function familyInfoLinkHtml() {
+    return `<a class="profile-settings-row children-family-info" href="manage.html">
+        <span class="profile-settings-icon" aria-hidden="true"><img src="assets/icon-family-info.svg" alt=""></span>
+        <span class="profile-settings-text"><span class="profile-settings-title">Family info</span><span class="profile-settings-sub">Address, contacts, tasks and care details</span></span>
+        <img class="profile-settings-chevron" src="assets/icon-chevron-right.svg" alt="" aria-hidden="true">
+      </a>`;
   }
 
   // One family's card. Only the current family's has a parent's controls.
@@ -313,7 +324,6 @@
         <h3 class="children-count">Children (${children.length})</h3>
         ${children.length ? `<ul class="children-list">${rows}</ul>` : empty}
         ${own ? '<button type="button" class="primary-btn children-add" data-add-child>Add a child</button>' : ""}
-        ${own && !ctx.demo ? '<a class="secondary-link" href="manage.html">Home address, primary contact, and more in Family info</a>' : ""}
       </section>`;
   }
 
@@ -437,7 +447,7 @@
     const address = family.homeAddress;
     if (!primary && !address) {
       return own && !ctx.demo
-        ? '<p class="family-details-empty">No primary contact or home address yet. Add them in Family info.</p>'
+        ? '<p class="family-details-empty">No primary contact or home address yet. <a href="manage.html">Add them in Family info</a></p>'
         : "";
     }
     const person = primary

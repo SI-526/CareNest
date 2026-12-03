@@ -25,7 +25,10 @@ and Parent preview follow. In demo mode both buttons stay on the device: Log out
 resets this tab's sample data, and the email is a sample `@example.com` address made from the demo name. The children,
 the schedule, care info (Good to know, food and allergies, emergency steps) and contacts come from
 the family space in Supabase (`js/family-data.js` loads them into the shape `js/data.js` defines);
-parents edit them on `manage.html` ("Family info" in the parent nav).
+parents edit them on `manage.html` ("Family info"). Family info is not a nav tab: a parent reaches it
+from the "Family info" button at the top of their Children tab (SI-84), the Family info row on Profile, and
+in-page links, which all name it "Family info" (for example "Add it in Family info", "Add tasks in Family info").
+Sitters never see the button.
 The Children tab (`children.html`, both roles, Figma 210:155) shows one card per family the
 signed-in person belongs to: the family name, a Next Sit tag (Teal when the sit is under way,
 today, or tomorrow; grey when it is later; "No Scheduled Sits" with none), the primary contact,
@@ -34,7 +37,7 @@ any severe allergies (or "No children added yet."). Each card's header stays pin
 while that family's children scroll under it (SI-68). The current family (the one the family bar
 at the top has picked, which every other tab, the Care Log included, shows) comes first; the
 others follow by their next sit, soonest first, then families with no sit by name. Only the
-current family's card is live and has a parent's controls (Add a child, Family info, and the
+current family's card is live and has a parent's controls (Add a child and the
 "Shared by the whole family" editors under that card); each other family is read once, read only,
 when the list opens, and one that fails to load shows its own "Try again" without blanking the
 rest. Opening a child of another family (`children.html?child=<id>&family=<id>`) makes that family
@@ -54,11 +57,26 @@ and set the home address and primary contact in Family info. Pages that list car
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
 The sitter's Home (`index.html`, Figma 153:5) runs, top to bottom: Current Shift (or Your Next
-Shift), Emergency Contacts, What's important today, Today's Schedule, the Checklist, then What's
+Shift), Emergency Contacts, Allergies, What's important today, Today's Schedule, the Checklist, then What's
 next, If something goes wrong, and Good to Know (on a wide screen the last three, with the localhost demo
 tools, sit in the side column). Emergency Contacts is the family's primary contact only
 (`contacts.is_primary`, with a call button; "All contacts" opens the first child's page on the
 Children tab, which lists every contact), or "No primary contact yet.".
+Allergies (SI-96) is a quick view: each child's name with their allergies, most serious first, each
+with its Severe, Moderate, or Mild tag; a child with none says "No allergies" (or "No allergies or
+preferences" when they have no preferences either), and Details opens the child's page.
+Meals carry allergies (SI-92 to SI-95, `js/children.js` `isMealTitle`, `js/meal-allergies.js`): a
+task or Schedule-tab activity whose title has one of the words breakfast, brunch, lunch, dinner,
+supper, snack, meal, bottle, feeding, or feed (a whole word, any case, plurals too) is a meal. Its
+row shows a tag without tapping ("3 allergies, 2 Severe", red with the word Severe when any is
+severe); a meal for children with no allergies has no tag. Opening the row shows "Allergies and
+preferences": per child (the ones the activity is for, else the whole family; Home tasks are for
+everyone), "Allergies" with each severity tag, always shown, or "No allergies"; "Preferences",
+folded behind "Show preferences" ("Hide preferences" when open); "No allergies or preferences" for
+a child with neither; and a link to the child's page. The show or hide choice applies to every
+meal on the page and is remembered on this device (`localStorage` key `carenest.showPreferences`;
+folded when storage is unavailable). On the Schedule tab a meal row is a button that opens in
+place, and the parent's Schedule Details list shows the same tag.
 "What's important today" holds the parent's notes
 for that day (`day_notes`: routine change, special instruction, schedule change, food or
 medication, other), each opening in place to its details and marked "Updated <time>" after a
@@ -199,7 +217,8 @@ means the session ends the next day (SI-80): 7:00 PM to 1:00 AM is listed on the
 "7:00pm – 1:00am (next day)", and the dialog shows its length under the pickers ("6 hours, ends
 1:00am the next day"). An end equal to the start is refused, so a session is always under 24
 hours. Sessions may not overlap, across midnight too (Friday's 7:00 PM – 1:00 AM clashes with
-Saturday's 12:30 AM); the app checks this (`js/schedule-dates.js`), the database does not. An
+Saturday's 12:30 AM); the app checks this (`js/schedule-dates.js`) and so does the database
+(SI-82), so two parents saving clashing sessions at the same moment cannot both succeed. An
 overnight session's activities after midnight sort after its evening ones, and the Current
 Session/Shift card (and the Children tab's next-sit tag, "Now until 1:00 AM") keep showing it
 after midnight until it ends, updating each minute without a reload. While it is under way, today's
@@ -368,7 +387,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `checklist_tasks` | The Checklist's untimed to-dos for one local calendar date (`task_date`, set by the client like `day_notes.note_date`): title, notes, the child it is for (null = all children), done, who checked it and when, who added it and when | Members (parents and sitters) add and check or uncheck; members read; nobody deletes. Parents edit the title and notes of any to-do in the family, sitters only of the ones they added (trigger `guard_checklist_task_edit`, 42501 otherwise). The guard refuses any text change without a signed-in user, including the postgres role and Studio. A data fix that has to change a to-do's title or notes must either set `request.jwt.claims` to a parent of that family inside the transaction (`set local request.jwt.claims = '{"sub":"<parent uuid>","role":"authenticated"}'`) or disable and re-enable the `checklist_tasks_edit_guard` trigger in that migration. Column grants: insert only `household_id`, `task_date`, `child_id`, `title`, `notes`; update only `done`, `title`, `notes`. A trigger (`stamp_checklist_task`) sets `created_by`/`created_at`, `done_by`/`done_at`, and `edited_at` and keeps every other column on update. A composite foreign key keeps the child in the same family space; deleting the child deletes its to-dos |
 | `day_notes` | "Important today": notes for one calendar date (category, title, detail); who wrote and last edited each, and when | Parents add, edit, delete; members read. Authorship and edit times are set by the database (a trigger), so "Updated" cannot be forged; a note never moves to another family space |
 | `plans`, `tasks` | The child's day (one plan per family space): ordered tasks with time, detail, location, care note, usual hours | Parents; clients update only a plan's `schedule` (its household and title are fixed); archived tasks are frozen |
-| `appointments` | Care booked ahead on the plan: date (the day the session starts), start and end time (an end earlier than the start ends the next day, an overnight session; never equal to the start, `appointments_end_differs_from_start`), note, activities (each with the children it is for), and the children the session is for (`child_ids`). No overlap rule in the database (the app checks) | Parents book and edit the date, times, note, activities, and children, and delete a session; members read. Household and plan are fixed (an appointment never moves to another family space or plan). Every id in `child_ids` must be a child of the same family space (a trigger, `child_not_found`) |
+| `appointments` | Care booked ahead on the plan: date (the day the session starts), start and end time (an end earlier than the start ends the next day, an overnight session; never equal to the start, `appointments_end_differs_from_start`), note, activities (each with the children it is for), and the children the session is for (`child_ids`). Sessions on one plan may not overlap, across midnight too, touching ends allowed (a trigger that takes turns per plan, `appointment_overlap`, 23P01; checks new and moved sessions only, so any overlap saved before it stays) | Parents book and edit the date, times, note, activities, and children, and delete a session; members read. Household and plan are fixed (an appointment never moves to another family space or plan). Every id in `child_ids` must be a child of the same family space (a trigger, `child_not_found`) |
 | `schedule_requests` | A sitter's "Request Schedule" reminder: family space, date, who asked, when, and when it was resolved | Caretakers ask (today or later in the app; the database accepts yesterday UTC up to a year ahead, never for a day that already has an appointment; one open request per day); members read; parents dismiss (set `resolved_at`). `requested_by` is set by the database. Booking or moving an appointment onto that date resolves it (a trigger). Nobody deletes |
 | `visits` | One babysitting shift per plan per date (yesterday, today, or tomorrow); start, handoff note, current end, moment time | Members start and write the note (dates in the window only); any member can `end_visit` and `reopen_visit` |
 | `task_checks` | Which tasks are done in a shift, by whom, and when (`checked_at`) | Only `complete_task` (photo required for caretakers, optional for parents), while the shift is open and in the window; members uncheck |
