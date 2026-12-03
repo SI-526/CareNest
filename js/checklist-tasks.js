@@ -134,9 +134,11 @@
         }
       },
       // Filtered to the active family (RLS alone would pass every family the caller is in).
-      // Realtime cannot filter DELETE events by column (a to-do goes only with its child or
-      // family), so those arrive unfiltered: reload only when a to-do on screen went.
-      subscribe(onChange, isShown) {
+      // There is no DELETE listener: nobody can delete a to-do (no grant, no policy), and one only
+      // goes with its child or family by cascade. Realtime can't filter DELETE events by column,
+      // so a listener would hear every family's deletes. A cascaded delete shows on the next
+      // reload or the next change in this family.
+      subscribe(onChange) {
         client
           .channel(`carenest-todos-${householdId}-${Math.random().toString(36).slice(2, 8)}`)
           .on(
@@ -144,9 +146,6 @@
             { event: "*", schema: "public", table: "checklist_tasks", filter: `household_id=eq.${householdId}` },
             onChange
           )
-          .on("postgres_changes", { event: "DELETE", schema: "public", table: "checklist_tasks" }, (payload) => {
-            if (payload.old && isShown(payload.old.id)) onChange();
-          })
           .subscribe();
       },
     };
@@ -415,7 +414,7 @@
       });
     });
 
-    backend.subscribe(scheduleReload, (id) => tasks.some((t) => t.id === id));
+    backend.subscribe(scheduleReload);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         if (followToday) date = localDateKey(Date.now());
