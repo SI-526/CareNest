@@ -77,6 +77,21 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Figma: a static time with a "Today (Current)" pill.
   - App: an editable time picker; the pill reads "Today (Current)", "Yesterday", etc.
 
+## Cards and section titles
+
+- [x] **Section cards and in-card titles (alignment slice 1)** [153:5, 158:193, 238:687,
+  239:1560, 210:155, 255:790, 316:2252, 316:2360, 2065:977]
+  - Figma: white cards (radius 12, 1px Soft Border) on Cloud; each section title inside its card
+    in Subheading 1 (Poppins Bold 18/26) over a Soft Border divider; nested rows (upcoming
+    shifts, child rows, notes) keep a light Cloud fill.
+  - App: now matches on sitter Home, parent Today, Schedule (both roles), Children (list and a
+    child), Profile (both roles) and the Care Log home. Schedule, Children and Profile moved from
+    a white page or grey cards to Cloud with white cards. CSS only (`css/styles.css`, end of
+    file); no markup changed.
+  - Still different: section order (Checklist placement on Schedule), the allergy rows' folding
+    and Good to Know "View all" on a child's page are later slices. The card edge uses the
+    `#EDEDED` swatch, not the file's `#DFE0E9` variable (see Colors).
+
 ## Colors (Baby Design System)
 
 ### Figma file issues to fix
