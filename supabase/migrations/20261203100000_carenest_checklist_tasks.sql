@@ -22,8 +22,13 @@
 -- Locks: the foreign keys take share row exclusive locks on households, children, and auth.users,
 -- and adding the table to the Realtime publication takes a lock too. lock_timeout (2 seconds)
 -- makes the push give up (55P03, nothing changed, safe to rerun) rather than queue the app's
--- writes behind a long transaction.
-set lock_timeout = '2s';
+-- writes behind a long transaction. `set local` keeps the timeout inside this migration's
+-- transaction, so it does not carry into later migrations or the seed.
+do $$
+begin
+  set local lock_timeout = '2s';
+end;
+$$;
 
 create table public.checklist_tasks (
   id uuid primary key default gen_random_uuid(),
