@@ -73,7 +73,12 @@ centred column. Allergies, Good to Know and What's next are no longer on Home: a
 Know are on each child's page, and the schedule's "Next" highlight shows the next activity.
 Emergency Contacts is the family's primary contact only
 (`contacts.is_primary`, with a call button; "All contacts" opens the first child's page on the
-Children tab, which lists every contact), or "No primary contact yet.". Under it, "If something goes
+Children tab, which lists every contact), or "No primary contact yet.". On the parent's Today page,
+when that contact is the signed-in parent (the stand-in for their shared phone, or a contact whose
+number matches their own shared phone, digits only; `js/contact-self.js`), the card reads "You" and
+"Sitters call you first", keeps the number so they can check it, has no call button, and links
+"Change in Family info" to `manage.html#primary-contact`. The sitter's Home always shows the name
+and call button. Under it, "If something goes
 wrong" is a folding section (`js/emergency-fold.js`, a native `<details>`), closed when the page
 opens: opened, it shows the Call 911 callout and the family's emergency steps, the same as
 `info.html?category=emergency`, and "Full emergency page" links there (hospital, every contact).

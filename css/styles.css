@@ -5067,6 +5067,13 @@ body[data-page="home"] .shift-status {
   }
 }
 
+/* The parent's own Home when they are the primary contact: "You", no Call button, and a link
+   to change it in Family info (js/app.js renderContacts). */
+.contact-change-link {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
 /* Contacts (Figma 153:5 Emergency Contacts, 74:7 Your Contacts): white card, 35px avatar,
    Poppins 12 name, 14 phone, Teal call circle. */
 body[data-page="home"] .contact-card {

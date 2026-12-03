@@ -231,6 +231,9 @@
     const people = contacts.filter((c) => !isHospital(c));
     data.contacts = people;
     data.primaryContact = primaryContactOf(contacts, rows.parentPhones);
+    // Kept so the parent's Home can tell when the primary contact is the viewer (js/contact-self.js).
+    data.parentPhones = rows.parentPhones || [];
+    data.viewerUserId = (ctx.membership && ctx.membership.user_id) || null;
 
     // Only active tasks; archived ones live on in past shifts' check snapshots.
     data.schedule = sortTasks(plan ? (plan.tasks || []).filter((t) => !t.archived_at) : []).map((t) => ({

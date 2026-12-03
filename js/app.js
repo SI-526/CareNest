@@ -942,17 +942,24 @@
       el.innerHTML = `<div class="card empty-state contacts-empty"><p>No primary contact yet.</p></div>`;
       return;
     }
+    // On the parent's own Home a primary contact who is the parent reads "You": no Call button to
+    // their own phone, the number shown so they can check it, and a link to change it.
+    const self = window.CareNestContactSelf;
+    const isYou =
+      self &&
+      self.isViewerContact(primary, { role: role === "parent" ? "parent" : "sitter", userId: data.viewerUserId, parentPhones: data.parentPhones });
     el.innerHTML = [primary]
       .map(
         (contact) => `
-      <article class="contact-card">
+      <article class="contact-card${isYou ? " contact-card-you" : ""}">
         ${avatarHtml(contact.avatar, contact.name, "contact-avatar", 35)}
         <div class="contact-meta">
-          <p class="contact-name">${escapeHtml(contact.name)}</p>
-          ${contact.role ? `<p class="contact-role">${escapeHtml(contact.role)}</p>` : ""}
+          <p class="contact-name">${isYou ? "You" : escapeHtml(contact.name)}</p>
+          ${isYou ? `<p class="contact-role">Sitters call you first</p>` : contact.role ? `<p class="contact-role">${escapeHtml(contact.role)}</p>` : ""}
           ${contact.phone ? `<p class="contact-phone">${escapeHtml(contact.phone)}</p>` : ""}
+          ${isYou ? `<a class="panel-link contact-change-link" href="manage.html#primary-contact">Change in Family info</a>` : ""}
         </div>
-        ${callButtonHtml(contact)}
+        ${isYou ? "" : callButtonHtml(contact)}
       </article>`
       )
       .join("");

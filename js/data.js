@@ -462,6 +462,11 @@
   function derive(data) {
     if (window.CareNestChildren) window.CareNestChildren.flatten(data);
     data.primaryContact = data.contacts.find((c) => c.id === data.primaryContactId) || null;
+    // The demo parent is the family's parentName (Mary Ann Thomas): their own contact row stands in
+    // for the signed-in parent's shared phone, so the parent's Home can say "You" (js/contact-self.js).
+    const own = data.contacts.find((c) => c.name === data.parentName);
+    data.viewerUserId = "demo-parent";
+    data.parentPhones = own ? [{ user_id: "demo-parent", display_name: own.name, phone: own.phone }] : [];
     data.categories.emergency.contacts = data.contacts; // one list, as when signed in
     nameChildren(data);
     return data;
