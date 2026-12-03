@@ -62,6 +62,8 @@
       done: Boolean(r.done),
       createdBy: r.created_by || null,
       createdAt: Date.parse(r.created_at) || 0,
+      // Set by the server only when the title or notes change; a check-off leaves it alone.
+      editedAt: r.edited_at ? Date.parse(r.edited_at) || null : null,
     };
   }
 
@@ -116,9 +118,13 @@
         const task = list().find((t) => t.id === id);
         if (!task) throw Object.assign(new Error(GONE), { friendly: true });
         if (!mayEdit(task, role, userId)) throw Object.assign(new Error(EDIT_REFUSED), { friendly: true });
-        const was = { title: task.title, notes: task.notes };
+        const was = { title: task.title, notes: task.notes, editedAt: task.editedAt || null };
+        // The server's rule: editedAt moves only when the text really changes.
+        const changed = Object.keys(values).some((key) => values[key] !== task[key]);
         Object.assign(task, values);
+        if (changed) task.editedAt = Date.now();
         save(() => Object.assign(task, was));
+        return { editedAt: task.editedAt || null };
       },
       subscribe() {},
     };
@@ -132,7 +138,7 @@
       async load(date) {
         const { data: rows, error } = await client
           .from("checklist_tasks")
-          .select("id, task_date, child_id, title, notes, done, created_by, created_at")
+          .select("id, task_date, child_id, title, notes, done, created_by, created_at, edited_at")
           .eq("household_id", householdId)
           .eq("task_date", date)
           .order("created_at", { ascending: true });
@@ -164,12 +170,13 @@
           .from("checklist_tasks")
           .update(values)
           .eq("id", id)
-          .select("id");
+          .select("id, edited_at");
         if (result.error) {
           if (result.error.code === "42501") throw Object.assign(new Error(EDIT_REFUSED), { friendly: true });
           throw result.error;
         }
         if (!result.data || !result.data.length) throw Object.assign(new Error(GONE), { friendly: true });
+        return { editedAt: Date.parse(result.data[0].edited_at) || Date.now() };
       },
       // Filtered to the active family (RLS alone would pass every family the caller is in).
       // There is no DELETE listener: nobody can delete a to-do (no grant, no policy), and one only
@@ -347,9 +354,22 @@
     </li>`;
   }
 
+  // "Edited" after the meta line when the title or notes were changed; the tooltip and the
+  // screen reader text give when ("Edited at 3:42 PM"). Not interactive.
+  function editedHtml(task, afterMeta) {
+    const helper = window.CareNestTodoEdited;
+    const ui = window.CareNestUI;
+    if (!task.editedAt || !helper || !ui || !ui.formatTime) return "";
+    const title = helper.editedTitle(task.editedAt, Date.now(), ui.formatTime);
+    if (!title) return "";
+    return `${afterMeta ? '<span aria-hidden="true"> · </span>' : ""}<span class="todo-edited" data-todo-edited title="${esc(title)}"><span aria-hidden="true">Edited</span><span class="visually-hidden">${esc(title)}</span></span>`;
+  }
+
   function rowHtml(task, kids, editable) {
     const kid = task.childId ? kids.find((k) => k.id === task.childId) : null;
-    const meta = [kid ? `For ${firstName(kid.name)}` : "", task.notes].filter(Boolean).join(" · ");
+    const metaText = [kid ? `For ${firstName(kid.name)}` : "", task.notes].filter(Boolean).join(" · ");
+    const edited = editedHtml(task, Boolean(metaText));
+    const meta = metaText || edited ? `${esc(metaText)}${edited}` : "";
     const id = esc(task.id);
     const editBtn = editable
       ? `<button type="button" class="todo-edit" data-todo-edit="${id}" aria-label="Edit ${esc(task.title)}">Edit</button>`
@@ -358,7 +378,7 @@
       <input class="todo-checkbox" type="checkbox" id="todo-${id}" data-todo-id="${id}"${task.done ? " checked" : ""} />
       <label class="todo-row-label" for="todo-${id}">
         <span class="todo-box" aria-hidden="true"><svg viewBox="0 0 20 20" width="14" height="14" focusable="false"><path d="M4.5 10.5 8.25 14 15.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-        <span class="todo-copy"><span class="todo-name">${esc(task.title)}</span>${meta ? `<span class="todo-meta">${esc(meta)}</span>` : ""}</span>
+        <span class="todo-copy"><span class="todo-name">${esc(task.title)}</span>${meta ? `<span class="todo-meta">${meta}</span>` : ""}</span>
       </label>${editBtn}
     </li>`;
   }
@@ -573,8 +593,8 @@
       saveBtn.disabled = true;
       saveBtn.textContent = "Saving…";
       try {
-        await backend.edit(id, changes, role);
-        if (task) Object.assign(task, changes);
+        const saved = await backend.edit(id, changes, role);
+        if (task) Object.assign(task, changes, saved && saved.editedAt ? { editedAt: saved.editedAt } : {});
         endEdit(id);
         announce("Task saved.");
         if (backend.live) scheduleReload();
