@@ -497,7 +497,7 @@
   // Renders "Your account" into `container` on the Profile page (Figma 316:2252, 316:2360), for
   // both roles: the family switcher (only with more than one family), then Log out and Delete my
   // account and data. The header already shows who is signed in, and parents reach People and
-  // invites from the "Manage household" row in Account Settings. In demo mode there is no account,
+  // invites through the "Manage household" row in Account Settings (Family info, manage.html). In demo mode there is no account,
   // so the two buttons act on the demo only (bindDemoAccount) and never call the server.
   function mountAccountPanel(container, ctx) {
     if (!container || !ctx) return;

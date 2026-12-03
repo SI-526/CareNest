@@ -6493,8 +6493,9 @@ body[data-page="profile"] .secondary-main {
 }
 
 /* SI-84: the parent's Family info button at the top of the Children list (the Profile row in a
-   white card). */
-.children-family-info {
+   white card). The same card on Family info links on to People and invites (people.html). */
+.children-family-info,
+.manage-people-link {
   margin: 0 0 16px;
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -6502,7 +6503,8 @@ body[data-page="profile"] .secondary-main {
   background: var(--card);
 }
 
-.children-family-info:hover .profile-settings-title {
+.children-family-info:hover .profile-settings-title,
+.manage-people-link:hover .profile-settings-title {
   text-decoration: underline;
 }
 
@@ -6568,8 +6570,54 @@ body[data-page="profile"] .secondary-main {
   color: #ffffff;
 }
 
-.profile-page #profile-updates {
-  scroll-margin-top: 24px;
+/* Profile sub-views (js/secondary.js bindProfileViews): the Profile list, or one sub-view behind
+   an Account settings row (#profile-management, #profile-notifications), never both. */
+.profile-home,
+.profile-subview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-home[hidden],
+.profile-subview[hidden] {
+  display: none;
+}
+
+.profile-subview-head {
+  gap: 8px;
+}
+
+/* A 44px tap target round the 28px Back arrow, the arrow lined up with the cards' edge. */
+.profile-subview-head .back-btn {
+  width: 44px;
+  height: 44px;
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.profile-subview-head h1 {
+  margin: 0;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub1);
+  line-height: 26px;
+  font-weight: var(--weight-bold);
+}
+
+/* The heading takes focus when the sub-view opens (for screen readers); it is not a control. */
+.profile-subview-head h1:focus {
+  outline: none;
+}
+
+.profile-notify-text {
+  margin: 0;
+  color: var(--blue);
+  font-size: 14px;
+  line-height: 21px;
 }
 
 @media (max-width: 767px) {
