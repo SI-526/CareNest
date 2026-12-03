@@ -999,6 +999,9 @@
         const open = openScheduleIds.has(item.id);
         const panelId = `schedule-panel-${index}`;
         const time = item.time ? displayTimes(item.time) : "Any time";
+        // A row without a place previews its notes on one line; opening the row shows them in
+        // full in the same spot, so the panel below never repeats them.
+        const notesInSummary = !item.location && !!item.detail;
         const summaryHtml = item.location
           ? `<div class="schedule-location">
               <img src="assets/location.svg" alt="" width="16" height="16" />
@@ -1053,7 +1056,7 @@
                 <div class="schedule-body">
                   ${nextTag}
                   <p class="schedule-title">${escapeHtml(item.title)}</p>
-                  <div class="schedule-summary">${summaryHtml}</div>
+                  <div class="schedule-summary${notesInSummary ? " has-notes" : ""}">${summaryHtml}</div>
                   ${meal && meal.tag ? `<p class="schedule-meal-tag">${meal.tag}</p>` : ""}
                   ${metaHtml}
                 </div>
@@ -1061,9 +1064,7 @@
               </button>
               ${completeButton}
             </div>
-            <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>
-              ${instructionsHtml(item, meal ? window.CareNestMealAllergies.mealDetailHtml(meal.children, panelId) : "")}
-            </div>
+            <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>${instructionsHtml(item, meal ? window.CareNestMealAllergies.mealDetailHtml(meal.children, panelId) : "", notesInSummary)}</div>
             ${divider}
           </li>`;
       })
@@ -1125,10 +1126,11 @@
     if (timelineKey(scheduleTimeline(scheduleRows())) !== el.dataset.timelineKey) renderSchedule(el);
   }
 
-  // What the parent wrote for the activity: its notes, where it is, and the care note.
-  function instructionsHtml(item, mealHtml) {
+  // What the parent wrote for the activity: its notes, where it is, and the care note. Notes the
+  // open row already shows in full (notesInSummary) are not repeated here.
+  function instructionsHtml(item, mealHtml, notesInSummary) {
     const parts = [];
-    if (item.detail) parts.push(`<p class="schedule-panel-detail">${escapeHtml(item.detail)}</p>`);
+    if (item.detail && !notesInSummary) parts.push(`<p class="schedule-panel-detail">${escapeHtml(item.detail)}</p>`);
     if (item.location) {
       parts.push(`<div class="schedule-panel-location">
           <img src="assets/location.svg" alt="" width="16" height="16" />
@@ -1141,9 +1143,8 @@
     if (item.careNote) {
       parts.push(`<div class="care-note schedule-panel-care"><h3>Care note</h3><p>${escapeHtml(item.careNote)}</p></div>`);
     }
-    const body = (parts.length
-      ? parts.join("")
-      : `<p class="schedule-panel-empty">No additional instructions provided.</p>`) + (mealHtml || "");
+    const empty = notesInSummary ? "" : `<p class="schedule-panel-empty">No additional instructions provided.</p>`;
+    const body = (parts.length ? parts.join("") : empty) + (mealHtml || "");
     const more = item.completed
       ? `<button type="button" class="schedule-more" data-schedule-more="${escapeHtml(item.id)}">Check-off details</button>`
       : "";
