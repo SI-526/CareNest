@@ -8510,6 +8510,10 @@ body.parent-album .parent-header .parent-title {
   line-height: 21px;
 }
 
+.care-hub-copy + .care-hub-copy {
+  margin-top: 8px;
+}
+
 .care-hub-card {
   display: grid;
   gap: 12px;
