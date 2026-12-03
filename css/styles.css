@@ -955,15 +955,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   .schedule-sheet .schedule-details-header { top: 0; margin: 0 -16px 24px; }
 }
 
-.panel-meta {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-  white-space: nowrap;
-}
-
 .panel-link {
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
@@ -1328,70 +1319,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 }
 
 /* Modal */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: var(--overlay);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
-}
-
-.modal-overlay.is-open {
-  opacity: 1;
-  visibility: visible;
-}
-
-.modal {
-  width: 100%;
-  max-width: 360px;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  background: var(--card);
-  border-radius: var(--radius);
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  transform: translateY(12px);
-  transition: transform 0.2s ease;
-}
-
-.modal-overlay.is-open .modal {
-  transform: translateY(0);
-}
-
-.modal-summary {
-  background: var(--surface);
-  border-radius: var(--radius);
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.modal-summary-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-}
-
-.modal-summary h2 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
-}
 
 .modal-map {
   width: 100%;
@@ -1401,11 +1328,8 @@ body[data-page="parent"] #todo-panel[hidden] {
   object-fit: cover;
 }
 
-.modal-map[hidden],
 .modal-location[hidden],
-.modal-detail[hidden],
-.modal-care[hidden],
-.modal-photo[hidden] {
+.modal-detail[hidden] {
   display: none !important;
 }
 
@@ -1439,14 +1363,7 @@ body[data-page="parent"] #todo-panel[hidden] {
   color: var(--grey);
 }
 
-.modal .care-note {
-  margin-top: 0;
-}
-
-/* Complete / photo submit modal */
-.complete-modal {
-  gap: 16px;
-}
+/* Dialog headings, outline buttons, upload errors and note fields (dialogs and the Log Care form) */
 
 .complete-heading {
   margin: 0;
@@ -1454,55 +1371,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
   color: var(--blue);
-}
-
-.complete-task-summary {
-  gap: 6px;
-}
-
-.complete-task-time {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-}
-
-.complete-task-title {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
-}
-
-.complete-task-detail {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);
-  color: #8c8c8c;
-}
-
-.complete-task-detail:empty {
-  display: none;
-}
-
-.photo-upload {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.photo-source-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.photo-source-actions[hidden],
-.photo-preview-frame[hidden] {
-  display: none !important;
 }
 
 .photo-source-btn {
@@ -1535,23 +1403,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--focus);
 }
 
-.photo-preview-frame {
-  position: relative;
-  width: 100%;
-  height: 160px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: #111820;
-  overflow: hidden;
-}
-
-.photo-preview {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.photo-preview[hidden],
 .photo-upload-error[hidden] {
   display: none !important;
 }
@@ -1561,14 +1412,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   color: #b42318;
-}
-
-.complete-note-label {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
 }
 
 .complete-note {
@@ -1623,46 +1466,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-}
-
-.submitted-photo-frame {
-  width: 100%;
-  height: 160px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.submitted-photo {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.submitted-note {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.submitted-note[hidden] {
-  display: none !important;
-}
-
-.submitted-note-text {
-  margin: 0;
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-normal);
-  color: var(--grey);
-}
-
-body.modal-open {
-  overflow: hidden;
 }
 
 @media (min-width: 768px) {
@@ -3294,9 +3097,7 @@ a.danger-btn {
 }
 
 .shift-actions [hidden],
-.shift-history[hidden],
-.check-meta[hidden],
-.uncheck-btn[hidden] {
+.shift-history[hidden] {
   display: none;
 }
 
@@ -3313,7 +3114,6 @@ a.danger-btn {
   color: var(--grey);
 }
 
-.check-meta,
 .schedule-check-meta {
   display: flex;
   flex-wrap: wrap;
@@ -3340,12 +3140,6 @@ a.danger-btn {
   color: var(--grey);
   font-size: var(--text-sm);
   font-style: italic;
-}
-
-.uncheck-btn {
-  width: auto;
-  align-self: flex-start;
-  padding: 8px 16px;
 }
 
 /* ---------- Parent home (T3b-2): shift state, schedule check-off, removal ---------- */
@@ -3558,191 +3352,19 @@ a.danger-btn {
   color: var(--grey);
 }
 
-/* Child strip in the log modal (index.html) */
-.care-log-strip-kids {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.care-log-avatar {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 2px var(--line-strong);
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
-}
-
-.care-log-avatar--sm {
-  width: 40px;
-  height: 40px;
-  font-size: var(--text-sm);
-}
-
-.care-log-shift {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
-  line-height: 16px;
-  color: var(--blue);
-}
-
-.care-log-shift .care-log-icon {
-  color: var(--accent-strong);
-}
-
-.care-log-modal-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.care-log-modal-section[hidden],
-.care-log-field[hidden],
 .care-log-form button[hidden],
-.care-log-form .tag-picker[hidden],
-.care-log-strip[hidden],
-.care-log-allergy[hidden] {
+.care-log-form .tag-picker[hidden] {
   display: none;
 }
 
-.care-log-modal-section .care-log-add {
-  align-self: flex-start;
-}
-
-.care-log-form,
-.care-log-field {
+.care-log-form {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.care-log-field {
-  gap: 8px;
-}
+/* Log Care Activity form (Figma 303:1139) */
 
-.care-log-oz {
-  max-width: 140px;
-}
-
-/* Log Care Activity form (#log-modal, Figma 303:1139) */
-.care-log-sheet-head {
-  display: grid;
-  grid-template-columns: 64px 1fr 64px;
-  align-items: center;
-  gap: 8px;
-}
-
-.care-log-sheet-head .complete-heading {
-  text-align: center;
-  font-family: var(--font);
-  font-size: var(--text-lg);
-}
-
-.care-log-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent-strong);
-  color: #ffffff;
-  cursor: pointer;
-}
-
-.care-log-head-save {
-  justify-self: end;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--accent-strong);
-  color: #ffffff;
-  font-family: var(--font);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.care-log-close:focus-visible,
-.care-log-head-save:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
-}
-
-.care-log-head-save:hover:not(:disabled) {
-  background: var(--accent-hover); color: var(--blue);
-}
-
-.care-log-head-save:disabled {
-  opacity: 0.6;
-}
-
-.care-log-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--card);
-}
-
-.care-log-strip-kids li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.care-log-strip-name {
-  font-family: var(--font);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--blue);
-}
-
-.care-log-age-chip {
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: var(--cloud);
-  font-size: var(--text-xs);
-  color: var(--grey);
-}
-
-.care-log-strip-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.care-log-live-pill {
-  flex: none;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--blue);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
-}
-
-.care-log-legend,
 .care-log-label-row {
   display: flex;
   align-items: baseline;
@@ -3757,17 +3379,9 @@ a.danger-btn {
   margin-bottom: 0;
 }
 
-.care-log-sheet .complete-note-label {
-  font-weight: var(--weight-semibold);
-}
-
 .care-log-hint {
   font-size: var(--text-xs);
   color: var(--grey);
-}
-
-.care-log-hint--required {
-  color: var(--accent-strong);
 }
 
 .care-log-tiles {
@@ -3814,68 +3428,6 @@ a.danger-btn {
   color: #ffffff;
 }
 
-.care-log-allergy {
-  display: flex;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--severe);
-  border-radius: var(--radius-sm);
-  background: var(--danger-soft);
-}
-
-.care-log-allergy-icon {
-  flex: none;
-  color: var(--danger);
-}
-
-.care-log-allergy-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 4px;
-  font-family: var(--font);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--blue);
-}
-
-.care-log-severe {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--severe);
-  color: var(--danger);
-  font-family: var(--font-body);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.care-log-allergy-text {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-}
-
-.care-log-amounts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.care-log-amounts .tag-option span {
-  justify-content: center;
-  width: 100%;
-  min-height: 44px;
-}
-
-.care-log-sheet #log-note {
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--cloud);
-  font-size: var(--text-base);
-}
-
 .care-log-submit {
   display: inline-flex;
   align-items: center;
@@ -3895,27 +3447,6 @@ a.danger-btn {
   font-size: 0.6875rem;
   color: var(--grey);
   text-align: center;
-}
-
-/* Phones: the form is a full-height sheet (Figma 303:1139). */
-@media (max-width: 599px) {
-  #log-modal {
-    padding: 0;
-    align-items: stretch;
-  }
-
-  #log-modal .care-log-sheet {
-    max-width: none;
-    max-height: none;
-    height: 100%;
-    border-radius: 0;
-    padding: 16px 16px 24px;
-  }
-}
-
-/* Visible at once on open (the fade stays) so focus can move into the dialog synchronously. */
-#log-modal.is-open {
-  transition: opacity 0.2s ease;
 }
 
 /* ---------- Care Log page (care-log.html, SI-63): Figma 303:634 / 421:920 ---------- */
@@ -4315,13 +3846,10 @@ a.danger-btn {
   display: none;
 }
 
-/* ---------- Log Care forms: the page's New entry (#new) and the Home #log-modal ----------
+/* ---------- Log Care form: the page's New entry (#new) ----------
    Figma 421:1058 / 421:1282 on a Cloud page: choice tiles (white r16, a 30px Navy icon
    circle; the chosen one Navy with an Aqua circle), the fields in one white r16 panel
    split by hairlines, and a Teal Log Activity button with the shared-timeline footnote. */
-.session-entry-top .care-log-head-save {
-  min-width: 52px;
-}
 
 .session-entry-top.top-nav {
   grid-template-columns: 52px minmax(0, 1fr) 52px;
@@ -4353,23 +3881,9 @@ a.danger-btn {
   border: 0;
 }
 
-.care-log-form .care-log-legend > .complete-note-label {
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub1);
-  font-weight: var(--weight-bold);
-  line-height: 26px;
-}
-
 .care-log-form .care-log-hint {
   color: var(--grey);
   font-size: var(--text-caption);
-}
-
-.care-log-form .care-log-hint--required {
-  color: var(--blue);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-semibold);
 }
 
 .care-log-form .care-log-tiles {
@@ -4446,26 +3960,6 @@ a.danger-btn {
   border-top: 1px solid var(--line);
 }
 
-.care-log-panel > .care-log-allergy:not([hidden]) {
-  margin: 16px 0 0;
-  padding: 14px;
-  border-top: 1px solid var(--severe);
-}
-
-.care-log-panel > .care-log-allergy:not([hidden]) + * {
-  border-top: 0;
-}
-
-.care-log-panel .complete-note-label,
-.care-log-panel legend.complete-note-label {
-  margin: 0 0 10px;
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub2);
-  font-weight: var(--weight-bold);
-  line-height: 21px;
-}
-
 .care-log-panel legend {
   float: left;
   width: 100%;
@@ -4479,12 +3973,7 @@ a.danger-btn {
   margin-bottom: 10px;
 }
 
-.care-log-panel .care-log-label-row .complete-note-label {
-  margin: 0;
-}
-
-.care-log-panel .complete-note,
-.care-log-sheet #log-note {
+.care-log-panel .complete-note {
   width: 100%;
   min-height: 86px;
   padding: 12px;
@@ -4584,51 +4073,10 @@ a.danger-btn {
   outline-offset: 2px;
 }
 
-/* #log-modal: the same form in a sheet on Cloud. */
-#log-modal .care-log-sheet {
-  max-width: 440px;
-  gap: 16px;
-  padding: 16px 16px 24px;
-  background: var(--cloud);
-}
-
-#log-modal .care-log-sheet-head {
-  grid-template-columns: 52px minmax(0, 1fr) 52px;
-  margin: -16px -16px 0;
-  padding: 14px 16px;
-  background: var(--card);
-  box-shadow: var(--shadow-topnav);
-}
-
-#log-modal .care-log-sheet-head .complete-heading {
-  margin: 0;
-  color: var(--blue);
-  font-size: var(--text-sub1);
-  line-height: 26px;
-}
-
-#log-modal .care-log-close {
-  width: 28px;
-  height: 28px;
-  background: none;
-}
-
-#log-modal .care-log-strip,
-#log-modal .complete-task-summary {
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--card);
-}
-
-#log-modal .care-log-tile .care-log-tile-icon svg,
 .session-log-dot svg,
 .care-log-dot svg {
   width: 20px;
   height: 20px;
-}
-
-#log-modal [data-log-skip] {
-  margin-top: -8px;
 }
 
 /* Narrow phones: the six-item parent bar still fits; items share the width. */
@@ -6981,108 +6429,8 @@ body[data-page="info"] .info-content > .panel:not(:has(.panel-title)) {
   padding: 8px;
 }
 
-/* ---------- Photo surfaces (slice 4): Gallery (Figma 174:223), the task photo update
-   (5:417, 76:167), the add-photo and moment sheets, and the parent Album ---------- */
-
-/* Task photo update (#complete-modal): white r10 card, Poppins heading, white task box,
-   Navy-outlined photo and note, a Teal Send. */
-#complete-modal .complete-modal {
-  max-width: 340px;
-  gap: 14px;
-  padding: 25px;
-}
-
-#complete-modal .complete-heading {
-  max-width: 230px;
-  font-family: var(--font);
-  font-size: var(--text-sub2);
-  line-height: 24px;
-}
-
-#complete-modal .complete-task-summary {
-  gap: 6px;
-  padding: 10px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--section);
-}
-
-#complete-modal .complete-task-time {
-  font-family: var(--font);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-}
-
-#complete-modal .complete-task-title {
-  font-family: var(--font);
-  font-size: var(--text-sub3);
-}
-
-#complete-modal .complete-task-detail {
-  font-family: var(--font);
-  font-size: var(--text-caption);
-}
-
-#complete-modal .photo-preview-frame,
-.photo-sheet .photo-preview-frame {
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--cloud);
-}
-
-#complete-modal #complete-photo-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-#complete-modal .photo-source-btn,
-.photo-sheet .photo-source-actions .photo-source-btn {
-  min-height: 40px;
-  border-color: var(--blue);
-  border-radius: var(--radius);
-  font-size: var(--text-body);
-}
-
-#complete-modal .tag-picker .complete-note-label,
-#complete-modal label.complete-note-label,
-.photo-sheet .complete-note-label {
-  font-family: var(--font);
-  font-size: var(--text-sub3);
-  font-weight: var(--weight-bold);
-  color: var(--blue);
-}
-
-#complete-modal .tag-options {
-  gap: 6px;
-}
-
-#complete-modal .tag-option span {
-  min-height: 32px;
-  padding: 4px 12px;
-  border-color: var(--line);
-  font-size: var(--text-caption);
-}
-
-#complete-modal .complete-note,
-.photo-sheet .complete-note {
-  min-height: 68px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-}
-
-#complete-modal #complete-send-btn,
-.photo-sheet .primary-btn {
-  min-height: 40px;
-  border-radius: var(--radius);
-  background: var(--accent-strong);
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-}
-
-#complete-modal #complete-send-btn:hover:not(:disabled),
-.photo-sheet .primary-btn:hover:not(:disabled) {
-  background: var(--accent-hover); color: var(--blue);
-}
+/* ---------- Photo surfaces (slice 4): Gallery (Figma 174:223), the add-photo and
+   moment sheets, and the parent Album ---------- */
 
 /* The add-photo and moment dialogs: the same sheet language (r16, centred Poppins title). */
 .photo-sheet {
