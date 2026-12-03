@@ -48,23 +48,27 @@ white cards: that child's food and allergies, one row each with a Severe, Modera
 a "Show details" button that unfolds the row's details (all folded when the page opens); the
 child's care note, if any, under the rows; their preferences as short cards; the family's
 contacts; and Good to Know, with tiles for Where things are and Instructions
-(`info.html?category=where` and `?category=instructions`) and "View all" (a sitter's Home Good to
-Know, or for a parent the Children list's shared info). Instructions are read from that tile, not
+(`info.html?category=where` and `?category=instructions`) and, for a parent, "View all" (the Children
+list's shared info; a sitter has no View all, since the child's page already shows the rest). Instructions are read from that tile, not
 listed on the child's page. A category with nothing in it says "No information provided". Parents
 add, edit, and delete children and each child's items there too (an allergy's Edit is in its
 unfolded details; a parent-only card lists the child's instructions by title with Add and Edit),
 and set the home address and primary contact in Family info. Pages that list care info for the whole family
 (the food page, the care info pages) tag each per-child item with the child's first name once
 the family has more than one child. Children are shown by initials, never by photo.
-The sitter's Home (`index.html`, Figma 153:5) runs, top to bottom: Current Shift (or Your Next
-Shift), Emergency Contacts, Allergies, What's important today, Today's Schedule, the Checklist, then What's
-next, If something goes wrong, and Good to Know (on a wide screen the last three, with the localhost demo
-tools, sit in the side column). Emergency Contacts is the family's primary contact only
+The sitter's Home (`index.html`, Figma 153:5) has exactly the Figma cards, top to bottom: the
+Welcome row, Current Shift (or Your Next Shift), Emergency Contacts, What's important today, Today's
+Schedule, and the Checklist (then the localhost-only demo tools). On a wide screen they are one
+centred column. Allergies, Good to Know and What's next are no longer on Home: allergies and Good to
+Know are on each child's page, and the schedule's "Next" highlight shows the next activity.
+Emergency Contacts is the family's primary contact only
 (`contacts.is_primary`, with a call button; "All contacts" opens the first child's page on the
-Children tab, which lists every contact), or "No primary contact yet.".
-Allergies (SI-96) is a quick view: each child's name with their allergies, most serious first, each
-with its Severe, Moderate, or Mild tag; a child with none says "No allergies" (or "No allergies or
-preferences" when they have no preferences either), and Details opens the child's page.
+Children tab, which lists every contact), or "No primary contact yet.". Under it, "If something goes
+wrong" is a folding section (`js/emergency-fold.js`, a native `<details>`), closed when the page
+opens: opened, it shows the Call 911 callout and the family's emergency steps, the same as
+`info.html?category=emergency`, and "Full emergency page" links there (hospital, every contact).
+Every fold on Home starts closed: this one, each note in What's important today, and each row of
+Today's Schedule.
 Meals carry allergies (SI-92 to SI-95, `js/children.js` `isMealTitle`, `js/meal-allergies.js`): a
 task or Schedule-tab activity whose title has one of the words breakfast, brunch, lunch, dinner,
 supper, snack, meal, bottle, feeding, or feed (a whole word, any case, plurals too) is a meal. Its
@@ -90,7 +94,7 @@ Today's Schedule is the day's tasks with "x of y done", checked off the usual wa
 optional tag and note, then the "Add details" prompt); with no tasks it says "Nothing on today's
 schedule." Timed tasks are checked off on Home only; the Schedule tab lists them without checks.
 The list is in time order with "Any time" tasks last (SI-98, `js/next-activity.js`
-`scheduleTimeline`): each row shows its time, the next activity (the same one as What's next) is
+`scheduleTimeline`): each row shows its time, the next activity (the earliest unchecked task at or after now) is
 tinted with a "Next" tag, activities whose time has passed without a check are muted, and the check
 mark appears only for a real check, never because the time went by. The marks update each minute
 without closing an open row. Each row has a chevron; tapping it opens the parent's instructions
@@ -116,11 +120,9 @@ parent can add a to-do for a coming session; the card shows that day's date when
 To-dos are `checklist_tasks` rows and refresh live (Realtime), so a check on one phone shows on
 the other; in demo mode they are kept in the tab with the demo family (three sample to-dos for the
 Thomas family, one done). Empty, it says "No to-dos for today." (or "for this day.").
-"What's next" (SI-69) shows the one next activity, with its name and
-time, which is the earliest task not yet checked off whose time is now or later (re-checked every
-minute, so a 3:00pm activity gives way to the next one at 3:01pm; tasks with no time are left out;
-`js/next-activity.js`). After the last one it says "No more activities scheduled for today.", and
-"Full schedule" opens the Schedule tab. Home no longer previews the care log.
+The "Next" highlight is re-checked every minute (`js/next-activity.js`), so a 3:00pm activity gives
+way to the next one at 3:01pm; tasks with no time are never "Next". Home no longer has a separate
+"What's next" card (SI-69/SI-70) and no longer previews the care log.
 The Care Log tab (`care-log.html`, both roles; parents at `care-log.html?as=parent`, and
 `js/auth.js` sends each role to its side) is the current session's log: the family's latest shift,
 its entries oldest first, each with the child it is about (initials and first name), what happened,
@@ -209,7 +211,7 @@ fallback), chosen over a `vercel.json` redirect because it also works with the l
 messages, task proofs, and moments are rows of it. Parents can no longer reply under a photo (no
 sitter screen showed replies once Messages was gone); replies written before stay under their
 photo in the parent's Today feed, read-only.
-The shift (start, end, reopen, history), task check-offs with photo proofs, moments, photo messages, and care logs are in Supabase (`js/shift-data.js`: Postgres, the private `photos` Storage bucket, and Realtime) for both roles; `?demo=1` keeps them in this browser (`js/store.js`). The parent's Today page (`parent.html`) shows today's shift status (not started / active / reopened / ended) with its history, "x of y done", the schedule (a parent can mark a task done without a photo, "Done by <name>", and end or reopen the shift), and a live feed of the shift's proofs and moments (Late, "Added after reopen", "Photo removed by <name>", earlier replies (read-only), "New" until seen via `message_reads`). New photos (proofs, moments, and the sitter's photo messages) and shift events raise an in-app banner and a polite live announcement (no push notifications); View scrolls to a new feed photo, or opens the Gallery when only photo messages are new (they stay out of the Today feed). Save photo uses the Web Share API with files on touch devices, otherwise a JPEG download, and adds it to the parent's saved photos (`parent.html#album`, `photo_saves`). The parent nav has five tabs like the sitter's (Home, Schedule, Care Log, Children, Profile; Figma); there is no Album tab, so saved photos are reached from the Care Log's "View photo album" and then "Your saved photos" in the family album, with Care Log as the current tab. Remove photo calls `remove_photo` and then deletes the object from Storage. The concept alert (`concept_flags`) and "Bring moment forward" (`trigger_moment_now`) are demo controls shown only on localhost; the concept alert is labelled "Concept — not real analysis". The Gallery (`gallery.html`, both roles; parents at `gallery.html?as=parent`) shows every photo of the family's shifts, oldest first with the newest at the bottom, under a heading per shift date, each labelled Task update, Shared moment, or Timed moment, with a filter (native radios styled as chips); removed photos are skipped. The sitter's "+" (Add a photo) opens the phone's camera or library (`<input type="file" accept="image/*">`), then a dialog with the preview and an optional caption, and sends a photo message; it is disabled with the reason when the shift isn't open. A shift takes up to 20 photo messages; past that the sitter sees "Photo limit reached for this shift." Parents get "Remove photo" on each photo. On `manage.html`, "Remove from schedule" archives a task (`archived_at`, stamped by the database); past shifts keep it.
+The shift (start, end, reopen, history), task check-offs with photo proofs, moments, photo messages, and care logs are in Supabase (`js/shift-data.js`: Postgres, the private `photos` Storage bucket, and Realtime) for both roles; `?demo=1` keeps them in this browser (`js/store.js`). The parent's Today page (`parent.html`) has the sitter Home's card set in the same order (the Figma file has no parent Home frame): the welcome row, today's shift status (not started / active / reopened / ended) with its history and "x of y done", Emergency Contacts with the same closed "If something goes wrong" fold, What's important today, the schedule (a parent can mark a task done without a photo, "Done by <name>", and end or reopen the shift), and the Checklist (the same to-dos as the Schedule tab, `js/checklist-tasks.js`). After those, Care log and Photos are folding sections, closed when the page opens, whose summary line gives a count ("2 tasks done, 5 details"; "4 photos, 1 new" in bold while any is unseen). Photos is a live feed of the shift's proofs and moments (Late, "Added after reopen", "Photo removed by <name>", earlier replies (read-only), "New" until seen via `message_reads`; a photo counts as seen after it has been on screen, so not while Photos is folded). New photos (proofs, moments, and the sitter's photo messages) and shift events raise an in-app banner and a polite live announcement (no push notifications); View opens the Photos fold and scrolls to a new feed photo, or opens the Gallery when only photo messages are new (they stay out of the Today feed). Save photo uses the Web Share API with files on touch devices, otherwise a JPEG download, and adds it to the parent's saved photos (`parent.html#album`, `photo_saves`). The parent nav has five tabs like the sitter's (Home, Schedule, Care Log, Children, Profile; Figma); there is no Album tab, so saved photos are reached from the Care Log's "View photo album" and then "Your saved photos" in the family album, with Care Log as the current tab. Remove photo calls `remove_photo` and then deletes the object from Storage. The concept alert (`concept_flags`) and "Bring moment forward" (`trigger_moment_now`) are demo controls shown only on localhost; the concept alert is labelled "Concept — not real analysis". The Gallery (`gallery.html`, both roles; parents at `gallery.html?as=parent`) shows every photo of the family's shifts, oldest first with the newest at the bottom, under a heading per shift date, each labelled Task update, Shared moment, or Timed moment, with a filter (native radios styled as chips); removed photos are skipped. The sitter's "+" (Add a photo) opens the phone's camera or library (`<input type="file" accept="image/*">`), then a dialog with the preview and an optional caption, and sends a photo message; it is disabled with the reason when the shift isn't open. A shift takes up to 20 photo messages; past that the sitter sees "Photo limit reached for this shift." Parents get "Remove photo" on each photo. On `manage.html`, "Remove from schedule" archives a task (`archived_at`, stamped by the database); past shifts keep it.
 Parents book and edit sessions on the Schedule tab (`schedule.html`) in Schedule Details. Times
 are picked with hour, minute (5-minute steps), and AM/PM selects, which phones show as scroll
 wheels; a new activity starts at the session's start time. An end time earlier than the start
