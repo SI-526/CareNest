@@ -1,9 +1,12 @@
-// children.html: the family's children (SI-46), one child's care info (SI-47), and the empty
-// states (SI-48, SI-49). One family space at a time, the one the family bar has picked
-// (js/active-family.js); a sitter in several families switches with that bar.
+// children.html: every family's children (SI-46, Figma 210:155), one child's care info (SI-47),
+// and the empty states (SI-48, SI-49).
 //
-//   children.html            the family card and its children
-//   children.html?child=ID   one child (Figma 2117:1549): their food and allergies (one row each,
+//   children.html            one card per family the signed-in person belongs to: the family the
+//                            family bar has picked (js/active-family.js) first, then the others by
+//                            their next sit. Only that first family is live and editable; the
+//                            others are read once, read only (CareNestFamily.loadSummary).
+//   children.html?child=ID   one child of the family the bar has picked (a child of another
+//                            family is linked with &family=ID, which switches to that family) (Figma 2117:1549): their food and allergies (one row each,
 //                            details folded), preferences, the family-wide contacts, and Good to
 //                            Know tiles for where things are and instructions
 //
@@ -50,13 +53,17 @@
   // on return to the tab, and redrawn only when the tag would change, as js/app.js's What's next.
   function initSitTagClock() {
     const recheck = () => {
-      const tag = !switching && ctx && ctx.household ? root.querySelector(".household-pin .sit-tag") : null;
-      if (!tag) return;
-      // Compared as parsed, so escaping differences never count as a change.
-      const next = document.createElement("template");
-      next.innerHTML = sitTagHtml();
-      const fresh = next.content.firstElementChild;
-      if (fresh && !fresh.isEqualNode(tag)) tag.replaceWith(fresh);
+      if (switching || !ctx || !ctx.household) return;
+      root.querySelectorAll(".family-card[data-household]").forEach((card) => {
+        const tag = card.querySelector(".household-pin .sit-tag");
+        const family = familyFor(card.dataset.household);
+        if (!tag || !family) return;
+        // Compared as parsed, so escaping differences never count as a change.
+        const next = document.createElement("template");
+        next.innerHTML = sitTagHtml(family.appointments);
+        const fresh = next.content.firstElementChild;
+        if (fresh && !fresh.isEqualNode(tag)) tag.replaceWith(fresh);
+      });
     };
     const untilNextMinute = () => 60000 - (Date.now() % 60000) + 50;
     const tick = () => { recheck(); setTimeout(tick, untilNextMinute()); };
@@ -71,10 +78,13 @@
   const client = () => (ctx.demo ? demo.client : ctx.client);
 
   // Links keep the page's other parameters (?as=parent, ?demo=1).
-  function hrefFor(childId) {
+  // familyId: a child of another of the caller's families (see openOtherFamily).
+  function hrefFor(childId, familyId) {
     const url = new URL(window.location.href);
     if (childId) url.searchParams.set("child", childId);
     else url.searchParams.delete("child");
+    if (childId && familyId) url.searchParams.set("family", familyId);
+    else url.searchParams.delete("family");
     return `${url.pathname.split("/").pop()}${url.search}`;
   }
 
@@ -113,16 +123,23 @@
       root.innerHTML = noFamilyHtml();
       return;
     }
-    const id = new URLSearchParams(window.location.search).get("child");
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("child");
     if (!id) {
+      loadOtherFamilies();
       root.innerHTML = listHtml();
       document.title = "CareNest · Children";
       // A child's Good to Know "View all" (parents) lands on #family-wide-title, which exists only
-      // once the list is drawn, so the browser's own jump on load misses it.
-      const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
-      if (target) target.scrollIntoView();
+      // once the list is drawn, so the browser's own jump on load misses it. Once per visit: the
+      // other families' cards arriving later redraw the list but must not move the reader.
+      if (!jumped) {
+        jumped = true;
+        const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
+        if (target) target.scrollIntoView();
+      }
       return;
     }
+    if (openOtherFamily(params.get("family"))) return;
     const child = kids.findChild(data(), id);
     root.innerHTML = child ? detailHtml(child) : goneHtml();
     document.title = `CareNest · ${child ? kids.displayName(child) : "Children"}`;
@@ -152,85 +169,188 @@
 
   // ---------------------------------------------------------------- list (SI-46)
 
-  function sitTagHtml() {
-    const sit = kids.nextSit(data().appointments || []);
+  // "Next Sit" tag (Figma 210:155): Teal when the sit is under way, today, or tomorrow
+  // (js/children.js nextSit), grey when it is further out, and "No Scheduled Sits" with none.
+  function sitTagHtml(appointments) {
+    const sit = kids.nextSit(appointments || []);
     return sit
       ? `<p class="sit-tag${sit.soon ? " sit-tag--soon" : ""}">Next Sit: ${esc(sit.text)}</p>`
       : '<p class="sit-tag">No Scheduled Sits</p>';
   }
 
-  function listHtml() {
-    const family = data();
-    const children = family.children || [];
-    const stored = family.familyName || (ctx.household && ctx.household.name);
-    const name = stored ? listFamilyTitle(stored) : "Your family";
-    const sitTag = sitTagHtml();
-    const rows = children.map(childRowHtml).join("");
-    const empty = isParent()
-      ? `<div class="children-none"><p>No children added yet.</p><p>Add each child so your sitter sees their own food, preferences, and instructions.</p></div>`
-      : '<div class="children-none"><p>No children added yet.</p><p>The family hasn’t added their children.</p></div>';
-    return `<header class="children-header"><h1>Children</h1></header>
-      <section class="family-card" aria-labelledby="family-card-name" data-household="${esc(ctx.household.id)}">
-        ${pinHtml(name, sitTag)}
-        ${familyDetailsHtml(family)}
-        <h3 class="children-count">Children (${children.length})</h3>
-        ${children.length ? `<ul class="children-list">${rows}</ul>` : empty}
-        ${editable() ? '<button type="button" class="primary-btn children-add" data-add-child>Add a child</button>' : ""}
-        ${isParent() && !ctx.demo ? '<a class="secondary-link" href="manage.html">Home address, primary contact, and more in Family info</a>' : ""}
-      </section>
-      ${editable() ? familyWideHtml(family) : ""}`;
+  // ---------------------------------------------------------------- every family (210:155)
+  //
+  // One card per family the caller belongs to. The family the family bar has picked is the
+  // app's current family: its card comes first, live (js/family-data.js), and editable by its
+  // parents. Each other family is read once for its card, in parallel; one that fails shows its
+  // own error and Try again, never blanks the page. A sitter's Care Log and every other tab stay on
+  // the current family; opening a child of another family switches to it.
+
+  // household id -> { status: "loading" | "ready" | "error", family }
+  const others = new Map();
+  let jumped = false;
+
+  function otherMemberships() {
+    const list = (ctx && ctx.memberships) || [];
+    return ctx && ctx.household ? list.filter((m) => m.household_id !== ctx.household.id) : [];
   }
 
-  // ---------------------------------------------------------------- pinned household (SI-68)
-  //
-  // The household this care session is for stays pinned to the top of the list while the
-  // children scroll under it. A sitter in several families can switch household from the pin (or
-  // the family bar) without leaving this page: the pin shows the new household straight away and
-  // the old family's children are cleared before the page reloads with the new family's data, so
-  // a child from the previous family is never shown under the new household's name.
+  function loadOtherFamilies() {
+    otherMemberships().forEach((m) => {
+      if (!others.has(m.household_id)) loadOtherFamily(m.household_id);
+    });
+  }
 
-  // The caller's other families, for the pin's switcher. Empty with one family.
-  function otherFamilies() {
-    const list = (ctx && ctx.memberships) || [];
-    return list.length > 1 ? list : [];
+  function loadOtherFamily(householdId) {
+    if (ctx.demo) {
+      const family = demo && demo.familyData ? demo.familyData(householdId) : null;
+      others.set(householdId, family ? { status: "ready", family } : { status: "error" });
+      return;
+    }
+    others.set(householdId, { status: "loading" });
+    const loader = window.CareNestFamily && window.CareNestFamily.loadSummary;
+    const settle = (entry) => {
+      others.set(householdId, entry);
+      if (!new URLSearchParams(window.location.search).get("child")) render();
+    };
+    if (!loader) {
+      settle({ status: "error" });
+      return;
+    }
+    loader(ctx, householdId).then(
+      (family) => settle({ status: "ready", family }),
+      (error) => {
+        console.warn("CareNest: could not load a family's card", error);
+        settle({ status: "error" });
+      }
+    );
+  }
+
+  // The data a card shows, for the current family or a loaded other one; null while loading.
+  function familyFor(householdId) {
+    if (ctx && ctx.household && householdId === ctx.household.id) return data();
+    const entry = others.get(householdId);
+    return entry && entry.status === "ready" ? entry.family : null;
+  }
+
+  function membershipName(membership) {
+    return (membership && membership.households && membership.households.name) || "";
+  }
+
+  function listHtml() {
+    const current = data();
+    const currentId = ctx.household.id;
+    const cards = [
+      {
+        id: currentId,
+        name: current.familyName || (ctx.household && ctx.household.name) || "",
+        appointments: current.appointments,
+        role: ctx.role,
+        current: true,
+      },
+    ].concat(
+      otherMemberships().map((m) => {
+        const family = familyFor(m.household_id);
+        return {
+          id: m.household_id,
+          name: (family && family.familyName) || membershipName(m),
+          appointments: family ? family.appointments : [],
+          role: m.role,
+          current: false,
+        };
+      })
+    );
+    const ordered = kids.orderFamilies(cards, currentId);
+    return `<header class="children-header"><h1>Children</h1></header>
+      ${ordered
+        .map((card, index) => {
+          const html = familyCardHtml(card, index);
+          return card.current && editable() ? html + familyWideHtml(current) : html;
+        })
+        .join("")}`;
+  }
+
+  // One family's card. Only the current family's has a parent's controls.
+  function familyCardHtml(card, index) {
+    const family = familyFor(card.id);
+    const titleId = `family-card-name-${index}`;
+    const title = card.name ? listFamilyTitle(card.name) : "Your family";
+    const parentHere = card.role === "parent";
+    const label = card.current ? (parentHere ? "Your household" : "Current household") : parentHere ? "Your household" : "Another family you sit for";
+    const entry = card.current ? null : others.get(card.id);
+    const pin = (tag) => `<div class="household-pin" data-household="${esc(card.id)}">
+        <div class="household-pin-text">
+          <p class="household-pin-label visually-hidden">${label}</p>
+          <h2 id="${titleId}">${esc(title)}</h2>
+          ${tag}
+        </div>
+      </div>`;
+    const open = (extra) => `<section class="family-card${card.current ? " family-card--current" : ""}" aria-labelledby="${titleId}" data-household="${esc(card.id)}"${extra || ""}>`;
+    if (!family) {
+      if (entry && entry.status === "error") {
+        return `${open()}
+            ${pin('<p class="sit-tag">Not loaded</p>')}
+            <div class="family-card-status" role="alert">
+              <p class="family-details-empty">${esc(title)} couldn’t be loaded. Check your connection and try again.</p>
+              <button type="button" class="child-text-btn" data-retry-family="${esc(card.id)}">Try again<span class="visually-hidden"> loading ${esc(title)}</span></button>
+            </div>
+          </section>`;
+      }
+      return `${open(' aria-busy="true"')}
+          ${pin('<p class="sit-tag">Loading…</p>')}
+          <p class="family-details-empty">Loading ${esc(title)}’s children…</p>
+        </section>`;
+    }
+    const children = family.children || [];
+    const own = card.current && editable();
+    const rows = children.map((child) => childRowHtml(child, card.current ? null : card.id)).join("");
+    const empty = parentHere
+      ? `<div class="children-none"><p>No children added yet.</p><p>Add each child so your sitter sees their own food, preferences, and instructions.</p></div>`
+      : '<div class="children-none"><p>No children added yet.</p><p>The family hasn’t added their children.</p></div>';
+    return `${open()}
+        ${pin(sitTagHtml(family.appointments))}
+        ${familyDetailsHtml(family, own)}
+        <h3 class="children-count">Children (${children.length})</h3>
+        ${children.length ? `<ul class="children-list">${rows}</ul>` : empty}
+        ${own ? '<button type="button" class="primary-btn children-add" data-add-child>Add a child</button>' : ""}
+        ${own && !ctx.demo ? '<a class="secondary-link" href="manage.html">Home address, primary contact, and more in Family info</a>' : ""}
+      </section>`;
+  }
+
+  // A link to a child of another family carries &family=ID. Opening it makes that family the
+  // current one (as the family bar does, js/auth.js switchFamily) and reloads, so the child's page,
+  // Care Log, and every other tab show that family. Returns true while that switch is under way.
+  function openOtherFamily(familyId) {
+    if (!familyId || familyId === ctx.household.id) return false;
+    const target = (ctx.memberships || []).find((m) => m.household_id === familyId);
+    if (!target) return false;
+    switching = target;
+    root.innerHTML = `<header class="children-header"><h1>Children</h1></header>
+      <p class="family-details-empty" aria-live="polite">Opening ${esc(listFamilyTitle(membershipName(target) || "Family"))}…</p>`;
+    if (ctx.demo) {
+      if (demo && demo.switchTo) demo.switchTo(familyId);
+    } else if (window.CareNestFamilies && ctx.user) {
+      window.CareNestFamilies.remember(ctx.user.id, familyId);
+    }
+    // Without &family, so a switch that could not be remembered never loops.
+    window.location.replace(hrefFor(new URLSearchParams(window.location.search).get("child")));
+    return true;
   }
 
   function familyName(membership) {
-    const name = membership && membership.households && membership.households.name;
+    const name = membershipName(membership);
     return name ? listFamilyTitle(name) : "Family space";
   }
 
-  function pinHtml(name, sitTag) {
-    const families = otherFamilies();
-    const label = isParent() ? "Your household" : "Current household";
-    const switcher = families.length
-      ? `<label class="household-pin-switch">
-          <span class="visually-hidden">Switch household</span>
-          <select data-household-switch>
-            ${families
-              .map((m) => `<option value="${esc(m.household_id)}"${m.household_id === ctx.household.id ? " selected" : ""}>${esc(familyName(m))}</option>`)
-              .join("")}
-          </select>
-        </label>`
-      : "";
-    return `<div class="household-pin" data-household="${esc(ctx.household.id)}">
-        <div class="household-pin-text">
-          <p class="household-pin-label visually-hidden">${label}</p>
-          <h2 id="family-card-name">${esc(name)}</h2>
-          ${sitTag}
-        </div>
-        ${switcher}
-      </div>`;
-  }
-
-  // While a switch is under way: the new household pinned, and no children until its data loads.
+  // While the family bar switches family: the new family's name, and no children until its data
+  // loads, so a child from the previous family is never shown under the new family's name.
   function switchingHtml(membership) {
     return `<header class="children-header"><h1>Children</h1></header>
-      <section class="family-card children-switching" aria-labelledby="family-card-name" aria-busy="true" aria-live="polite" data-household="${esc(membership.household_id)}">
+      <section class="family-card children-switching" aria-labelledby="family-card-name-0" aria-busy="true" aria-live="polite" data-household="${esc(membership.household_id)}">
         <div class="household-pin">
           <div class="household-pin-text">
-            <p class="household-pin-label visually-hidden">${isParent() ? "Your household" : "Current household"}</p>
-            <h2 id="family-card-name">${esc(familyName(membership))}</h2>
+            <p class="household-pin-label visually-hidden">${membership.role === "parent" ? "Your household" : "Current household"}</p>
+            <h2 id="family-card-name-0">${esc(familyName(membership))}</h2>
             <p class="sit-tag">Loading…</p>
           </div>
         </div>
@@ -246,10 +366,11 @@
     const target = (ctx.memberships || []).find((m) => m.household_id === householdId);
     if (!target) return;
     switching = target;
-    document.querySelectorAll("#family-bar-select, [data-household-switch]").forEach((select) => {
+    const select = document.getElementById("family-bar-select");
+    if (select) {
       select.value = householdId;
       select.disabled = true;
-    });
+    }
     root.innerHTML = switchingHtml(target);
     if (ctx.demo) {
       if (demo && demo.switchTo) demo.switchTo(householdId);
@@ -266,8 +387,7 @@
     "change",
     (event) => {
       const select = event.target;
-      if (!(select instanceof HTMLSelectElement)) return;
-      if (select.id !== "family-bar-select" && !select.hasAttribute("data-household-switch")) return;
+      if (!(select instanceof HTMLSelectElement) || select.id !== "family-bar-select") return;
       if (!ctx || !ctx.household) return;
       event.stopImmediatePropagation();
       switchHousehold(select.value);
@@ -311,11 +431,12 @@
   }
 
   // Primary contact on the left; their phone and the home address on the right (Figma 210:155).
-  function familyDetailsHtml(family) {
+  // own: the current family, and the caller is its parent (the hint names where to add them).
+  function familyDetailsHtml(family, own) {
     const primary = family.primaryContact;
     const address = family.homeAddress;
     if (!primary && !address) {
-      return isParent() && !ctx.demo
+      return own && !ctx.demo
         ? '<p class="family-details-empty">No primary contact or home address yet. Add them in Family info.</p>'
         : "";
     }
@@ -334,11 +455,12 @@
     return `<div class="family-details">${person}${phone || home ? `<div class="family-detail family-detail--lines">${phone}${home}</div>` : ""}</div>`;
   }
 
-  function childRowHtml(child) {
+  // familyId: set for a child of another family (a full page load that switches family).
+  function childRowHtml(child, familyId) {
     const severe = kids.severeAllergies(child);
     const name = kids.displayName(child);
     return `<li class="child-card">
-        <a class="child-row" href="${esc(hrefFor(child.id))}" data-route>
+        <a class="child-row" href="${esc(hrefFor(child.id, familyId))}"${familyId ? "" : " data-route"}>
           ${avatar(name, "large")}
           <span class="child-row-text"><span class="child-name">${esc(name)}</span>${details(child)}</span>
           <span class="child-chevron" aria-hidden="true">${icon("chevron-right", 24)}</span>
@@ -752,6 +874,12 @@
     const toggle = event.target.closest("button[data-allergy-toggle]");
     if (toggle) {
       toggleAllergy(toggle);
+      return;
+    }
+    const retry = event.target.closest("button[data-retry-family]");
+    if (retry) {
+      loadOtherFamily(retry.dataset.retryFamily);
+      render();
       return;
     }
     const link = event.target.closest("a[data-route]");

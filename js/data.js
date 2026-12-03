@@ -699,6 +699,11 @@
     familyName: window.CareNestData.familyName,
     // The babysitter's family spaces, in the shape js/auth.js's family switcher reads.
     memberships: FAMILY_IDS.map((id) => ({ household_id: id, role: "caretaker", households: { name: FAMILIES[id]().familyName } })),
+    // Another of the babysitter's families, read only, for the Children tab's family cards
+    // (js/children-page.js): this tab's copy with its edits, never window.CareNestData.
+    familyData(id) {
+      return FAMILY_IDS.includes(id) ? load(id) : null;
+    },
     switchTo(id) {
       if (!FAMILY_IDS.includes(id)) return;
       try {
