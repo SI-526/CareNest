@@ -279,6 +279,8 @@
         position: row.position || 0,
         createdAt: row.created_at || "",
         avatar: null,
+        // Storage path of the optional photo (js/child-photo.js), or null: initials.
+        photoPath: row.photo_path || null,
         careNote: "",
         food: [],
         preferences: [],

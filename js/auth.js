@@ -637,7 +637,7 @@
       // kept, and a retry repeats both steps. For a caretaker, or a parent with a co-parent, the
       // list is empty. It runs whichever family is showing: a parent viewing a family where they
       // sit still owns their own family's photos.
-      let error = families.isParentAnywhere(memberships) ? await removeAllPhotos() : null;
+      let error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
       if (!error) ({ error } = await client.rpc("delete_my_account"));
       if (error) {
         if (errorEl) {
@@ -700,6 +700,19 @@
         if (removeError) return removeError;
       }
     }
+  }
+
+  // Deletes the child photos of every family space this parent is the only parent of (the ones
+  // delete_my_account() deletes), since nobody could reach them afterwards. Resolves null when
+  // done, else an { error } object.
+  async function removeChildPhotos() {
+    const { data: paths, error } = await client.rpc("child_photos_to_delete");
+    if (error) return error;
+    for (let i = 0; i < (paths || []).length; i += 100) {
+      const { error: removeError } = await client.storage.from("child-photos").remove(paths.slice(i, i + 100));
+      if (removeError) return removeError;
+    }
+    return null;
   }
 
   // A native <dialog> confirmation. Resolves true when confirmed.

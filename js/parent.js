@@ -46,7 +46,7 @@
       document.getElementById("parent-greeting").textContent =
         `Hi ${data.viewerFirstName || parentContact().firstName || "there"}`;
       // People and children always show initials, never photos.
-      const avatar = ui.avatarHtml(null, viewerName(), "parent-child-avatar", 48);
+      const avatar = ui.avatarHtml(window.CareNestChildPhoto.demoSrc(viewerName()), viewerName(), "parent-child-avatar", 48);
       if (avatar !== headerAvatar) {
         headerAvatar = avatar;
         document.querySelector(".parent-child-avatar").outerHTML = avatar;

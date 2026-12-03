@@ -74,9 +74,11 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Figma: a "Today" heading with a photo count ("2 photos").
   - App: one heading per shift date ("Thu, Dec 3"), no count.
 
-- [ ] **Child avatars are initials, not photos** [2065:977, 303:634]
+- [x] **Child avatars are initials, not photos** [2065:977, 303:634] (round 2, PR 2)
   - Figma: child photos.
-  - App: initials (there is no child photo upload yet).
+  - App: a parent can add an optional photo per child (Children tab, Edit); the family's sitters
+    see it on every child avatar, with initials as the fallback. The demo uses the Figma photos
+    and Unsplash stock photos (`assets/demo/CREDITS.md`).
 
 - [ ] **Edit Care time field** [2139:1669]
   - Figma: a static time with a "Today (Current)" pill.
@@ -148,7 +150,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     only: an allergy's Edit sits in its unfolded details, and a card below Good to Know lists
     the child's instructions by title with Add and Edit, since the page no longer shows them and
     the Instructions page is read-only. (6) A sitter's row with no details has no toggle.
-    (7) Children show initials, never photos (decided).
+    (7) Children show initials, never photos (decided; superseded in round 2: an optional parent-added photo per child, initials as the fallback).
 
 ## Section order
 

@@ -156,7 +156,7 @@
           const shownName = (profile && profile.display_name) || row.display_name;
           const name = shownName || row.email;
           return `<li class="people-row">
-            <span class="people-avatar" aria-hidden="true">${esc(initials(name))}</span>
+            <span class="people-avatar"${window.CareNestChildPhoto.nameAttr(name)} aria-hidden="true">${esc(initials(name))}</span>
             <div class="people-meta">
               <p class="people-name">${esc(name)}${isMe ? " (you)" : ""}</p>
               <p class="people-sub">${esc(label)}${shownName ? ` · ${esc(row.email)}` : ""}</p>
