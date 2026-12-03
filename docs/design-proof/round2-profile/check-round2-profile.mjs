@@ -68,12 +68,9 @@ for (const width of [390, 1280]) {
     await notify.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
     ok(await visible(page, '#profile-notifications') && !(await visible(page, '[data-profile-home]')), `${tag}: Notifications opens from the keyboard and hides the list`);
     ok(await focusedIsTitle(page, 'profile-notifications'), `${tag}: focus on the Notifications heading`);
-    if (role === 'parent') {
-      ok(!(await page.$('#profile-notifications input[type="checkbox"]')), `${tag}: no switch for the parent`);
-      ok(/no push notifications/.test(await page.textContent('#profile-notifications')), `${tag}: honest explanation shown`);
-    } else {
-      ok(await visible(page, '#profile-notifications input[name="updates"]'), `${tag}: session update reminders switch in Notifications`);
-    }
+    // Neither role has a switch (the sitter's reminders switch was removed: nothing could deliver it).
+    ok(!(await page.$('#profile-notifications input[type="checkbox"]')) && !(await page.$('#profile-notifications form')), `${tag}: no switch or form in Notifications`);
+    ok(/no push notifications/.test(await page.textContent('#profile-notifications')), `${tag}: honest explanation shown`);
     if (width === 390) await fullShot(page, path.join(out, `after-${role}-notifications.png`));
     await page.goBack(); await page.waitForTimeout(200);
     ok(await visible(page, '[data-profile-home]') && !(await visible(page, '#profile-notifications')), `${tag}: browser back returns to the list`);
@@ -88,14 +85,11 @@ for (const width of [390, 1280]) {
       ok(await focusedIsTitle(page, 'profile-management'), `${tag}: focus on the Profile management heading`);
       ok(!(await page.$('#profile-settings-form input[name="updates"]')), `${tag}: reminders switch no longer in the public-profile form`);
       if (width === 390) await fullShot(page, path.join(out, `after-sitter-profile-management.png`));
-      // Saving: Notifications then the public profile; neither save undoes the other.
+      // A stored wants_updates value (no longer shown) survives a public-profile save unchanged.
       await page.goBack(); await page.waitForTimeout(200);
-      await page.goto(url(role, '#profile-notifications')); await page.waitForTimeout(700);
+      await page.evaluate(() => sessionStorage.setItem('carenest:demo:sitter-profile', JSON.stringify({ updates: false })));
+      await page.goto(url(role, '#profile-notifications')); await page.reload(); await page.waitForTimeout(700);
       ok(await visible(page, '#profile-notifications'), `${tag}: deep link opens Notifications`);
-      const was = await page.isChecked('#profile-notifications input[name="updates"]');
-      await page.setChecked('#profile-notifications input[name="updates"]', !was);
-      await page.click('#profile-notifications-form [type="submit"]'); await page.waitForTimeout(200);
-      ok((await page.textContent('#profile-notifications-status')) === 'Notification setting saved.', `${tag}: Notifications saves`);
       await page.click('#profile-notifications [data-profile-back]'); await page.waitForTimeout(200);
       ok(await visible(page, '[data-profile-home]') && page.url().includes('profile.html'), `${tag}: Back from a deep link stays on Profile`);
       await page.click('.profile-settings-row[href="#profile-management"]'); await page.waitForTimeout(200);
@@ -103,8 +97,8 @@ for (const width of [390, 1280]) {
       ok((await page.textContent('#profile-save-status')) === 'Profile saved.', `${tag}: public profile saves`);
       await page.goto(url(role)); await page.waitForTimeout(700);
       ok((await page.textContent('.profile-identity h1')).trim() === 'Bethany R', `${tag}: saved name in the header`);
-      await page.click('.profile-settings-row[href="#profile-notifications"]'); await page.waitForTimeout(200);
-      ok((await page.isChecked('#profile-notifications input[name="updates"]')) === !was, `${tag}: reminders setting kept after the profile save`);
+      const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem('carenest:demo:sitter-profile') || '{}'));
+      ok(stored.updates === false, `${tag}: stored reminders value kept after the profile save`);
     } else {
       ok(!(await page.$('#profile-management')), `${tag}: parent has no Profile management sub-view (goes to account.html)`);
     }
