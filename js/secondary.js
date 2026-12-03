@@ -327,7 +327,7 @@
     const settings = [
       settingsRow(isParent ? "account.html" : "#profile-management", "icon-person.svg", "Profile management", isParent ? "Personal details" : "Your public profile"),
       isParent ? settingsRow("manage.html", "icon-home.svg", "Manage household", "Family info, people &amp; invites") : "",
-      settingsRow("#profile-notifications", "icon-notifications.svg", "Notifications", "Care reminders &amp; family updates"),
+      settingsRow("#profile-notifications", "icon-notifications.svg", "Notifications", "How CareNest alerts you"),
     ].join("");
     return `${identity}<section class="profile-section" aria-labelledby="profile-info-title"><h2 class="profile-section-title" id="profile-info-title">Personal information</h2><div class="profile-block profile-info">${info}</div></section><section class="profile-section" aria-labelledby="profile-settings-title"><h2 class="profile-section-title" id="profile-settings-title">Account settings</h2><ul class="profile-block profile-settings-list">${settings}</ul></section>`;
   }
@@ -340,16 +340,15 @@
     return `<div class="profile-subview" id="${id}" data-profile-subview hidden><header class="detail-nav top-nav profile-subview-head"><button type="button" class="back-btn" data-profile-back aria-label="Back to Profile"><img src="assets/top-nav-back.svg" alt="" width="28" height="28"></button><h1 tabindex="-1" data-profile-subview-title>${title}</h1></header>${body}</div>`;
   }
 
-  // Notifications sub-view. The sitter's one stored preference (sitter_profiles.wants_updates) is
-  // here, saved with the rest of their profile. A parent has no stored preference, so they get
-  // only the honest explanation: no fake switch.
+  // Notifications sub-view, the same for both roles: an honest explanation of how CareNest alerts
+  // people. There is no preference switch. CareNest cannot reach anyone while the app is closed,
+  // so a "reminders" switch would promise something that never happens. The sitter's old
+  // sitter_profiles.wants_updates value stays stored (the profile save keeps it unchanged) for when
+  // real reminders exist.
   function notificationsView(ctx) {
     const isParent = Boolean(ctx && ctx.role === "parent");
-    const profile = (sitterProfileState && sitterProfileState.profile) || profileDefaults();
     const examples = isParent ? "new photos and shift updates" : "new sessions and schedule changes";
-    const about = `<section class="profile-section" aria-labelledby="profile-alerts-title"><h2 class="profile-section-title" id="profile-alerts-title">How CareNest alerts you</h2><div class="profile-block"><p class="profile-notify-text">CareNest shows alerts in the app while it is open, such as ${examples}. There are no push notifications, so nothing reaches your phone while CareNest is closed.</p></div></section>`;
-    if (isParent) return about;
-    return `<section class="profile-section" aria-labelledby="profile-reminders-title"><h2 class="profile-section-title" id="profile-reminders-title">Your preferences</h2><form class="profile-block form-card" id="profile-notifications-form"><fieldset class="switch-group" aria-labelledby="profile-reminders-title">${profileToggle("updates", "Receive session update reminders", profile.updates)}</fieldset><p class="profile-section-note">Private: parents never see this setting.</p><div class="profile-save-row"><button class="primary-btn" type="submit">Save</button><p class="profile-save-status" id="profile-notifications-status" role="status" aria-live="polite"></p></div></form></section>${about}`;
+    return `<section class="profile-section" aria-labelledby="profile-alerts-title"><h2 class="profile-section-title" id="profile-alerts-title">How CareNest alerts you</h2><div class="profile-block"><p class="profile-notify-text">CareNest shows alerts in the app while it is open, such as ${examples}. There are no push notifications, so nothing reaches your phone while CareNest is closed.</p></div></section>`;
   }
 
   function sitterProfile() {
@@ -362,23 +361,20 @@
 
   function bindSitterProfile(ctx) {
     const form = document.getElementById("profile-settings-form");
-    const notifyForm = document.getElementById("profile-notifications-form");
-    if (!form || !notifyForm) return;
+    if (!form) return;
     const status = document.getElementById("profile-save-status");
-    const notifyStatus = document.getElementById("profile-notifications-status");
     const demoSave = Boolean(ctx.demo && demo);
     const canSave = Boolean(!ctx.demo && ctx.client && ctx.user);
     // A failed load shows defaults; saving them would overwrite the saved profile, so Save stays
-    // off (in both sub-views) until the page is reloaded and the profile loads.
+    // off until the page is reloaded and the profile loads.
     const loadFailed = Boolean(canSave && sitterProfileState && sitterProfileState.error);
     if (loadFailed) {
       const message = `Your saved profile could not be loaded (${auth.friendlyError(sitterProfileState.error)}), so saving is turned off to keep it safe. Reload the page to try again.`;
-      [[form, status], [notifyForm, notifyStatus]].forEach(([el, statusEl]) => {
-        el.querySelector('[type="submit"]').disabled = true;
-        statusEl.textContent = message;
-      });
+      form.querySelector('[type="submit"]').disabled = true;
+      status.textContent = message;
     }
-    // Both forms save the whole sitter_profiles row: `changes` over the profile as last saved.
+    // Saves the whole sitter_profiles row: `changes` over the profile as last saved, so fields this
+    // form does not show (the stored wants_updates value) keep what was saved.
     // Returns the saved values, or null when saving failed (the message is already shown).
     async function persist(changes, el, statusEl) {
       const values = { ...((sitterProfileState && sitterProfileState.profile) || profileDefaults()), ...changes };
@@ -416,12 +412,6 @@
         el.hidden = !values[visible] || !values[field];
       });
       status.textContent = canSave || demoSave ? "Profile saved." : "Preview updated. Demo profiles are not saved.";
-    });
-    notifyForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (loadFailed) return;
-      if (!(await persist({ updates: notifyForm.elements.updates.checked }, notifyForm, notifyStatus))) return;
-      notifyStatus.textContent = canSave || demoSave ? "Notification setting saved." : "Demo settings are not saved.";
     });
   }
 
