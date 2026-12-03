@@ -445,56 +445,7 @@ body[data-page="parent"] #todo-panel[hidden] {
   gap: 12px;
 }
 
-.profile-panel {
-  scroll-margin-bottom: 120px;
-  padding: 32px 8px 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  gap: 14px;
-}
-
-.profile-panel .panel-title {
-  font-size: var(--text-display);
-  letter-spacing: -0.045em;
-  line-height: 1.05;
-}
-
-.profile-panel .profile-card {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.profile-panel .profile-role {
-  color: var(--accent-strong);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.profile-panel .profile-address {
-  max-width: 58ch;
-  margin-top: 4px;
-  font-size: var(--text-lg);
-}
-
-.profile-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.profile-meta {
-  min-width: 0;
-}
-
 .profile-name,
-.profile-role,
 .profile-address {
   margin: 0;
 }
@@ -505,7 +456,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   line-height: var(--leading-tight);
 }
 
-.profile-role,
 .profile-address {
   color: var(--grey);
   font-size: var(--text-sm);
@@ -649,12 +599,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   }
 }
 
-.secondary-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 20px;
-}
-
 .secondary-panel {
   min-height: 185px;
   justify-content: flex-start;
@@ -687,31 +631,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   }
 }
 
-.secondary-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  margin-top: 18px;
-  color: var(--accent-strong);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-}
-
-.secondary-link:hover,
-.secondary-link:focus-visible {
-  color: var(--blue);
-  text-decoration: underline;
-}
-
-.secondary-list {
-  display: flex;
-  flex-direction: column;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
 .secondary-row {
   display: grid;
   grid-template-columns: 94px 1fr;
@@ -720,14 +639,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   border-top: 1px solid var(--line-soft);
 }
 
-.secondary-panel-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.secondary-add,
 .secondary-row-action {
   width: auto;
   min-height: 36px;
@@ -737,20 +648,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 
 .secondary-row:has(.secondary-row-action) {
   grid-template-columns: 94px minmax(0, 1fr) auto;
-}
-
-.secondary-primary-action {
-  margin-top: 12px;
-}
-
-.secondary-edit-note {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--grey);
-  font-size: var(--text-sm);
 }
 
 @media (max-width: 420px) {
@@ -809,7 +706,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 .schedule-avatar { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--blue); font-size: 10px; font-weight: var(--weight-bold); }
 .schedule-avatar--sitter { background: #f1ddd7; }
 .schedule-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.schedule-book-btn { min-height: 38px; padding: 8px 12px; border-radius: 9px; background: var(--accent-strong); color: #fff; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .schedule-tabs { display: flex; justify-content: center; margin-top: 8px; border-bottom: 1px solid var(--line); }
 .schedule-tabs button { position: relative; min-width: 78px; padding: 4px 12px; border-radius: 8px 8px 0 0; background: var(--line); color: var(--grey); font-size: 12px; line-height: 18px; }
 .schedule-tabs button::before { position: absolute; top: -18px; right: 0; bottom: 0; left: 0; content: ""; }
@@ -1062,12 +958,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 }
 
 /* Good to Know grid */
-.know-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
 .know-tile {
   display: flex;
   align-items: center;
@@ -1100,12 +990,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 .know-tile:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-@media (min-width: 768px) {
-  .know-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 /* Detail page header */
@@ -1174,15 +1058,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   padding: 12px;
   background: var(--surface);
   border-radius: var(--radius-sm);
-}
-
-.restriction-thumb {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-  flex-shrink: 0;
-  background: var(--bg);
 }
 
 .restriction-content {
@@ -1319,14 +1194,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 }
 
 /* Modal */
-
-.modal-map {
-  width: 100%;
-  height: 160px;
-  border: 1px solid var(--map-border);
-  border-radius: var(--radius);
-  object-fit: cover;
-}
 
 .modal-location[hidden],
 .modal-detail[hidden] {
@@ -1506,76 +1373,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 
 .care-note[hidden] {
   display: none;
-}
-
-/* Emergency entry (home): a section card with an Alert-tag icon tile, same language as the rest. */
-.emergency-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 16px;
-  background: var(--section);
-  border: 0;
-  border-radius: var(--radius);
-  box-shadow: none;
-  transition: box-shadow 0.15s ease;
-}
-
-.emergency-card:hover,
-.emergency-card:focus-visible {
-  box-shadow: var(--shadow-hover);
-}
-
-.emergency-card:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.emergency-card-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-  background: var(--tag-alert);
-}
-
-.emergency-card-icon img {
-  width: 20px;
-  height: 20px;
-}
-
-.emergency-card-meta {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.emergency-card-title {
-  font-family: var(--font);
-  font-size: var(--text-sub3);
-  font-weight: var(--weight-bold);
-  line-height: 21px;
-  color: var(--blue);
-}
-
-.emergency-card-text {
-  font-size: var(--text-body);
-  font-weight: var(--weight-regular);
-  line-height: 21px;
-  color: var(--grey);
-}
-
-.emergency-card-chevron,
-.next-activity-chevron {
-  display: flex;
-  flex-shrink: 0;
-  color: var(--blue);
 }
 
 /* Care information page */
@@ -2905,15 +2702,6 @@ a.danger-btn {
 }
 
 /* Account panel on the Profile page */
-.secondary-grid > .account-slot {
-  display: contents;
-}
-
-.account-slot-wide {
-  margin-top: 20px;
-  max-width: 480px;
-}
-
 .account-panel > * {
   margin: 0;
 }
@@ -3172,17 +2960,6 @@ a.danger-btn {
 }
 
 /* ---------- Care log (SI-28): completed tasks with their care details ---------- */
-
-.care-log-card {
-  padding: 4px 16px;
-}
-
-/* Entries are already tinted tiles; in a panel they sit on the panel itself
-   (same as the parent home care log) instead of a tile-in-a-tile. */
-.panel .care-log-card {
-  background: transparent;
-  padding: 0;
-}
 
 .care-log-list,
 .care-log-entries {
@@ -3870,8 +3647,7 @@ a.danger-btn {
   gap: 16px;
 }
 
-.session-entry-form .tag-picker[hidden],
-.session-entry-child[hidden] {
+.session-entry-form .tag-picker[hidden] {
   display: none;
 }
 
@@ -3986,14 +3762,6 @@ a.danger-btn {
   line-height: 21px;
 }
 
-.session-entry-child {
-  margin: 0;
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub2);
-  font-weight: var(--weight-bold);
-}
-
 .session-entry-clock {
   display: flex;
   align-items: center;
@@ -4004,12 +3772,6 @@ a.danger-btn {
   border-radius: var(--radius);
   background: var(--cloud);
   color: var(--blue);
-}
-
-.session-entry-now {
-  font-size: 0.9375rem;
-  font-weight: var(--weight-semibold);
-  line-height: 22px;
 }
 
 .session-entry-pill {
@@ -4232,14 +3994,6 @@ body:not([data-role="parent"]) .gallery-list {
     right: 16px;
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
-}
-
-.gallery-preview-frame {
-  height: 220px;
-}
-
-.gallery-preview-frame .photo-preview {
-  object-fit: contain;
 }
 
 /* SI-45: which family space is showing, for someone in more than one (js/auth.js). */
@@ -5069,69 +4823,6 @@ body[data-page="home"] .shift-status {
   color: var(--grey);
 }
 
-/* What's next (SI-69): one schedule row in a white card. */
-.next-activity-card {
-  padding: 4px;
-}
-
-.next-activity-item {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  padding: 8px;
-  text-align: left;
-  border-radius: var(--radius-sm);
-  transition: background 0.15s ease;
-}
-
-.next-activity-item:hover {
-  background: var(--surface);
-}
-
-.next-activity-item:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.next-activity-time {
-  flex-shrink: 0;
-  width: 56px;
-  font-family: var(--font);
-  font-size: var(--text-body);
-  font-weight: var(--weight-bold);
-  line-height: 21px;
-  color: var(--blue);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.next-activity-body {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.next-activity-title {
-  font-family: var(--font);
-  font-size: var(--text-body);
-  font-weight: var(--weight-bold);
-  line-height: 21px;
-  color: var(--blue);
-}
-
-.next-activity-detail {
-  overflow: hidden;
-  font-size: var(--text-body);
-  line-height: 21px;
-  color: var(--grey);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.next-activity-card .empty-state,
 .checklist-panel .empty-state {
   padding: 20px 12px;
 }
@@ -5413,10 +5104,6 @@ body[data-page="home"] .call-btn img {
 }
 
 /* Good to Know (SI-73): white tiles, glyph over a Poppins label. */
-body[data-page="home"] .know-grid {
-  gap: 8px;
-}
-
 body[data-page="home"] .know-tile {
   flex-direction: column;
   gap: 8px;
@@ -6452,51 +6139,6 @@ body[data-page="info"] .info-content > .panel:not(:has(.panel-title)) {
 
 /* ---------- Photo surfaces (slice 4): Gallery (Figma 174:223), the add-photo and
    moment sheets, and the parent Album ---------- */
-
-/* The add-photo and moment dialogs: the same sheet language (r16, centred Poppins title). */
-.photo-sheet {
-  max-width: 380px;
-  padding: 20px;
-  border-radius: var(--radius-lg);
-}
-
-.photo-sheet .complete-heading {
-  font-family: var(--font);
-  font-size: var(--text-sub1);
-  line-height: 26px;
-  text-align: center;
-}
-
-.photo-sheet .moment-dialog-actions .photo-source-btn {
-  min-height: 40px;
-  border: 0;
-  background: none;
-  color: var(--accent-strong);
-  font-weight: var(--weight-semibold);
-}
-
-.photo-sheet .photo-upload-error {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--text-body);
-}
-
-.photo-sheet .photo-upload-error[hidden] {
-  display: none;
-}
-
-@media (max-width: 599px) {
-  .photo-sheet {
-    width: 100%;
-    max-width: none;
-    margin: auto 0 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    padding-bottom: calc(24px + env(safe-area-inset-bottom));
-  }
-}
 
 /* Gallery page */
 .gallery-head {
@@ -8646,8 +8288,7 @@ select.entry-input {
 
 /* Sitter Home and parent Today: the existing panels become bordered cards. */
 body[data-page="home"] .panel:not(.dev-tools),
-body[data-page="parent"] .panel:not(.dev-tools),
-body[data-page="home"] .emergency-card {
+body[data-page="parent"] .panel:not(.dev-tools) {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
@@ -10046,10 +9687,6 @@ body[data-page="profile"] .account-panel .danger-btn {
 }
 
 /* Home's quick view card (SI-96). */
-.allergy-quick-card {
-  padding: 12px 16px;
-}
-
 .allergy-quick-child {
   display: flex;
   flex-direction: column;
@@ -10080,10 +9717,6 @@ body[data-page="profile"] .account-panel .danger-btn {
   .schedule-panel .meal-allergies {
     margin-left: -80px;
   }
-}
-
-.allergy-quick-card p {
-  margin: 0;
 }
 
 /* The Schedule tab's list styles its own rows (li, p); keep them off the meal details. */
@@ -10316,6 +9949,12 @@ body.parent-album #photos-fold > summary {
 @media (min-width: 768px) {
   body[data-page="home"] .page-main {
     display: flex;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  /* The parent's Home uses the same centred column as the sitter's. */
+  body[data-page="parent"] .parent-main {
     max-width: 720px;
     margin: 0 auto;
   }

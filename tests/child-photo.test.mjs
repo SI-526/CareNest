@@ -60,3 +60,31 @@ test("demoSrc and nameAttr: only what the demo data names, and nothing outside t
     delete globalThis.CareNestDemo;
   }
 });
+
+test("removeChildFolder: removes the listed folder plus the row's path, and says how many", async () => {
+  const removed = [];
+  const fake = (listed, listThrows) => ({
+    storage: {
+      from: () => ({
+        list: async () => {
+          if (listThrows) throw new Error("offline");
+          return { data: listed.map((name) => ({ name })) };
+        },
+        remove: async (paths) => {
+          removed.push(...paths);
+          return { data: paths };
+        },
+      }),
+    },
+  });
+  const own = `${HH}/${KID}/${FILE}.jpg`;
+  const older = "fedcba98-7654-4321-8fed-cba987654321.jpg";
+  assert.equal(await photos.removeChildFolder(fake([`${FILE}.jpg`, older]), HH, { id: KID, photoPath: own }), 2);
+  assert.deepEqual(removed.sort(), [own, `${HH}/${KID}/${older}`].sort());
+  // No photo and an empty folder: nothing to remove, so 0 (the page then keeps its plain error).
+  assert.equal(await photos.removeChildFolder(fake([]), HH, { id: KID, photoPath: null }), 0);
+  // Listing fails: the row's own path still goes.
+  removed.length = 0;
+  assert.equal(await photos.removeChildFolder(fake([], true), HH, { id: KID, photoPath: own }), 1);
+  assert.deepEqual(removed, [own]);
+});
