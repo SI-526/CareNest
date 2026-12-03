@@ -44,11 +44,6 @@
             </div>
             <span class="status-pill" id="day-status-pill"></span>
           </div>
-          <div class="day-progress-row">
-            <span class="day-progress-label" id="day-progress-label">Schedule</span>
-            <span class="day-progress-count" id="day-progress-count"></span>
-          </div>
-          <progress class="day-progress" id="day-progress" max="1" value="0" aria-labelledby="day-progress-label day-progress-count"></progress>
           <div class="shift-actions parent-shift-actions">
             <button type="button" class="photo-source-btn shift-btn" id="parent-end-shift" hidden>End shift</button>
             <button type="button" class="photo-source-btn shift-btn" id="parent-reopen-shift" hidden>Reopen shift</button>
@@ -81,12 +76,10 @@
           <p class="form-error" id="day-notes-write-error" role="alert" hidden></p>
         </section>
 
-        <!-- The sitter's "Today's Schedule" rows (js/app.js renderSchedule), read-only for a parent:
-             rows open to the same notes, and "Mark done" (no photo) shows during a live shift. -->
-        <section class="panel checklist-panel parent-schedule" id="parent-schedule" aria-labelledby="checklist-heading">
+        <!-- Today's Schedule, the same read-only list as the sitter's Home (js/app.js). -->
+        <section class="panel checklist-panel" id="checklist" aria-labelledby="checklist-heading">
           <div class="panel-header">
             <h2 class="panel-title" id="checklist-heading">Today’s Schedule</h2>
-            <p class="panel-meta" id="checklist-count" hidden></p>
           </div>
           <div class="card">
             <ul class="schedule-list" id="schedule-list"></ul>

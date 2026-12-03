@@ -434,7 +434,7 @@ button {
    (parent.html#album) would still show the Today-only panels. Scoped to those on purpose:
    other pages have panels marked hidden that their scripts never unhide. */
 #important-today[hidden],
-#parent-schedule[hidden],
+body[data-page="parent"] #checklist[hidden],
 #parent-care-log[hidden],
 body[data-page="parent"] #contacts[hidden],
 body[data-page="parent"] #todo-panel[hidden] {
@@ -851,15 +851,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   .schedule-sheet .schedule-details-header { top: 0; margin: 0 -16px 24px; }
 }
 
-.panel-meta {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-  white-space: nowrap;
-}
-
 .panel-link {
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
@@ -893,164 +884,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   background: var(--surface);
   border: 0;
   box-shadow: none;
-}
-
-/* Schedule */
-.schedule-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.schedule-item-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.schedule-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  padding: 4px 0;
-  text-align: left;
-  border-radius: var(--radius-sm);
-  transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-
-.schedule-item:hover,
-.schedule-item:focus-visible {
-  background: var(--surface);
-  outline: none;
-}
-
-.schedule-item:focus-visible {
-  box-shadow: 0 0 0 2px var(--focus);
-}
-
-.schedule-row.is-completed .schedule-title,
-.schedule-row.is-completed .schedule-time {
-  opacity: 0.55;
-}
-
-.schedule-time {
-  flex-shrink: 0;
-  width: 56px;
-  padding-top: 2px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.schedule-body {
-  flex: 1;
-  min-width: 0;
-  margin-left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.schedule-trailing {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.schedule-title {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
-}
-
-.schedule-detail {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);
-  color: var(--grey);
-}
-
-.schedule-location {
-  display: flex;
-  gap: 4px;
-  align-items: flex-start;
-}
-
-.schedule-location img {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.schedule-location p {
-  margin: 0;
-  font-style: italic;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);
-  color: var(--grey);
-}
-
-.schedule-check {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  gap: 8px;
-}
-
-.check-icon,
-.check-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-}
-
-.check-btn {
-  opacity: 0.35;
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-
-.check-btn:hover,
-.check-btn:focus-visible {
-  opacity: 1;
-  transform: scale(1.06);
-}
-
-.check-btn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 50%;
-}
-
-.check-icon img,
-.check-btn img {
-  width: 24px;
-  height: 24px;
-}
-
-.schedule-divider {
-  height: 1px;
-  background: var(--line);
-  margin: 8px;
-  border: none;
 }
 
 /* Contacts */
@@ -1361,75 +1194,9 @@ body[data-page="parent"] #todo-panel[hidden] {
 }
 
 /* Modal */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: var(--overlay);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
-}
-
-.modal-overlay.is-open {
-  opacity: 1;
-  visibility: visible;
-}
-
-.modal {
-  width: 100%;
-  max-width: 360px;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  background: var(--card);
-  border-radius: var(--radius);
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  transform: translateY(12px);
-  transition: transform 0.2s ease;
-}
-
-.modal-overlay.is-open .modal {
-  transform: translateY(0);
-}
-
-.modal-summary {
-  background: var(--surface);
-  border-radius: var(--radius);
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.modal-summary-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-}
-
-.modal-summary h2 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
-}
 
 .modal-location[hidden],
-.modal-detail[hidden],
-.modal-care[hidden],
-.modal-photo[hidden] {
+.modal-detail[hidden] {
   display: none !important;
 }
 
@@ -1463,14 +1230,7 @@ body[data-page="parent"] #todo-panel[hidden] {
   color: var(--grey);
 }
 
-.modal .care-note {
-  margin-top: 0;
-}
-
-/* Complete / photo submit modal */
-.complete-modal {
-  gap: 16px;
-}
+/* Dialog headings, outline buttons, upload errors and note fields (dialogs and the Log Care form) */
 
 .complete-heading {
   margin: 0;
@@ -1478,55 +1238,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
   color: var(--blue);
-}
-
-.complete-task-summary {
-  gap: 6px;
-}
-
-.complete-task-time {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-}
-
-.complete-task-title {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
-}
-
-.complete-task-detail {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);
-  color: #8c8c8c;
-}
-
-.complete-task-detail:empty {
-  display: none;
-}
-
-.photo-upload {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.photo-source-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.photo-source-actions[hidden],
-.photo-preview-frame[hidden] {
-  display: none !important;
 }
 
 .photo-source-btn {
@@ -1559,23 +1270,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--focus);
 }
 
-.photo-preview-frame {
-  position: relative;
-  width: 100%;
-  height: 160px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: #111820;
-  overflow: hidden;
-}
-
-.photo-preview {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.photo-preview[hidden],
 .photo-upload-error[hidden] {
   display: none !important;
 }
@@ -1585,14 +1279,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   color: #b42318;
-}
-
-.complete-note-label {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
 }
 
 .complete-note {
@@ -1647,66 +1333,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-}
-
-/* Submitted photo thumbnail on a completed schedule item */
-.photo-thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--surface);
-  flex-shrink: 0;
-}
-
-.photo-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.submitted-photo-frame {
-  width: 100%;
-  height: 160px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.submitted-photo {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.submitted-note {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.submitted-note[hidden] {
-  display: none !important;
-}
-
-.submitted-note-text {
-  margin: 0;
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-normal);
-  color: var(--grey);
-}
-
-body.modal-open {
-  overflow: hidden;
 }
 
 @media (min-width: 768px) {
@@ -1943,12 +1569,6 @@ body.modal-open {
 
 .locked-note[hidden] {
   display: none;
-}
-
-.check-btn:disabled {
-  opacity: 0.15;
-  cursor: not-allowed;
-  transform: none;
 }
 
 .danger-btn {
@@ -2575,44 +2195,6 @@ body.modal-open {
 .status-pill.is-ended {
   background: var(--tag-alert);
   color: var(--danger);
-}
-
-.day-progress-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.day-progress-count {
-  color: var(--grey);
-}
-
-.day-progress {
-  width: 100%;
-  height: 8px;
-  border: 0;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(0, 61, 102, 0.12);
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.day-progress::-webkit-progress-bar {
-  background: rgba(0, 61, 102, 0.12);
-  border-radius: 999px;
-}
-
-.day-progress::-webkit-progress-value {
-  background: var(--blue);
-  border-radius: 999px;
-}
-
-.day-progress::-moz-progress-bar {
-  background: var(--blue);
-  border-radius: 999px;
 }
 
 /* Photo feed */
@@ -3303,9 +2885,7 @@ a.danger-btn {
 }
 
 .shift-actions [hidden],
-.shift-history[hidden],
-.check-meta[hidden],
-.uncheck-btn[hidden] {
+.shift-history[hidden] {
   display: none;
 }
 
@@ -3322,7 +2902,6 @@ a.danger-btn {
   color: var(--grey);
 }
 
-.check-meta,
 .schedule-check-meta {
   display: flex;
   flex-wrap: wrap;
@@ -3351,12 +2930,6 @@ a.danger-btn {
   font-style: italic;
 }
 
-.uncheck-btn {
-  width: auto;
-  align-self: flex-start;
-  padding: 8px 16px;
-}
-
 /* ---------- Parent home (T3b-2): shift state, schedule check-off, removal ---------- */
 
 .status-pill.is-reopened {
@@ -3375,11 +2948,6 @@ a.danger-btn {
 
 .parent-shift-actions:not(:has(button:not([hidden]))) {
   display: none;
-}
-
-.parent-task-btn {
-  width: auto;
-  padding: 6px 14px;
 }
 
 .feed-remove {
@@ -3561,191 +3129,19 @@ a.danger-btn {
   color: var(--grey);
 }
 
-/* Child strip in the log modal (index.html) */
-.care-log-strip-kids {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.care-log-avatar {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 2px var(--line-strong);
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
-}
-
-.care-log-avatar--sm {
-  width: 40px;
-  height: 40px;
-  font-size: var(--text-sm);
-}
-
-.care-log-shift {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
-  line-height: 16px;
-  color: var(--blue);
-}
-
-.care-log-shift .care-log-icon {
-  color: var(--accent-strong);
-}
-
-.care-log-modal-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.care-log-modal-section[hidden],
-.care-log-field[hidden],
 .care-log-form button[hidden],
-.care-log-form .tag-picker[hidden],
-.care-log-strip[hidden],
-.care-log-allergy[hidden] {
+.care-log-form .tag-picker[hidden] {
   display: none;
 }
 
-.care-log-modal-section .care-log-add {
-  align-self: flex-start;
-}
-
-.care-log-form,
-.care-log-field {
+.care-log-form {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.care-log-field {
-  gap: 8px;
-}
+/* Log Care Activity form (Figma 303:1139) */
 
-.care-log-oz {
-  max-width: 140px;
-}
-
-/* Log Care Activity form (#log-modal, Figma 303:1139) */
-.care-log-sheet-head {
-  display: grid;
-  grid-template-columns: 64px 1fr 64px;
-  align-items: center;
-  gap: 8px;
-}
-
-.care-log-sheet-head .complete-heading {
-  text-align: center;
-  font-family: var(--font);
-  font-size: var(--text-lg);
-}
-
-.care-log-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent-strong);
-  color: #ffffff;
-  cursor: pointer;
-}
-
-.care-log-head-save {
-  justify-self: end;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--accent-strong);
-  color: #ffffff;
-  font-family: var(--font);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.care-log-close:focus-visible,
-.care-log-head-save:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
-}
-
-.care-log-head-save:hover:not(:disabled) {
-  background: var(--accent-hover); color: var(--blue);
-}
-
-.care-log-head-save:disabled {
-  opacity: 0.6;
-}
-
-.care-log-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--card);
-}
-
-.care-log-strip-kids li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.care-log-strip-name {
-  font-family: var(--font);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--blue);
-}
-
-.care-log-age-chip {
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: var(--cloud);
-  font-size: var(--text-xs);
-  color: var(--grey);
-}
-
-.care-log-strip-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.care-log-live-pill {
-  flex: none;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--blue);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
-}
-
-.care-log-legend,
 .care-log-label-row {
   display: flex;
   align-items: baseline;
@@ -3760,17 +3156,9 @@ a.danger-btn {
   margin-bottom: 0;
 }
 
-.care-log-sheet .complete-note-label {
-  font-weight: var(--weight-semibold);
-}
-
 .care-log-hint {
   font-size: var(--text-xs);
   color: var(--grey);
-}
-
-.care-log-hint--required {
-  color: var(--accent-strong);
 }
 
 .care-log-tiles {
@@ -3817,68 +3205,6 @@ a.danger-btn {
   color: #ffffff;
 }
 
-.care-log-allergy {
-  display: flex;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--severe);
-  border-radius: var(--radius-sm);
-  background: var(--danger-soft);
-}
-
-.care-log-allergy-icon {
-  flex: none;
-  color: var(--danger);
-}
-
-.care-log-allergy-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 4px;
-  font-family: var(--font);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--blue);
-}
-
-.care-log-severe {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--severe);
-  color: var(--danger);
-  font-family: var(--font-body);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.care-log-allergy-text {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-}
-
-.care-log-amounts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.care-log-amounts .tag-option span {
-  justify-content: center;
-  width: 100%;
-  min-height: 44px;
-}
-
-.care-log-sheet #log-note {
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--cloud);
-  font-size: var(--text-base);
-}
-
 .care-log-submit {
   display: inline-flex;
   align-items: center;
@@ -3898,27 +3224,6 @@ a.danger-btn {
   font-size: 0.6875rem;
   color: var(--grey);
   text-align: center;
-}
-
-/* Phones: the form is a full-height sheet (Figma 303:1139). */
-@media (max-width: 599px) {
-  #log-modal {
-    padding: 0;
-    align-items: stretch;
-  }
-
-  #log-modal .care-log-sheet {
-    max-width: none;
-    max-height: none;
-    height: 100%;
-    border-radius: 0;
-    padding: 16px 16px 24px;
-  }
-}
-
-/* Visible at once on open (the fade stays) so focus can move into the dialog synchronously. */
-#log-modal.is-open {
-  transition: opacity 0.2s ease;
 }
 
 /* ---------- Care Log page (care-log.html, SI-63): Figma 303:634 / 421:920 ---------- */
@@ -4318,13 +3623,10 @@ a.danger-btn {
   display: none;
 }
 
-/* ---------- Log Care forms: the page's New entry (#new) and the Home #log-modal ----------
+/* ---------- Log Care form: the page's New entry (#new) ----------
    Figma 421:1058 / 421:1282 on a Cloud page: choice tiles (white r16, a 30px Navy icon
    circle; the chosen one Navy with an Aqua circle), the fields in one white r16 panel
    split by hairlines, and a Teal Log Activity button with the shared-timeline footnote. */
-.session-entry-top .care-log-head-save {
-  min-width: 52px;
-}
 
 .session-entry-top.top-nav {
   grid-template-columns: 52px minmax(0, 1fr) 52px;
@@ -4355,23 +3657,9 @@ a.danger-btn {
   border: 0;
 }
 
-.care-log-form .care-log-legend > .complete-note-label {
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub1);
-  font-weight: var(--weight-bold);
-  line-height: 26px;
-}
-
 .care-log-form .care-log-hint {
   color: var(--grey);
   font-size: var(--text-caption);
-}
-
-.care-log-form .care-log-hint--required {
-  color: var(--blue);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-semibold);
 }
 
 .care-log-form .care-log-tiles {
@@ -4448,26 +3736,6 @@ a.danger-btn {
   border-top: 1px solid var(--line);
 }
 
-.care-log-panel > .care-log-allergy:not([hidden]) {
-  margin: 16px 0 0;
-  padding: 14px;
-  border-top: 1px solid var(--severe);
-}
-
-.care-log-panel > .care-log-allergy:not([hidden]) + * {
-  border-top: 0;
-}
-
-.care-log-panel .complete-note-label,
-.care-log-panel legend.complete-note-label {
-  margin: 0 0 10px;
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub2);
-  font-weight: var(--weight-bold);
-  line-height: 21px;
-}
-
 .care-log-panel legend {
   float: left;
   width: 100%;
@@ -4481,12 +3749,7 @@ a.danger-btn {
   margin-bottom: 10px;
 }
 
-.care-log-panel .care-log-label-row .complete-note-label {
-  margin: 0;
-}
-
-.care-log-panel .complete-note,
-.care-log-sheet #log-note {
+.care-log-panel .complete-note {
   width: 100%;
   min-height: 86px;
   padding: 12px;
@@ -4572,51 +3835,10 @@ a.danger-btn {
   outline-offset: 2px;
 }
 
-/* #log-modal: the same form in a sheet on Cloud. */
-#log-modal .care-log-sheet {
-  max-width: 440px;
-  gap: 16px;
-  padding: 16px 16px 24px;
-  background: var(--cloud);
-}
-
-#log-modal .care-log-sheet-head {
-  grid-template-columns: 52px minmax(0, 1fr) 52px;
-  margin: -16px -16px 0;
-  padding: 14px 16px;
-  background: var(--card);
-  box-shadow: var(--shadow-topnav);
-}
-
-#log-modal .care-log-sheet-head .complete-heading {
-  margin: 0;
-  color: var(--blue);
-  font-size: var(--text-sub1);
-  line-height: 26px;
-}
-
-#log-modal .care-log-close {
-  width: 28px;
-  height: 28px;
-  background: none;
-}
-
-#log-modal .care-log-strip,
-#log-modal .complete-task-summary {
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--card);
-}
-
-#log-modal .care-log-tile .care-log-tile-icon svg,
 .session-log-dot svg,
 .care-log-dot svg {
   width: 20px;
   height: 20px;
-}
-
-#log-modal [data-log-skip] {
-  margin-top: -8px;
 }
 
 /* Narrow phones: the six-item parent bar still fits; items share the width. */
@@ -4890,6 +4112,11 @@ body[data-page="children"]:has(.children-header--detail) {
 
   .children-back {
     left: 8px;
+  }
+
+  /* Same height as the other Back-button bars (.top-nav: 62px, the title 18px down). */
+  .children-header--detail {
+    padding: 18px 16px;
   }
 }
 
@@ -5600,105 +4827,174 @@ body[data-page="home"] .shift-status {
   padding: 20px 12px;
 }
 
-/* Checklist (SI-71): Figma "Today's Schedule" rows, 56px Poppins time column, 24px gap,
-   #C8C8C8 rules. Also used on the sitter's Schedule page. */
+/* Today's Schedule on Home (Figma 153:5): a plain list. Time in its own column, the title, one
+   grey line of notes or the place, and a rule between rows. Read only: nothing is checked off
+   here. Each row opens to the parent's instructions. The next activity's time is Teal with
+   "Next" under it; times already gone by are grey. */
 #checklist .card {
-  padding: 16px 12px;
+  padding: 4px 16px;
 }
 
-#checklist .schedule-item {
-  gap: 0;
-  padding: 4px 0;
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-#checklist .schedule-time {
-  width: 56px;
-  padding-top: 0;
+.schedule-row + .schedule-row {
+  border-top: 1px solid var(--divider);
+}
+
+.schedule-item {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 20px;
+  column-gap: 16px;
+  align-items: start;
+  width: 100%;
+  padding: 12px 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.schedule-item:hover .schedule-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.schedule-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.schedule-time {
+  display: flex;
+  flex-direction: column;
+  color: var(--blue);
   font-family: var(--font);
   font-size: var(--text-body);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   line-height: 21px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-#checklist .schedule-body {
-  margin-left: 24px;
-  gap: 8px;
+.schedule-next-note {
+  color: var(--accent-strong);
+  font-family: var(--font-body);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 18px;
 }
 
-#checklist .schedule-title {
+.schedule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-title {
+  color: var(--blue);
   font-family: var(--font);
   font-size: var(--text-body);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   line-height: 21px;
 }
 
-#checklist .schedule-detail,
-#checklist .schedule-location p {
-  font-size: var(--text-body);
-  line-height: 21px;
+.schedule-summary {
+  display: block;
+  min-width: 0;
 }
 
-#checklist .schedule-divider {
-  margin: 8px;
-  background: var(--divider);
-}
-
-#checklist .panel-meta {
+.schedule-detail,
+.schedule-location {
+  margin: 0;
   color: var(--grey);
   font-size: var(--text-caption);
   line-height: 18px;
 }
 
-/* SI-98: Home's schedule in time order. The next activity is tinted with a "Next" tag (not colour
-   alone), past ones are muted, and each row opens to the parent's instructions. */
-#checklist .schedule-row.is-next .schedule-item-wrap {
-  margin: 0 -8px;
-  padding: 4px 8px;
-  width: calc(100% + 16px);
-  background: var(--accent-soft);
-  border-radius: var(--radius-sm);
-  box-shadow: inset 3px 0 0 var(--accent-strong);
+.schedule-location {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
 }
 
-#checklist .schedule-row.is-next .schedule-item:hover,
-#checklist .schedule-row.is-next .schedule-item:focus-visible {
-  background: transparent;
-}
-
-.schedule-next-tag {
-  align-self: flex-start;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--accent-strong);
-  color: #fff;
-  font-size: var(--text-caption);
-  font-weight: var(--weight-bold);
-  line-height: 18px;
-}
-
-#checklist .schedule-row.is-past .schedule-time,
-#checklist .schedule-row.is-past .schedule-title,
-#checklist .schedule-row.is-past .schedule-summary {
-  opacity: 0.55;
-}
-
-#checklist .schedule-row.is-open .schedule-summary:not(.has-notes) {
-  display: none;
+.schedule-location img {
+  flex-shrink: 0;
+  margin-top: 2px;
+  opacity: 0.7;
 }
 
 /* Notes preview on one line while closed; the open row shows them in full (no panel repeat). */
-#checklist .schedule-summary.has-notes .schedule-detail {
+.schedule-summary.has-notes .schedule-detail {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#checklist .schedule-row.is-open .schedule-summary.has-notes .schedule-detail {
+.schedule-row.is-open .schedule-summary.has-notes .schedule-detail {
   white-space: normal;
 }
 
-#checklist .schedule-row.is-open .schedule-summary.has-notes {
-  opacity: 1;
+.schedule-row.is-open .schedule-summary:not(.has-notes) {
+  display: none;
+}
+
+/* The allergy note reads as a line of text here, not a tag: the row stays quiet. */
+#checklist .schedule-meal-tag {
+  display: block;
+  margin-top: 2px;
+}
+
+#checklist .schedule-meal-tag .meal-allergy-tag {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  font-weight: var(--weight-medium);
+}
+
+#checklist .schedule-meal-tag .meal-allergy-tag .cn-icon {
+  width: 14px;
+  height: 14px;
+}
+
+#checklist .schedule-chevron {
+  width: 20px;
+  height: 21px;
+  color: var(--grey);
+}
+
+/* The current block: a soft Bg Teal fill with rounded corners, no side stripe. The fill reaches
+   8px past the text on each side, and the rules above and below it give way to the fill. */
+#checklist .schedule-row.is-next {
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-top-color: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+#checklist .schedule-row.is-next + .schedule-row {
+  border-top-color: transparent;
+}
+
+#checklist .schedule-row.is-next .schedule-time {
+  color: var(--accent-strong);
+}
+
+/* The meal details box is Bg Teal too: white inside the highlighted row so it still reads. */
+#checklist .schedule-row.is-next .meal-allergies {
+  background: var(--card);
+}
+
+/* Activities whose time has gone by are greyed out (the open instructions stay readable). */
+#checklist .schedule-row.is-past .schedule-time,
+#checklist .schedule-row.is-past .schedule-body {
+  opacity: 0.55;
 }
 
 /* Nothing left to add below the notes: no empty gap under the row. */
@@ -5725,7 +5021,7 @@ body[data-page="home"] .shift-status {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 8px 0 4px 80px;
+  margin: -4px 36px 12px 80px;
   color: var(--grey);
   font-size: var(--text-body);
   line-height: 21px;
@@ -5763,22 +5059,6 @@ body[data-page="home"] .shift-status {
 
 .schedule-panel-empty {
   font-style: italic;
-}
-
-.schedule-more {
-  align-self: flex-start;
-  color: var(--accent-strong);
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  line-height: 21px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.schedule-more:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5854,18 +5134,8 @@ body[data-page="parent"] .day-status-title {
   line-height: 21px;
 }
 
-body[data-page="parent"] .day-status .shift-status,
-body[data-page="parent"] .day-progress-row {
+body[data-page="parent"] .day-status .shift-status {
   font-size: var(--text-body);
-}
-
-body[data-page="parent"] .day-progress {
-  height: 6px;
-  background: var(--line);
-}
-
-body[data-page="parent"] .day-progress::-webkit-progress-bar {
-  background: var(--line);
 }
 
 /* Photos sits in a card like Care log: the title inside, the empty note flat on that card. */
@@ -6201,28 +5471,12 @@ body[data-page="profile"] .secondary-main {
   display: none;
 }
 
-.profile-subview-head {
-  gap: 8px;
-}
-
-/* A 44px tap target round the 28px Back arrow, the arrow lined up with the cards' edge. */
-.profile-subview-head .back-btn {
-  width: 44px;
-  height: 44px;
-  margin-left: -8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.profile-subview-head h1 {
-  margin: 0;
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub1);
-  line-height: 26px;
-  font-weight: var(--weight-bold);
+/* Profile's sub-views use the same title bar as every page with a Back button (.top-nav: a
+   white bar, the 28px arrow on the left, the title centred in Poppins Bold 18). */
+@media (max-width: 767px) {
+  .profile-subview-head.top-nav {
+    margin-top: -24px;
+  }
 }
 
 /* The heading takes focus when the sub-view opens (for screen readers); it is not a control. */
@@ -6883,102 +6137,8 @@ body[data-page="info"] .info-content > .panel:not(:has(.panel-title)) {
   padding: 8px;
 }
 
-/* ---------- Photo surfaces (slice 4): Gallery (Figma 174:223), the task photo update
-   (5:417, 76:167), the add-photo and moment sheets, and the parent Album ---------- */
-
-/* Task photo update (#complete-modal): white r10 card, Poppins heading, white task box,
-   Navy-outlined photo and note, a Teal Send. */
-#complete-modal .complete-modal {
-  max-width: 340px;
-  gap: 14px;
-  padding: 25px;
-}
-
-#complete-modal .complete-heading {
-  max-width: 230px;
-  font-family: var(--font);
-  font-size: var(--text-sub2);
-  line-height: 24px;
-}
-
-#complete-modal .complete-task-summary {
-  gap: 6px;
-  padding: 10px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--section);
-}
-
-#complete-modal .complete-task-time {
-  font-family: var(--font);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-}
-
-#complete-modal .complete-task-title {
-  font-family: var(--font);
-  font-size: var(--text-sub3);
-}
-
-#complete-modal .complete-task-detail {
-  font-family: var(--font);
-  font-size: var(--text-caption);
-}
-
-#complete-modal .photo-preview-frame {
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--cloud);
-}
-
-#complete-modal #complete-photo-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-#complete-modal .photo-source-btn {
-  min-height: 40px;
-  border-color: var(--blue);
-  border-radius: var(--radius);
-  font-size: var(--text-body);
-}
-
-#complete-modal .tag-picker .complete-note-label,
-#complete-modal label.complete-note-label {
-  font-family: var(--font);
-  font-size: var(--text-sub3);
-  font-weight: var(--weight-bold);
-  color: var(--blue);
-}
-
-#complete-modal .tag-options {
-  gap: 6px;
-}
-
-#complete-modal .tag-option span {
-  min-height: 32px;
-  padding: 4px 12px;
-  border-color: var(--line);
-  font-size: var(--text-caption);
-}
-
-#complete-modal .complete-note {
-  min-height: 68px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-}
-
-#complete-modal #complete-send-btn {
-  min-height: 40px;
-  border-radius: var(--radius);
-  background: var(--accent-strong);
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-}
-
-#complete-modal #complete-send-btn:hover:not(:disabled) {
-  background: var(--accent-hover); color: var(--blue);
-}
+/* ---------- Photo surfaces (slice 4): Gallery (Figma 174:223), the add-photo and
+   moment sheets, and the parent Album ---------- */
 
 /* Gallery page */
 .gallery-head {
@@ -8178,9 +7338,29 @@ body.parent-album .parent-header .parent-title {
    Care Log home (Figma 2065:977): "Your current sit", a white card with the Active sit tag, the
    family, one row per child (opens their care log), and an outlined "View photo album". */
 /* No back button on the Care Log home: the title spans the bar, centred. */
-.care-hub-top h1 {
-  grid-column: 1 / -1;
+/* The Care Log tab's title bar matches Schedule and Children (Figma 2065:977, 238:687,
+   210:155): one row, Poppins Bold 24 / 31.6. It has no back button, so no side columns. */
+.care-hub-top.top-nav {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.care-hub-top.top-nav::after {
+  content: none;
+}
+
+.top-nav.care-hub-top h1 {
+  font-size: 24px;
+  line-height: 31.6px;
   text-align: center;
+}
+
+/* Wide screens: a plain title on the page, like Schedule and Children, not a white card. */
+@media (min-width: 768px) {
+  .care-hub-top.top-nav {
+    margin-top: 0;
+    padding: 28px 16px 4px;
+    background: transparent;
+  }
 }
 
 .care-hub {
@@ -9116,6 +8296,7 @@ body[data-page="parent"] .panel:not(.dev-tools) {
 body[data-page="home"] .panel:not(.dev-tools) > .panel-header,
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-header,
 body[data-page="home"] #checklist > .panel-header,
+body[data-page="parent"] #checklist > .panel-header,
 body[data-page="home"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden),
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden) {
   align-items: center;
@@ -9127,6 +8308,7 @@ body[data-page="parent"] .panel:not(.dev-tools) > .panel-title:not(.visually-hid
 body[data-page="home"] .panel:not(.dev-tools) > .panel-header .panel-title,
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-header .panel-title,
 body[data-page="home"] #checklist > .panel-header .panel-title,
+body[data-page="parent"] #checklist > .panel-header .panel-title,
 body[data-page="home"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden),
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden) {
   font-size: var(--text-sub1);

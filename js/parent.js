@@ -1,8 +1,6 @@
-// Parent home (parent.html): today's shift at a glance (status, progress, end/reopen), a live feed
-// of this shift's proofs and moments (with any replies already written under a photo, read-only: new
-// replies went away with Messages, SI-66), saving photos, removing photos, and an album of saved
-// photos. Today's Schedule and its no-photo "Mark done" are drawn by js/app.js (renderSchedule), so
-// the rows match the sitter's Home.
+// Parent home (parent.html): today's shift at a glance (status, end/reopen), a live feed of this shift's proofs and moments (with any replies already
+// written under a photo, read-only: new replies went away with Messages, SI-66), saving photos,
+// removing photos, and an album of saved photos.
 // Data comes from js/shift-data.js (CareNestShift): Supabase when signed in, js/store.js in demo.
 // Realtime there refetches; this file diffs each new state to raise in-app alerts.
 (function () {
@@ -14,7 +12,7 @@
 
   function init(shift) {
     const data = window.CareNestData;
-    const { escapeHtml, announce, formatTime, shortTime, displayTimes } = ui;
+    const { escapeHtml, announce, formatTime, shortTime } = ui;
     // Read live: js/family-data.js replaces these when a parent's edits arrive (issue #11).
     const sitterName = () => data.babysitter.name;
     const childFirst = () => data.child.name.split(" ")[0];
@@ -213,7 +211,7 @@
       document.getElementById("day-status").hidden = view === "album";
       const notes = document.getElementById("important-today");
       if (notes) notes.hidden = view === "album";
-      document.getElementById("parent-schedule").hidden = view === "album";
+      document.getElementById("checklist").hidden = view === "album";
       document.getElementById("parent-care-log").hidden = view === "album";
       ["contacts", "todo-panel"].forEach((id) => {
         const el = document.getElementById(id);
@@ -281,30 +279,8 @@
         detail.textContent = historyLine(st);
       }
 
-      const { total, done } = progress(st);
-      document.getElementById("day-progress-count").textContent = `${done} of ${total} done`;
-      const bar = document.getElementById("day-progress");
-      bar.max = total || 1;
-      bar.value = done;
-
       endBtn.hidden = !st.active || shift.demo;
       reopenBtn.hidden = !st.canReopen || shift.demo;
-    }
-
-    // Today's tasks plus any archived task checked this shift (shown from its snapshot).
-    function scheduleRows(st) {
-      const rows = data.schedule.map((t) => ({ id: t.id, title: t.title, time: t.time || "", check: st.checks[t.id] || null }));
-      Object.values(st.checks).forEach((c) => {
-        if (!rows.some((r) => r.id === c.taskId)) {
-          rows.push({ id: c.taskId, title: c.snapshot.title, time: c.snapshot.time, check: c });
-        }
-      });
-      return rows;
-    }
-
-    function progress(st) {
-      const rows = st.visit && !st.canStart ? scheduleRows(st) : data.schedule;
-      return { total: rows.length, done: rows.filter((r) => r.check).length };
     }
 
     async function shiftAction(kind) {
@@ -312,8 +288,8 @@
       const ok = await auth.confirmDialog({
         title: ending ? "End this shift?" : "Reopen this shift?",
         body: ending
-          ? `${sitterName()} won't be able to add photos or check tasks until the shift is reopened.`
-          : `${sitterName()} can add photos and check tasks again. Everyone sees that it was reopened, and anything checked now is marked "Added after reopen".`,
+          ? `${sitterName()} won't be able to add photos until the shift is reopened.`
+          : `${sitterName()} can add photos again. Everyone sees that it was reopened.`,
         confirmLabel: ending ? "End shift" : "Reopen shift",
         danger: ending,
       });

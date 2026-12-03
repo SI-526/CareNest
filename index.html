@@ -95,13 +95,11 @@
             <p class="day-notes-status" id="day-notes-status">Loading today's notes…</p>
           </section>
 
-          <!-- The timed schedule with checks (ids keep the "checklist" names its JS uses). -->
+          <!-- Today's Schedule (Figma 153:5): the day's timed activities, read only. -->
           <section class="panel checklist-panel" id="checklist" aria-labelledby="checklist-heading">
             <div class="panel-header">
               <h2 class="panel-title" id="checklist-heading">Today’s Schedule</h2>
-              <p class="panel-meta" id="checklist-count" hidden></p>
             </div>
-            <p class="locked-note" id="schedule-locked" hidden></p>
             <div class="card">
               <ul class="schedule-list" id="schedule-list"></ul>
             </div>
@@ -111,84 +109,6 @@
           <section class="panel todo-panel" id="todo-panel" aria-labelledby="todo-heading"></section>
         </div>
       </main>
-    </div>
-
-    <div
-      class="modal-overlay"
-      id="log-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="log-modal-heading"
-      aria-hidden="true"
-    >
-      <div class="modal complete-modal care-log-sheet">
-        <div class="care-log-sheet-head">
-          <button type="button" class="care-log-close" data-close-log aria-label="Close without saving">
-            <img src="assets/icon-cancel.svg" alt="" width="28" height="28" />
-          </button>
-          <h2 class="complete-heading" id="log-modal-heading">Log Care Activity</h2>
-          <button type="submit" form="log-form" class="care-log-head-save" id="log-head-save">Save</button>
-        </div>
-
-        <div class="care-log-strip" data-log-child hidden></div>
-
-        <div class="modal-summary complete-task-summary">
-          <p class="complete-task-time" data-log-time></p>
-          <p class="complete-task-title" data-log-title></p>
-        </div>
-
-        <form class="care-log-form" id="log-form" novalidate>
-          <fieldset class="tag-picker">
-            <legend class="care-log-legend"><span class="complete-note-label">Activity Category</span><span class="care-log-hint care-log-hint--required">Required</span></legend>
-            <div class="tag-options care-log-tiles" data-log-categories></div>
-          </fieldset>
-
-          <div class="care-log-panel">
-          <div class="care-log-allergy" data-log-allergy role="note" hidden></div>
-
-          <fieldset class="tag-picker" data-log-meal hidden>
-            <legend class="complete-note-label">Portion Eaten</legend>
-            <div class="tag-options care-log-amounts">
-              <label class="tag-option"><input type="radio" name="log-amount" value="all" aria-describedby="log-error" /><span>All</span></label>
-              <label class="tag-option"><input type="radio" name="log-amount" value="most" /><span>Most</span></label>
-              <label class="tag-option"><input type="radio" name="log-amount" value="some" /><span>Some</span></label>
-              <label class="tag-option"><input type="radio" name="log-amount" value="none" /><span>None</span></label>
-            </div>
-          </fieldset>
-
-          <div class="care-log-field" data-log-bottle hidden>
-            <label class="complete-note-label" for="log-oz">How many ounces?</label>
-            <input
-              class="text-input care-log-oz"
-              type="number"
-              id="log-oz"
-              min="0.5"
-              max="16"
-              step="0.5"
-              inputmode="decimal"
-              aria-describedby="log-error"
-            />
-          </div>
-
-          <div class="care-log-field">
-            <div class="care-log-label-row">
-              <label class="complete-note-label" for="log-note" data-log-note-label>Caregiver Notes &amp; Details</label>
-              <span class="care-log-hint" data-log-note-hint>Required</span>
-            </div>
-            <textarea class="complete-note" id="log-note" rows="3" maxlength="1000" aria-describedby="log-error"></textarea>
-          </div>
-          </div>
-
-          <p class="form-error" id="log-error" role="alert" hidden></p>
-
-          <button type="submit" class="primary-btn care-log-submit" id="log-save">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>
-            <span id="log-save-text">Log Care Entry</span>
-          </button>
-          <button type="button" class="photo-source-btn" data-log-skip hidden>Skip</button>
-          <p class="care-log-foot">Saved entries appear directly in the family’s shared Care Log timeline.</p>
-        </form>
-      </div>
     </div>
 
     <dialog class="confirm-dialog" id="end-shift-dialog" aria-labelledby="end-shift-title" aria-describedby="end-shift-desc">
@@ -208,7 +128,7 @@
       <form method="dialog" class="confirm-dialog-body">
         <h2 class="complete-heading" id="reopen-shift-title">Reopen this shift?</h2>
         <p class="modal-detail" id="reopen-shift-desc">
-          The parent will be told the shift was reopened, and the shift history keeps when it ended. Anything you check off after reopening is labelled “Added after reopen”.
+          The parent will be told the shift was reopened, and the shift history keeps when it ended.
         </p>
         <div class="moment-dialog-actions">
           <button type="submit" class="photo-source-btn" value="cancel" autofocus>Keep it ended</button>
@@ -235,7 +155,6 @@
     <script src="js/shift-day.js"></script>
     <script src="js/next-activity.js"></script>
     <script src="js/emergency-fold.js"></script>
-    <script src="js/task-modals.js"></script>
     <script src="js/todo-edited.js"></script>
     <script src="js/checklist-tasks.js"></script>
     <script src="js/app.js"></script>

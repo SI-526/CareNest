@@ -106,6 +106,16 @@ Each item: what Figma shows, what the app does today, and what it would take.
     were done in slice 4 (below). The card edge uses the
     `#EDEDED` swatch, not the file's `#DFE0E9` variable (see Colors).
 
+- [x] **Page title bars** [238:687, 2065:977, 210:155, 303:634, 2117:1549, 421:1058]
+  - Figma: two kinds. A tab's page (Schedule, Care Log, Children) has a white bar with the title
+    centred in Poppins Bold 24 (66px tall on a phone). A page with a Back button (a child, one
+    child's Care Log, Log Care) has a white bar with the arrow on the left and the title centred
+    in Poppins Bold 18 (62px). Home and Profile have no title bar.
+  - App: now matches. The Care Log tab's title was 18px in a 72px bar; it is 24px in 66px like
+    Schedule and Children (and a plain title on wide screens, like them). Profile's sub-views
+    (Profile management, Notifications) use the same Back-button bar as every other detail page,
+    and a child's page bar is 62px like the rest.
+
 ## Children list
 
 - [x] **Every family on the Children list (alignment slice 5)** [210:155]
@@ -162,7 +172,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     Today's Schedule, Checklist.
   - App: now Current Shift, Emergency Contacts (the family's primary contact with its call
     button, "All contacts", or "No primary contact yet."), What's important today, Today's
-    Schedule (the timed tasks with checks and "x of y done", formerly titled Checklist), the
+    Schedule (the timed activities, read only; formerly titled Checklist), the
     Checklist, then only the localhost demo tools.
   - Round 2 (Home, 1 of 4): the cards not in the frame are gone. Allergies and Good to Know are
     on each child's page; What's next is the schedule's "Next" highlight; "If something goes
@@ -200,7 +210,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     name is typed), Cancel.
   - App: built as drawn, stored in `checklist_tasks` (live for both phones). The sheet is a centred
     dialog on wide screens. The sitter's Schedule no longer repeats the timed tasks with check
-    circles; timed tasks are checked off on Home's Today's Schedule.
+    circles, and Home's Today's Schedule is read only too: only the Checklist's to-dos are ticked.
   - Still different: (1) an optional Notes field in the sheet (from the approved plan; not in the
     frames), shown as a small grey line under the title; (2) that line also says who a to-do is
     for ("For Jack") when one child was picked, since the rows in Figma have no place for it;
