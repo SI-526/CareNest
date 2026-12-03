@@ -278,6 +278,18 @@
   // Profile tab (Figma 316:2252 / 316:2360): who is signed in, their contact details, and the
   // account settings list. Read-only; the sitter edits name and phone in the public-profile form
   // below, and a parent edits theirs on account.html (Profile management).
+  // The sign-in address under "Email address" (the same ctx.email account.html shows). The demo
+  // family has no account, so it shows a made-up address from the demo person's name on the
+  // reserved example.com domain (e.g. mary.ann.thomas@example.com), never a real one.
+  function accountEmail(ctx, isParent) {
+    if (ctx && ctx.demo) {
+      const name = isParent ? data.parentName : data.babysitter && data.babysitter.name;
+      const local = String(name || "").toLowerCase().normalize("NFD").replace(/[^a-z\s]/g, "").trim().split(/\s+/).filter(Boolean).join(".");
+      return `${local || (isParent ? "parent" : "sitter")}@example.com`;
+    }
+    return String((ctx && ctx.email) || "").trim();
+  }
+
   function profileSummary(ctx) {
     const isParent = Boolean(ctx && ctx.role === "parent");
     const profile = isParent ? null : (sitterProfileState && sitterProfileState.profile) || profileDefaults();
@@ -285,7 +297,7 @@
     const parentProfile = isParent && parentProfileState ? parentProfileState.profile : null;
     const name = String((isParent ? (parentProfile && parentProfile.name) || memberName : profile.name) || "").trim();
     const phone = String((isParent ? parentProfile && parentProfile.phone : profile.phone) || "").trim();
-    const email = String((ctx && ctx.email) || "").trim();
+    const email = accountEmail(ctx, isParent);
     const empty = !name && !phone;
     const avatar = empty
       ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/icon-account-circle.svg" alt=""></span>'

@@ -18,7 +18,11 @@ their sitter sees that phone on the Children page; the email is read-only), `inv
 `children`, `profile`, `gallery`, `info`, `food-allergies`) loads `js/auth.js`, which keeps the page hidden until it has checked the
 session: signed out goes to `signin.html`, no family space goes to `onboarding.html`, a parent's
 home is `parent.html`, a sitter's is `index.html`, and a page for the other role redirects to the
-right one. The Profile tab shows the signed-in account and signs out or deletes the account and its data. The children,
+right one. The Profile tab (`profile.html`, both roles, Figma 316:2252 / 316:2360) shows the signed-in account: name and
+role, Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
+(only with more than one family), Log out, and Delete my account and data (with a confirmation); a sitter's public profile form
+and Parent preview follow. In demo mode both buttons stay on the device: Log out ends the demo (as "Exit demo" does) and Delete
+resets this tab's sample data, and the email is a sample `@example.com` address made from the demo name. The children,
 the schedule, care info (Good to know, food and allergies, emergency steps) and contacts come from
 the family space in Supabase (`js/family-data.js` loads them into the shape `js/data.js` defines);
 parents edit them on `manage.html` ("Family info" in the parent nav).
@@ -183,7 +187,7 @@ tab's sessionStorage, so closing the tab resets the demo for the next tester. Th
 `?demo=1` (remembered for the browser tab) shows the demo families from `js/data.js` with a
 "Demo mode" banner, as before accounts existed. It does not sign anyone in or out: signed out, the
 banner links to sign-in; signed in, it reads "Demo mode — signed in as <name> · Exit demo" (Exit
-demo clears the flag). Sign-in, `invite.html`, and `onboarding.html` also clear it. Demo mode never
+demo clears the flag; so does Log out on the Profile page, after a confirmation). Sign-in, `invite.html`, and `onboarding.html` also clear it. Demo mode never
 reads the database (signed-out requests can read nothing anyway) and never reads an account's
 device data.
 

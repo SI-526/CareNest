@@ -139,8 +139,14 @@
     } catch (e) {
       /* storage unavailable */
     }
-    // This tab's demo data (care info edits, care logs, messages, the chosen family). Older
-    // versions kept it in localStorage under DEMO_STORE_KEY.
+    clearDemoData();
+  }
+
+  // This tab's demo data (care info edits, care logs, messages, profiles, the chosen family),
+  // keeping the demo itself on. The Profile page's "Delete my account and data" calls this in
+  // demo mode, so the sample family starts over. Older versions kept the data in localStorage
+  // under DEMO_STORE_KEY.
+  function clearDemoData() {
     try {
       Object.keys(sessionStorage)
         .filter((key) => key.startsWith("carenest:demo:"))
@@ -488,19 +494,21 @@
 
   // ---------- account panel (Profile page) ----------
 
-  // Renders "Your account" into `container` on the Profile page: the family switcher, Log out, and
-  // Delete my account and data. The header already shows who is signed in, and parents reach
-  // People and invites from the "Manage household" row in Account Settings.
+  // Renders "Your account" into `container` on the Profile page (Figma 316:2252, 316:2360), for
+  // both roles: the family switcher (only with more than one family), then Log out and Delete my
+  // account and data. The header already shows who is signed in, and parents reach People and
+  // invites from the "Manage household" row in Account Settings. In demo mode there is no account,
+  // so the two buttons act on the demo only (bindDemoAccount) and never call the server.
   function mountAccountPanel(container, ctx) {
-    if (!container || !ctx || ctx.demo) return;
+    if (!container || !ctx) return;
     const others = (ctx.memberships || []).filter((m) => m.household_id !== (ctx.household && ctx.household.id));
     const switcher = others.length
-      ? `<p class="account-meta">Switch to</p>${others
+      ? `<section class="profile-section account-switcher" aria-labelledby="account-switch-title"><h3 class="profile-section-title" id="account-switch-title">Family spaces</h3><p class="account-meta">Switch to</p>${others
           .map(
             (m) =>
               `<button type="button" class="photo-source-btn" data-switch-family="${escapeHtml(m.household_id)}">${escapeHtml(familyLabel(m))}</button>`
           )
-          .join("")}`
+          .join("")}</section>`
       : "";
     container.innerHTML = `
       <article class="panel secondary-panel account-panel" aria-labelledby="account-title">
@@ -512,6 +520,16 @@
         <p class="account-links"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
       </article>`;
     const panel = container.querySelector(".account-panel");
+    panel.querySelectorAll("[data-switch-family]").forEach((button) => {
+      button.addEventListener("click", () => {
+        button.disabled = true;
+        switchFamily(ctx, button.dataset.switchFamily);
+      });
+    });
+    if (ctx.demo) {
+      bindDemoAccount(panel);
+      return;
+    }
     panel.querySelector("[data-sign-out]").addEventListener("click", async (e) => {
       const button = e.currentTarget;
       const errorEl = panel.querySelector("[data-account-error]");
@@ -524,13 +542,35 @@
         button.disabled = false;
       }
     });
-    panel.querySelectorAll("[data-switch-family]").forEach((button) => {
-      button.addEventListener("click", () => {
-        button.disabled = true;
-        switchFamily(ctx, button.dataset.switchFamily);
-      });
-    });
     panel.querySelector("[data-delete-account]").addEventListener("click", () => deleteAccount(ctx, panel));
+  }
+
+  // Demo mode (?demo=1): nobody is signed in to the sample family, and its data lives only in this
+  // browser tab (sessionStorage), so neither button reaches the server. Log out ends the demo, the
+  // same as the banner's "Exit demo": signed out that leads to sign-in, signed in it returns to
+  // the real account. Delete resets this tab's sample data and stays in the demo.
+  function bindDemoAccount(panel) {
+    panel.querySelector("[data-sign-out]").addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Leave the demo?",
+        body: "The demo has no account to log out of. This ends the demo and clears the changes you made to the sample family in this tab.",
+        confirmLabel: "Exit demo",
+      });
+      if (!ok) return;
+      clearDemo();
+      window.location.replace(window.location.pathname);
+    });
+    panel.querySelector("[data-delete-account]").addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Reset the demo data?",
+        body: "This is a demo, so there is no account or server data to delete. The changes you made to the sample family live only in this browser tab. Resetting clears them and starts the sample family over.",
+        confirmLabel: "Reset demo data",
+        danger: true,
+      });
+      if (!ok) return;
+      clearDemoData();
+      window.location.reload();
+    });
   }
 
   // Signs out, then removes this account's device data (photos, messages, check-offs) from this
