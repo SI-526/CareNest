@@ -761,11 +761,14 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   ids to any subscriber of the table, though the app itself does not listen for task deletes.
   Clients must ignore events for shifts they are not showing.
 
-- **Child photos** (`20261206000000_carenest_child_photos.sql`): a separate private Storage bucket
+- **Child photos** (`20261206000000_carenest_child_photos.sql`, cleanup in
+  `20261207000000_carenest_child_photo_cleanup.sql`): a separate private Storage bucket
   `child-photos` (2 MB, JPEG only; the app re-encodes every pick to a JPEG of at most 640px, which
   drops EXIF and location), not the shift-based `photos` bucket, whose hourly sweep would delete
-  them. Objects live at `<household>/<child>/<random uuid>.jpg`. Any member of that family (parent
-  or sitter) can read a photo while the child is still in the family; only its parents upload
+  them. Objects live at `<household>/<child>/<random uuid>.jpg`. While the child is still in the
+  family, a sitter of that family can read only the child's current photo (the object
+  `children.photo_path` names), and its parents can read every object in the child's folder (the
+  app lists it to clean up); only its parents upload
   (at most 10 objects per child, and never through a signed upload URL, which would skip that cap)
   or delete, through the plain upload or the TUS resumable endpoint alike (a sitter's or another
   family's resumable upload is refused when it is created, `tests/child-photos.test.mjs`);
@@ -774,8 +777,13 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   declared content type, not the bytes. Display is still safe: only a family's parents can upload,
   and the app shows the download as an `image/jpeg` blob in an `<img>`, so a file that is not
   really a JPEG simply fails to draw (initials show). `children.photo_path` must be exactly this
-  child's own path (CHECK), and only parents can set it. Replacing or removing updates the row
-  first, then deletes the old file best effort. Deleting a child first deletes every file in the
+  child's own path (CHECK), and only parents can set it. Remove means removed: replacing or
+  removing updates the row first, then deletes the old file and every other file in the child's
+  folder except the new photo, best effort (a file created in the last 10 minutes stays unless it
+  is the old photo, so another parent's upload in progress is not deleted). The sitter loses the
+  old photo as soon as the row changes, even if that delete fails, and the hourly child photo
+  sweep (see "Photo cleanup") deletes any file no child points at once it is an hour old, so
+  leftovers never count against the 10 per child cap for long. Deleting a child first deletes every file in the
   child's folder (best effort, while it can still be listed), then the row; if the row delete then
   fails, the error says the child was not deleted but their photo was removed. Deleting the account as
   a sole parent deletes those families' child photos first, and `delete_my_account()` refuses with
@@ -887,3 +895,28 @@ once pg_net drops the last response),
 `select cron.unschedule('carenest-photo-cleanup'); select cron.unschedule('carenest-photo-cleanup-check');`;
 to resume, `select cron.schedule('carenest-photo-cleanup', '17 * * * *', 'select public.sweep_orphan_photos()');
 select cron.schedule('carenest-photo-cleanup-check', '47 * * * *', 'select public.check_photo_sweep()');`.
+
+**Child photos** (`20261207000000_carenest_child_photo_cleanup.sql`) have their own sweep with
+the same design and the same two Vault secrets, so no extra setup: `carenest-child-photo-cleanup`
+at :32 runs `sweep_orphan_child_photos()`, which deletes up to 1000 objects of the
+`child-photos` bucket per run that no `children.photo_path` names and that are over an hour old
+(`child_photo_orphans()`), and `carenest-child-photo-cleanup-check` at :02 fails with
+`child_photo_cleanup_failed` while a request was rejected. Refused paths back off in
+`public.child_photo_sweep_failures`, and the bookkeeping is separate from the photos sweep's, so
+neither sweep ever names the other's bucket. Without the secrets it fails with
+`child_photo_cleanup_not_configured`. Its deletes are permanent too; with the secrets already in
+place it starts at the next :32 after `db push`, so review what it will take before pushing:
+
+```sql
+select o.name, o.created_at
+  from storage.objects o
+ where o.bucket_id = 'child-photos' and o.created_at < now() - interval '1 hour'
+   and not exists (select 1 from public.children c where c.photo_path = o.name)
+ order by o.created_at;
+```
+
+Its runs show with `where j.jobname like 'carenest-child-photo-cleanup%'` in the query above. To
+pause it, `select cron.unschedule('carenest-child-photo-cleanup'); select
+cron.unschedule('carenest-child-photo-cleanup-check');`; to resume,
+`select cron.schedule('carenest-child-photo-cleanup', '32 * * * *', 'select public.sweep_orphan_child_photos()');
+select cron.schedule('carenest-child-photo-cleanup-check', '2 * * * *', 'select public.check_child_photo_sweep()');`.
