@@ -23,8 +23,13 @@
 --     It runs AFTER the row is written, and under read committed (PostgREST's level) the query
 --     after the lock sees whatever the other write committed, so the second of two clashing
 --     saves is refused. Writes to different plans never wait for each other. A transaction at
---     repeatable read keeps its old snapshot and could miss a concurrent write: write
---     appointments at read committed (every current path does).
+--     repeatable read or serializable would keep its old snapshot after the wait and could miss
+--     that write, so the check refuses to run there (0A000, appointment_overlap_isolation):
+--     appointments are written at read committed, which every current path uses.
+--   * Deadlock (accepted): deleting a household or plan cascades into its appointments while a
+--     concurrent time edit of one of them holds that appointment and waits for the plan row, so
+--     Postgres may abort one of the two with 40P01. It is rare, nothing is half-done, and a
+--     retry succeeds.
 --   * Error: 23P01 (exclusion_violation, what an exclusion constraint would raise) with message
 --     appointment_overlap and, in detail, the other session as JSON
 --     {"date","start_time","end_time"}, so the app shows the same "This overlaps the ... session"
@@ -59,6 +64,16 @@ begin
      and (new.plan_id, new.appointment_date, new.start_time, new.end_time)
          is not distinct from (old.plan_id, old.appointment_date, old.start_time, old.end_time) then
     return null;
+  end if;
+
+  -- Read committed only: the select below must see a session another transaction committed
+  -- while this one waited for the plan lock, and a repeatable read or serializable snapshot would
+  -- not. Checked after the unchanged-update return, which reads nothing and needs no snapshot,
+  -- so an edit that keeps the times never fails on this.
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'appointment_overlap_isolation'
+      using errcode = '0A000',
+            hint = 'Write appointments at read committed.';
   end if;
 
   -- One writer per plan at a time; the select below then sees the other's committed session.

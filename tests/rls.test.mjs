@@ -1097,6 +1097,81 @@ test("appointments: the database refuses overlapping sessions on one plan, acros
   assert.equal(rows.length, 6, "only the sessions that fit were saved");
 });
 
+test("appointments: moving only the date into an overlap is refused, across midnight both ways", async () => {
+  const a = await newFamily("appt-overlap-date", 1);
+  const book = (date, start_time, end_time) =>
+    a.parent.client
+      .from("appointments")
+      .insert({ household_id: a.householdId, plan_id: a.planId, appointment_date: date, start_time, end_time })
+      .select("id")
+      .single();
+  const moveDate = (id, date) => a.parent.client.from("appointments").update({ appointment_date: date }).eq("id", id).select("id");
+
+  // An early session moved onto the day after an overnight session.
+  const night = await book(isoDate(50), "22:00", "02:00");
+  assert.ifError(night.error);
+  const early = await book(isoDate(52), "01:00", "03:00");
+  assert.ifError(early.error);
+  assertOverlap(await moveDate(early.data.id, isoDate(51)), { date: isoDate(50), start_time: "22:00:00", end_time: "02:00:00" }, "early session moved after an overnight one");
+
+  // An overnight session moved onto the day before a morning session it runs into.
+  const morning = await book(isoDate(56), "08:00", "10:00");
+  assert.ifError(morning.error);
+  const late = await book(isoDate(53), "23:00", "09:00");
+  assert.ifError(late.error);
+  assertOverlap(await moveDate(late.data.id, isoDate(55)), { date: isoDate(56), start_time: "08:00:00", end_time: "10:00:00" }, "overnight session moved before a morning one");
+
+  const { data: kept } = await admin.from("appointments").select("id, appointment_date").in("id", [early.data.id, late.data.id]);
+  assert.deepEqual(
+    Object.fromEntries(kept.map((r) => [r.id, r.appointment_date])),
+    { [early.data.id]: isoDate(52), [late.data.id]: isoDate(53) },
+    "refused moves left both dates as they were",
+  );
+  // A date move that stays clear still works.
+  const clear = await moveDate(early.data.id, isoDate(60));
+  assert.ifError(clear.error);
+  assert.equal(clear.data.length, 1);
+});
+
+test("appointments: one insert of two sessions that overlap each other is refused as a whole", async () => {
+  const a = await newFamily("appt-overlap-multi", 1);
+  const both = await a.parent.client
+    .from("appointments")
+    .insert([
+      { household_id: a.householdId, plan_id: a.planId, appointment_date: isoDate(45), start_time: "09:00", end_time: "11:00" },
+      { household_id: a.householdId, plan_id: a.planId, appointment_date: isoDate(45), start_time: "10:00", end_time: "12:00" },
+    ])
+    .select("id");
+  assert.ok(both.error, "two overlapping sessions in one insert were saved");
+  assert.equal(both.error.code, "23P01");
+  assert.match(both.error.message, /appointment_overlap/);
+  const { data: rows } = await admin.from("appointments").select("id").eq("plan_id", a.planId);
+  assert.deepEqual(rows, [], "neither session was saved");
+});
+
+test("appointments: the overlap check refuses to run outside read committed", async (t) => {
+  if (!psqlAvailable()) {
+    t.skip("psql is not on PATH; this test needs a direct database connection");
+    return;
+  }
+  const a = await newFamily("appt-overlap-iso", 1);
+  const insert = `insert into public.appointments (household_id, plan_id, appointment_date, start_time, end_time)
+    values ('${uuid(a.householdId)}', '${uuid(a.planId)}', '${isoDate(46)}', '09:00', '10:00');`;
+  for (const level of ["repeatable read", "serializable"]) {
+    const run = psqlScript(`\\set VERBOSITY verbose
+      begin isolation level ${level};
+      ${insert}
+      commit;`);
+    assert.notEqual(run.code, 0, `an insert at ${level} was saved`);
+    assert.match(run.stderr, /0A000: appointment_overlap_isolation/, level);
+  }
+  const { data: none } = await admin.from("appointments").select("id").eq("plan_id", a.planId);
+  assert.deepEqual(none, []);
+  // The same insert at read committed (the default) goes through.
+  const ok = psqlScript(`begin isolation level read committed; ${insert} commit;`);
+  assert.equal(ok.code, 0, ok.stderr);
+});
+
 test("appointments: an overlap saved before the rule stays, and its note can still be edited", async (t) => {
   if (!psqlAvailable()) {
     t.skip("psql is not on PATH; this test needs a direct database connection");
