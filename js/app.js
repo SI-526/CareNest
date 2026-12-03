@@ -1928,7 +1928,16 @@
     renderParentNav,
     renderSitterNav,
     isDevHost,
+    demoEmail,
   };
+
+  // The demo family has no accounts, so pages that show a sign-in address (profile.html and
+  // account.html) show this made-up one from the demo person's name on the reserved example.com
+  // domain (e.g. mary.ann.thomas@example.com), never a real one. One helper so both pages agree.
+  function demoEmail(name, fallback) {
+    const local = String(name || "").toLowerCase().normalize("NFD").replace(/[^a-z\s]/g, "").trim().split(/\s+/).filter(Boolean).join(".");
+    return `${local || fallback || "demo"}@example.com`;
+  }
 
   function escapeHtml(str) {
     return String(str)

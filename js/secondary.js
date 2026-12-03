@@ -279,13 +279,12 @@
   // account settings list. Read-only; the sitter edits name and phone in the public-profile form
   // below, and a parent edits theirs on account.html (Profile management).
   // The sign-in address under "Email address" (the same ctx.email account.html shows). The demo
-  // family has no account, so it shows a made-up address from the demo person's name on the
-  // reserved example.com domain (e.g. mary.ann.thomas@example.com), never a real one.
+  // family has no account, so it shows ui.demoEmail() of the demo person's name, the same
+  // address account.html shows in the demo.
   function accountEmail(ctx, isParent) {
     if (ctx && ctx.demo) {
       const name = isParent ? data.parentName : data.babysitter && data.babysitter.name;
-      const local = String(name || "").toLowerCase().normalize("NFD").replace(/[^a-z\s]/g, "").trim().split(/\s+/).filter(Boolean).join(".");
-      return `${local || (isParent ? "parent" : "sitter")}@example.com`;
+      return ui.demoEmail(name, isParent ? "parent" : "sitter");
     }
     return String((ctx && ctx.email) || "").trim();
   }
