@@ -194,7 +194,7 @@
     return letters.toUpperCase();
   }
 
-  // Category icons from the design system (Figma 186:320): a white glyph in a 30px Deep Teal
+  // Category icons from the design system (Figma 186:320): a white glyph in a 30px Navy
   // circle. Meal and Bottle map to Snack and Feed; anything else (Care, Care Log notes) uses the
   // generic note icon, since the data has no finer category (SI-83).
   // Glyphs: snack "cookie" (186:330) and feed "mdi:baby-bottle" (186:379) on a 20 grid; the
