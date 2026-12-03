@@ -23,7 +23,7 @@
     });
   }
 
-  // Two letters for the avatar circle; the app shows initials, never a child's photo.
+  // Two letters for the avatar circle: the fallback under a photo, or alone when there is none.
   function initials(name) {
     const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return "?";

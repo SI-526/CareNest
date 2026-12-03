@@ -782,12 +782,19 @@
               : await ctx.client.from("appointments").insert({ household_id: ctx.household.id, plan_id: await ensurePlanId(ctx), ...fields }).select("id").single();
             if (result.error && result.error.code === "23505") return showError("There's already a session starting at that time on this day.");
             if (result.error && result.error.code === "23P01") {
-              // detail names the other session: {"date","start_time","end_time"}.
+              // The constraint (appointments_no_overlap) does not say which session clashed, so
+              // read the plan's sessions from the day before to the day after and find it here.
               let other = null;
-              try { other = JSON.parse(result.error.details || ""); } catch { other = null; }
-              return showError(other && other.date && other.start_time && other.end_time
-                ? overlapMessage({ date: other.date, start_time: formatTime(other.start_time), end_time: formatTime(other.end_time) })
-                : "This overlaps another session. Reload the page to see it.");
+              try {
+                const near = await ctx.client.from("appointments").select("id, plan_id, appointment_date, start_time, end_time").eq("household_id", ctx.household.id).gte("appointment_date", addDays(item.date, -1)).lte("appointment_date", addDays(item.date, 1)).order("appointment_date").order("start_time");
+                const rows = near.error ? [] : near.data || [];
+                const planId = (existing && (rows.find((row) => row.id === existing.id) || {}).plan_id) || await ensurePlanId(ctx);
+                other = rows
+                  .filter((row) => row.plan_id === planId && !(existing && row.id === existing.id))
+                  .map((row) => ({ date: row.appointment_date, start_time: formatTime(row.start_time), end_time: formatTime(row.end_time) }))
+                  .find((row) => sessionsOverlap(draft, sessionTimes(row))) || null;
+              } catch { other = null; }
+              return showError(other ? overlapMessage(other) : "This overlaps another session. Reload the page to see it.");
             }
             if (result.error) throw result.error;
             // RLS turns a refused or vanished update into zero rows, not an error.

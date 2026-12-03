@@ -143,10 +143,11 @@ Each item: what Figma shows, what the app does today, and what it would take.
     orange tag (no icon) instead of being shown as Mild or Severe (`allergyTag()` in
     `js/children.js`). (2) The care note (the EpiPen) is for the child, not one allergy, so it
     stays in view under the rows instead of inside Nut-free's details [2119:1681]. (3) "View all"
-    has no Figma target: a sitter goes to Home's Good to Know (four tiles); a parent to the
-    Children list's "Shared by the whole family" (where things are, emergency steps, contacts,
-    editable). (4) The Emergency steps tile is gone from this page, as in Figma; emergency steps
-    stay on Home (If something goes wrong) and at `info.html?category=emergency`. (5) Parents
+    has no Figma target: a parent goes to the Children list's "Shared by the whole family"
+    (where things are, emergency steps, contacts, editable); a sitter has no View all since
+    round 2 (Home's Good to Know is gone). (4) The Emergency steps tile is gone from this page,
+    as in Figma; emergency steps are in Home's "If something goes wrong" fold (inside Emergency
+    Contacts) and at `info.html?category=emergency`. (5) Parents
     only: an allergy's Edit sits in its unfolded details, and a card below Good to Know lists
     the child's instructions by title with Add and Edit, since the page no longer shows them and
     the Instructions page is read-only. (6) A sitter's row with no details has no toggle.
@@ -159,10 +160,16 @@ Each item: what Figma shows, what the app does today, and what it would take.
     Today's Schedule, Checklist.
   - App: now Current Shift, Emergency Contacts (the family's primary contact with its call
     button, "All contacts", or "No primary contact yet."), What's important today, Today's
-    Schedule (the timed tasks with checks and "x of y done", formerly titled Checklist), then
-    What's next, If something goes wrong, Good to Know (not in the frame, kept below) and the
-    localhost demo tools. At 768px and wider the first five sit in the main column and the last
-    three in the side column.
+    Schedule (the timed tasks with checks and "x of y done", formerly titled Checklist), the
+    Checklist, then only the localhost demo tools.
+  - Round 2 (Home, 1 of 4): the cards not in the frame are gone. Allergies and Good to Know are
+    on each child's page; What's next is the schedule's "Next" highlight; "If something goes
+    wrong" is a closed fold inside Emergency Contacts (callout, steps, link to the full page).
+    Every fold on Home starts closed. At 768px and wider Home is one centred 720px column (no
+    side column). The parent's Today page has the same card set and order (no parent Home frame
+    in Figma), then Care log and Photos as closed folds with a count in the summary.
+  - Still different: the Figma frame shows the chick mascot in the welcome row (round 2, PR 4)
+    and child photos in the shift card (round 2, PR 2).
   - The free-form to-do Checklist now sits right after Today's Schedule (slice 3, below).
 
 - [x] **Schedule order (alignment slice 2)** [238:687, 239:1560]

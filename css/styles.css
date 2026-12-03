@@ -431,11 +431,13 @@ button {
 }
 
 /* .panel's display: flex beats the [hidden] attribute, so the parent's Album view
-   (parent.html#album) would still show the Today-only panels. Scoped to those three on
-   purpose: other pages have panels marked hidden that their scripts never unhide. */
+   (parent.html#album) would still show the Today-only panels. Scoped to those on purpose:
+   other pages have panels marked hidden that their scripts never unhide. */
 #important-today[hidden],
 #parent-schedule[hidden],
-#parent-care-log[hidden] {
+#parent-care-log[hidden],
+body[data-page="parent"] #contacts[hidden],
+body[data-page="parent"] #todo-panel[hidden] {
   display: none;
 }
 
@@ -6257,7 +6259,7 @@ body[data-page="parent"] .feed-section > .panel-title {
   font-size: var(--text-sub3);
 }
 
-body[data-page="parent"] .feed-section > #feed-empty {
+body[data-page="parent"] .feed-section #feed-empty {
   box-shadow: none;
 }
 
@@ -11006,4 +11008,178 @@ body[data-page="profile"] .account-panel .danger-btn {
 
 .child-photo-control [hidden] {
   display: none;
+}
+
+/* ---------- Home: Figma 153:5 card set, extras folded (round 2) ---------- */
+/* Shared chevron for Home's folds: the day-note chevron (24px keyboard_arrow, drawn in CSS). */
+.emergency-fold > summary,
+.home-fold > summary {
+  cursor: pointer;
+  list-style: none;
+  position: relative;
+  padding-right: 40px;
+}
+
+.emergency-fold > summary::-webkit-details-marker,
+.home-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.emergency-fold > summary::after,
+.home-fold > summary::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.75px solid var(--blue);
+  border-bottom: 1.75px solid var(--blue);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.emergency-fold[open] > summary::after,
+.home-fold[open] > summary::after {
+  transform: translateY(-20%) rotate(-135deg);
+}
+
+.emergency-fold > summary:focus-visible,
+.home-fold > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emergency-fold > summary::after,
+  .home-fold > summary::after {
+    transition: none;
+  }
+}
+
+/* "If something goes wrong" inside Emergency Contacts: the old side-column card, now a fold. */
+.emergency-fold {
+  background: var(--bg);
+  border-radius: var(--radius);
+}
+
+.emergency-fold-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 40px 12px 12px;
+  min-height: 48px;
+}
+
+.emergency-fold-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--tag-alert);
+}
+
+.emergency-fold-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.emergency-fold-title {
+  font-family: var(--font);
+  font-size: var(--text-sub3);
+  font-weight: var(--weight-bold);
+  line-height: 21px;
+  color: var(--blue);
+}
+
+.emergency-fold-text {
+  font-size: var(--text-body);
+  line-height: 21px;
+  color: var(--grey);
+}
+
+.emergency-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px 12px;
+}
+
+.emergency-fold-subtitle {
+  margin: 4px 0 0;
+  font-family: var(--font);
+  font-size: var(--text-sub3);
+  font-weight: var(--weight-bold);
+  line-height: 21px;
+  color: var(--blue);
+}
+
+.emergency-fold-empty {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--grey);
+}
+
+.emergency-fold-link {
+  align-self: flex-start;
+}
+
+/* Parent Home: Care log and Photos fold, with the count beside the title. */
+.home-fold-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 32px;
+}
+
+.home-fold-meta {
+  font-size: var(--text-body);
+  color: var(--grey);
+}
+
+.home-fold-meta.is-new {
+  color: var(--blue);
+  font-weight: var(--weight-semibold);
+}
+
+.home-fold[open] > .home-fold-summary {
+  margin-bottom: 8px;
+}
+
+/* The album reuses the Photos list: it is always open there, without the fold's summary. */
+body.parent-album #photos-fold > summary {
+  display: none;
+}
+
+/* Wide screens: Home is one column of the Figma cards now that the side column's extras are
+   gone, centred under the header (localhost demo tools follow at the end of the page). */
+@media (min-width: 768px) {
+  body[data-page="home"] .page-main {
+    display: flex;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  body[data-page="home"] .home-header {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  body[data-page="home"] .main-column {
+    width: 100%;
+    min-width: 0;
+  }
+
+  body[data-page="home"] .app > .dev-tools {
+    max-width: 720px;
+    margin: 0 auto;
+  }
 }

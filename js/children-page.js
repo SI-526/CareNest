@@ -506,14 +506,17 @@
   }
 
   // Good to Know (2117:1549): two tiles and "View all". Instructions live here now, not in their
-  // own section. View all: a sitter's Home lists every Good to Know tile; a parent's shared info
-  // (where things are, emergency steps, contacts) is edited on the Children list.
+  // own section. View all (parents): the shared info (where things are, emergency steps,
+  // contacts) edited on the Children list. Sitters get no View all: Home no longer has a Good to
+  // Know card, and this page already shows the rest (food and allergies, preferences).
   function knowHtml() {
-    const viewAll = isParent() ? `${hrefFor(null)}#family-wide-title` : "index.html#know-heading";
+    const viewAll = isParent()
+      ? `<a class="child-view-all" href="${esc(`${hrefFor(null)}#family-wide-title`)}">View all<span class="visually-hidden"> care information</span></a>`
+      : "";
     return `<section class="child-card-section child-card-section--compact child-know" aria-labelledby="child-know">
         <div class="child-section-head">
           <h2 class="child-section-title" id="child-know">Good to Know</h2>
-          <a class="child-view-all" href="${esc(viewAll)}">View all<span class="visually-hidden"> care information</span></a>
+          ${viewAll}
         </div>
         <div class="child-know-tiles">
           <a class="know-tile" href="${esc(infoHref("where"))}"><img src="assets/orders.svg" alt="" width="24" height="24" /><span>Where things are</span></a>

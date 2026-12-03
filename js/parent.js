@@ -31,6 +31,11 @@
     const pageError = document.getElementById("parent-error");
     const taskList = document.getElementById("parent-task-list");
     const endBtn = document.getElementById("parent-end-shift");
+    // Care log and Photos are extras the Figma Home does not have: they fold, closed by default,
+    // after the Figma cards, with a count in the summary so new photos are still noticed.
+    const photosFold = document.getElementById("photos-fold");
+    const photosMeta = document.getElementById("photos-fold-meta");
+    const careLogMeta = document.getElementById("care-log-fold-meta");
     const reopenBtn = document.getElementById("parent-reopen-shift");
 
     const entries = new Map(); // message id -> { li, article, body, sig, refs, item }
@@ -45,7 +50,7 @@
     function renderHeader() {
       document.getElementById("parent-greeting").textContent =
         `Hi ${data.viewerFirstName || parentContact().firstName || "there"}`;
-      // People and children always show initials, never photos.
+      // Initials, with the viewer's demo photo over them (js/child-photo.js); real families show initials.
       const avatar = ui.avatarHtml(window.CareNestChildPhoto.demoSrc(viewerName()), viewerName(), "parent-child-avatar", 48);
       if (avatar !== headerAvatar) {
         headerAvatar = avatar;
@@ -184,6 +189,13 @@
         });
       });
 
+      if (photosMeta) {
+        const fresh = items.filter((i) => !i.mine && !st.reads.has(i.id)).length;
+        const count = `${items.length} ${items.length === 1 ? "photo" : "photos"}`;
+        photosMeta.textContent = fresh ? `${count}, ${fresh} new` : items.length ? count : "No photos yet";
+        photosMeta.classList.toggle("is-new", fresh > 0);
+      }
+
       empty.hidden = items.length > 0;
       empty.querySelector("p").textContent =
         view === "album"
@@ -213,6 +225,12 @@
       if (notes) notes.hidden = view === "album";
       document.getElementById("parent-schedule").hidden = view === "album";
       document.getElementById("parent-care-log").hidden = view === "album";
+      ["contacts", "todo-panel"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.hidden = view === "album";
+      });
+      // The album is only the photo list: no fold to open there.
+      if (photosFold && view === "album") photosFold.open = true;
     }
 
     // SI-28/SI-36: read-only care log, completed tasks in check-time order with the sitter's
@@ -223,6 +241,14 @@
       if (!el || !careLog) return;
       const live = st.visit && !st.canStart;
       el.innerHTML = careLog.timelineHtml(live ? st : { checks: {}, logs: [] }, { canAdd: false, schedule: data.schedule });
+      if (careLogMeta) {
+        const done = live ? Object.keys(st.checks || {}).length : 0;
+        const notes = live ? (st.logs || []).length : 0;
+        const parts = [];
+        if (done) parts.push(`${done} ${done === 1 ? "task" : "tasks"} done`);
+        if (notes) parts.push(`${notes} ${notes === 1 ? "detail" : "details"}`);
+        careLogMeta.textContent = parts.length ? parts.join(", ") : "Nothing logged yet";
+      }
     }
 
     // not started / active / reopened / ended
@@ -743,6 +769,8 @@
       }
       const entry = entries.get(id);
       if (!entry) return;
+      // Open the Photos fold first: a closed <details> has no box to scroll to.
+      if (photosFold) photosFold.open = true;
       entry.article.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
       entry.article.focus({ preventScroll: true });
     });

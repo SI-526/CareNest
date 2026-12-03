@@ -58,6 +58,7 @@
           }
         } else {
           initDayNotes(ctx);
+          initParentHomeCards(ctx);
         }
       });
     } else if (page === "food") {
@@ -82,19 +83,17 @@
     if (window.CareNestTaskModals) window.CareNestTaskModals.ensure();
     renderHomeFamily();
     renderShiftControls();
-    renderKnowTiles(document.getElementById("know-grid"));
     initModal();
     initCompleteModal();
     initCareLog();
     initEndShiftDialog();
     initShiftButtons();
     renderDevTools();
-    initNextActivityClock();
+    initScheduleClock();
 
     shift.subscribe(() => {
       renderShiftControls();
       renderSchedule(document.getElementById("schedule-list"));
-      renderNextActivity();
       applyShiftLockToCompleteModal();
     });
     onFamilyChange(renderHomeFamily);
@@ -117,17 +116,20 @@
     }
     renderShift();
     renderSchedule(document.getElementById("schedule-list"));
-    renderNextActivity();
-    renderEmergencyEntry(document.getElementById("emergency-entry"));
     renderContacts(document.getElementById("contacts-list"));
-    renderAllergyQuickView(document.getElementById("allergy-quick"));
   }
 
-  // Allergies at a glance (SI-96): each child's allergies with severity, near the top of Home.
-  function renderAllergyQuickView(el) {
-    const meals = window.CareNestMealAllergies;
-    if (!el || !meals) return;
-    el.innerHTML = meals.quickViewHtml(data.children || []);
+  // Parent Home (parent.html) cards drawn here so they match the sitter's (Figma 153:5 card set;
+  // the Figma file has no parent Home frame): Emergency Contacts with the folding emergency
+  // section, then today's Checklist. js/parent.js draws the rest of the page.
+  function initParentHomeCards(ctx) {
+    const contactsEl = document.getElementById("contacts-list");
+    if (contactsEl) {
+      renderContacts(contactsEl);
+      onFamilyChange(() => renderContacts(contactsEl));
+    }
+    const todoEl = document.getElementById("todo-panel");
+    if (todoEl && window.CareNestTodos) window.CareNestTodos.mount(todoEl, { ctx, followToday: true });
   }
 
   // A meal row's allergy tag and details (SI-92): Home tasks are for every child in the family.
@@ -155,42 +157,11 @@
     });
   }
 
-  // ---------- What's next (SI-70): the one upcoming activity ----------
-
-  function renderNextActivity() {
-    const el = document.getElementById("next-activity");
-    if (!el || !shift) return;
-    const picker = window.CareNestNext;
-    const item = picker ? picker.nextActivity(scheduleRows(), new Date()) : null;
-    // Redraw only when the pick changes: the card is a live region and the clock ticks each minute.
-    const key = item ? JSON.stringify([item.id, item.time, item.title, item.location, item.detail]) : "none";
-    if (el.dataset.key === key) return;
-    el.dataset.key = key;
-    if (!item) {
-      el.innerHTML = `<div class="empty-state next-activity-empty"><p>No more activities scheduled for today.</p></div>`;
-      return;
-    }
-    const where = item.location || item.detail || "";
-    el.innerHTML = `
-      <button type="button" class="next-activity-item" data-next-id="${escapeHtml(item.id)}" aria-label="View details for ${escapeHtml(item.title)} at ${escapeHtml(displayTimes(item.time))}">
-        <span class="next-activity-time">${escapeHtml(displayTimes(item.time))}</span>
-        <span class="next-activity-body">
-          <span class="next-activity-title">${escapeHtml(item.title)}</span>
-          ${where ? `<span class="next-activity-detail">${escapeHtml(where)}</span>` : ""}
-        </span>
-        <span class="next-activity-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path fill="currentColor" d="M9.4 18 8 16.6l4.6-4.6L8 7.4 9.4 6l6 6-6 6Z" /></svg></span>
-      </button>`;
-    el.querySelector("[data-next-id]").addEventListener("click", (e) => openModal(item, e.currentTarget));
-  }
-
-  // Re-pick at each new minute, so a passed activity gives way to the next one without a reload,
-  // and on return to the tab (timers are throttled in the background).
-  function initNextActivityClock() {
+  // Re-mark the schedule's Next/Now rows at each new minute, so a passed activity gives way to the
+  // next one without a reload, and on return to the tab (timers are throttled in the background).
+  function initScheduleClock() {
     const untilNextMinute = () => 60000 - (Date.now() % 60000) + 50;
-    const refresh = () => {
-      renderNextActivity();
-      refreshScheduleMarks();
-    };
+    const refresh = () => refreshScheduleMarks();
     const tick = () => {
       refresh();
       setTimeout(tick, untilNextMinute());
@@ -739,33 +710,23 @@
       </section>`;
   }
 
+  // The callout and step list come from js/emergency-fold.js, shared with Home's emergency fold.
   function renderEmergencyCallout(callout) {
-    if (!callout) return "";
-    return `
-      <section class="emergency-callout" aria-label="Call 911">
-        <p>${escapeHtml(callout.text)}</p>
-        <a class="emergency-call-btn" href="${escapeHtml(callout.href)}">${escapeHtml(callout.label)}</a>
-      </section>`;
+    const fold = window.CareNestEmergencyFold;
+    return fold ? fold.calloutHtml(callout) : "";
   }
 
   function renderEmergencySteps(steps) {
-    if (!steps || !steps.length) return "";
+    const fold = window.CareNestEmergencyFold;
+    const list = fold ? fold.stepsListHtml(steps) : "";
+    if (!list) return "";
     return `
       <section class="panel" aria-labelledby="steps-heading">
         <h2 class="panel-title" id="steps-heading">What to do</h2>
         <div class="card">
-          <ol class="emergency-steps">
-            ${steps.map((step) => `<li>${stepHtml(step)}</li>`).join("")}
-          </ol>
+          ${list}
         </div>
       </section>`;
-  }
-
-  // Sample steps are strings; signed-in steps are care items ({ title, detail }).
-  function stepHtml(step) {
-    if (typeof step === "string") return escapeHtml(step);
-    const title = `<strong>${escapeHtml(step.title)}</strong>`;
-    return step.detail ? `${title} ${escapeHtml(step.detail)}` : title;
   }
 
   // The person's initials, with their photo laid over them once it loads (js/child-photo.js). src:
@@ -860,23 +821,6 @@
       .join("")
       .slice(0, 2)
       .toUpperCase();
-  }
-
-  function renderEmergencyEntry(el) {
-    if (!el) return;
-    const emergency = data.categories.emergency;
-    if (!emergency) return;
-    el.innerHTML = `
-      <a class="emergency-card" href="info.html?category=emergency">
-        <span class="emergency-card-icon" aria-hidden="true">
-          <img src="assets/emergency.svg" alt="" width="22" height="22" />
-        </span>
-        <span class="emergency-card-meta">
-          <span class="emergency-card-title">${escapeHtml(emergency.title)}</span>
-          <span class="emergency-card-text">${escapeHtml(emergency.summary)}</span>
-        </span>
-        <span class="emergency-card-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path fill="currentColor" d="M9.4 18 8 16.6l4.6-4.6L8 7.4 9.4 6l6 6-6 6Z" /></svg></span>
-      </a>`;
   }
 
   function renderShift() {
@@ -1176,15 +1120,30 @@
     return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   }
 
+  // "If something goes wrong" folds inside the Emergency Contacts card (js/emergency-fold.js),
+  // closed by default. A redraw (family edits arriving) keeps it as the reader left it.
+  function renderEmergencyFold(el, asParent) {
+    const fold = window.CareNestEmergencyFold;
+    if (!el || !fold) return;
+    const wasOpen = Boolean(el.querySelector("details[open]"));
+    const href = `info.html?category=emergency${asParent ? `&${asParent}` : ""}`;
+    el.innerHTML = fold.foldHtml(data.categories && data.categories.emergency, { href });
+    const details = el.querySelector("details");
+    if (details && wasOpen) details.open = true;
+  }
+
   // SI-72: Home shows only the family's primary contact; every contact is on each child's page.
   function renderContacts(el) {
     if (!el) return;
     const allLink = document.querySelector("#contacts .panel-link");
     const firstChild = (data.children || []).find((child) => child && child.id);
+    const asParent = role === "parent" ? "as=parent" : "";
     if (allLink) {
-      allLink.href = firstChild ? `children.html?child=${encodeURIComponent(firstChild.id)}` : "children.html";
+      const query = [asParent, firstChild ? `child=${encodeURIComponent(firstChild.id)}` : ""].filter(Boolean).join("&");
+      allLink.href = `children.html${query ? `?${query}` : ""}`;
       allLink.hidden = !data.contacts.length;
     }
+    renderEmergencyFold(document.getElementById("emergency-fold"), asParent);
     // contacts.is_primary signed in (js/family-data.js), primaryContactId in demo (js/data.js).
     const primary = data.primaryContact || null;
     if (!primary) {
@@ -1203,19 +1162,6 @@
         </div>
         ${callButtonHtml(contact)}
       </article>`
-      )
-      .join("");
-  }
-
-  function renderKnowTiles(el) {
-    if (!el) return;
-    el.innerHTML = data.knowTiles
-      .map(
-        (tile) => `
-      <a class="know-tile" href="${tile.href}">
-        <img src="${tile.icon}" alt="" width="24" height="24" />
-        <span>${escapeHtml(tile.label)}</span>
-      </a>`
       )
       .join("");
   }
