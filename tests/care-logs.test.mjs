@@ -690,6 +690,48 @@ test("logs are append-only: no update or delete; an edit is a new row and the ch
   assert.deepEqual(checkAfter.data, checkBefore.data, "logging never touches the task's check");
 });
 
+test("logs are append-only on bottle and care rows too: no update or delete", async () => {
+  // A parent's bottle log and a sitter's care log on the same shift, each on a task checked in it.
+  const bottle = await addLog(fam.parent, {
+    visit_id: visitId,
+    task_id: fam.taskIds[1],
+    category: "bottle",
+    bottle_oz: 5,
+    note: "Half before the nap",
+  });
+  assert.ifError(bottle.error);
+  const care = await addLog(fam.sitter, {
+    visit_id: visitId,
+    task_id: fam.taskIds[0],
+    category: "care",
+    note: "Nap at one",
+  });
+  assert.ifError(care.error);
+
+  for (const [label, log, detail] of [
+    ["bottle", bottle.data, { bottle_oz: 2 }],
+    ["care", care.data, { meal_amount: "none" }],
+  ]) {
+    for (const user of [fam.sitter, fam.parent]) {
+      // Only an author's 'note' rows match the UPDATE policy, so this changes no row.
+      const noteEdit = await user.client.from("care_logs").update({ note: "rewritten" }).eq("id", log.id).select();
+      assert.ifError(noteEdit.error);
+      assert.deepEqual(noteEdit.data, [], `member updates a ${label} log's note`);
+      assertPermissionDenied(
+        await user.client.from("care_logs").update(detail).eq("id", log.id).select(),
+        `member updates a ${label} log`,
+      );
+      assertPermissionDenied(
+        await user.client.from("care_logs").delete().eq("id", log.id).select(),
+        `member deletes a ${label} log`,
+      );
+    }
+    const stored = await admin.from("care_logs").select("*").eq("id", log.id).single();
+    assert.ifError(stored.error);
+    assert.deepEqual(stored.data, log, `the ${label} log is unchanged`);
+  }
+});
+
 test("empty or malformed logs are refused by the database", async () => {
   const base = { visit_id: visitId, task_id: fam.taskIds[0] };
   const refused = {
