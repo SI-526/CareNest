@@ -440,6 +440,23 @@
   const PENCIL = "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z";
   const PIN = "M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z";
 
+  // SI-85: the message when a Care Log entry fails to save. The photo upload failing (err
+  // .photoUploadFailed, set by js/shift-data.js) reads as the photo, otherwise the entry or the
+  // changes to it. `reason` is shift.errorMessage(err): a specific reason (the shift has ended,
+  // you're signed out) follows the sentence; the generic fallback is left out.
+  const GENERIC_ERROR = "Something went wrong. Please try again.";
+
+  function saveErrorText(opts, reason) {
+    const o = opts || {};
+    const lead = o.photoFailed
+      ? "Your photo couldn't be uploaded. Please try again."
+      : o.editing
+        ? "Your changes couldn't be saved. Please try again."
+        : "Your entry couldn't be saved. Please try again.";
+    const why = typeof reason === "string" ? reason.trim() : "";
+    return why && why !== GENERIC_ERROR ? `${lead} ${why}` : lead;
+  }
+
   // Shift Handover Readiness (Figma 303:634): the shift's handoff note (visits.handoff_note),
   // shown after the child's timeline. Empty, blank, or no shift: "" and the card stays hidden.
   function handoverText(visit) {
@@ -923,6 +940,7 @@
     PORTION_SCALES,
     activityLabel,
     handoverText,
+    saveErrorText,
     handoverEditable,
     checkHandover,
     MAX_HANDOVER,
