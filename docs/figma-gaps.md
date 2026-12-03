@@ -103,8 +103,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     What's next, If something goes wrong, Good to Know (not in the frame, kept below) and the
     localhost demo tools. At 768px and wider the first five sit in the main column and the last
     three in the side column.
-  - Still different: the free-form to-do Checklist (Pack Jack's school bag, + New Task) is not
-    built yet; it goes right after Today's Schedule (slice 3).
+  - The free-form to-do Checklist now sits right after Today's Schedule (slice 3, below).
 
 - [x] **Schedule order (alignment slice 2)** [238:687, 239:1560]
   - Figma (sitter): Current Shift, Schedule, Checklist, Upcoming Shifts. Figma (parent): Current
@@ -114,8 +113,35 @@ Each item: what Figma shows, what the app does today, and what it would take.
     Schedule card and Upcoming keeps the right column. The parent's order was already Current
     Session, Schedule, Upcoming Sessions; Edit Schedule and + New Session were already inside
     those cards.
-  - Still different: the parent has no Checklist, and the sitter's Checklist is the timed task
-    list, not Figma's free-form to-do list (slice 3).
+  - Slice 3 replaced the sitter's timed-task Checklist there with Figma's free-form to-do
+    Checklist, for both roles (below).
+
+## Checklist (to-dos)
+
+- [x] **Checklist card and New Task sheet (alignment slice 3)** [2090:1167, 2097:2132, 2100:1315,
+  153:5, 238:687, 239:1560]
+  - Figma: a Checklist card of untimed to-dos (checkbox and title; a checked box is Green with a
+    white check) with "+ New Task" in Teal, on sitter Home after Today's Schedule and on Schedule
+    (both roles) between the Schedule card and Upcoming. New Task is a bottom sheet: Task name *,
+    For (All children / each child, Optional), the untimed-tasks note, Add Task (disabled until a
+    name is typed), Cancel.
+  - App: built as drawn, stored in `checklist_tasks` (live for both phones). The sheet is a centred
+    dialog on wide screens. The sitter's Schedule no longer repeats the timed tasks with check
+    circles; timed tasks are checked off on Home's Today's Schedule.
+  - Still different: (1) an optional Notes field in the sheet (from the approved plan; not in the
+    frames), shown as a small grey line under the title; (2) that line also says who a to-do is
+    for ("For Jack") when one child was picked, since the rows in Figma have no place for it;
+    (3) the open box's edge is Light Gray `#8E8E8E`, not Soft Border `#DFE0E9` (1.3:1 on white),
+    so the box meets WCAG 1.4.11's 3:1; (4) the check is a drawn tick, not the "✓" text glyph;
+    (5) on Schedule the card follows the day picked in the Schedule card and shows that date when
+    it is not today; (6) the For chips are left out when the family has one child.
+- [ ] **Delete or edit a to-do** [2090:1167]
+  - Figma: no delete or edit.
+  - App: neither; the database has no delete policy or grant, and only `done` can be updated. A
+    mistyped to-do stays (it can be left unchecked). To build: a Figma pattern (swipe or a row
+    menu), then a delete policy and grant in a migration. Edit needs update grants on `title`,
+    `notes` and also a change to the `stamp_checklist_task` trigger, which puts the stored title,
+    notes, child, and date back on every update.
 
 ## Colors (Baby Design System)
 

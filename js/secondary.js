@@ -260,7 +260,7 @@
           <div class="schedule-date-controls"><button type="button" class="schedule-chevron" data-date="previous" aria-label="Previous date">${ICONS.chevronLeft}</button><p data-date-label></p><button type="button" class="schedule-chevron" data-date="next" aria-label="Next date">${ICONS.chevronRight}</button></div>
           <div class="schedule-primary-content" data-schedule-content></div>
         </section>
-        ${editable ? "" : "<div data-checklist-slot></div>"}
+        <section class="todo-panel schedule-todo" data-todo-slot></section>
         <section class="upcoming-shifts"><h2>${editable ? "Upcoming Sessions" : "Upcoming Shifts"}</h2><div data-upcoming-shifts></div>${editable ? '<button type="button" class="schedule-new-session" data-book-appointment><span aria-hidden="true">+&nbsp;</span>New Session</button>' : ""}</section>
       </div>
       <p class="schedule-request-status" data-request-status role="status"></p>
@@ -386,11 +386,6 @@
     document.title = `CareNest · ${views.title}`;
     root.innerHTML = page === "schedule" || page === "profile" ? views.body : `<header class="secondary-header"><p class="page-eyebrow">${views.eyebrow}</p><h1>${views.title}</h1><p>${views.intro}</p></header>${views.body}`;
     if (page === "schedule") {
-      // SI-71: the sitter's checklist (schedule.html, filled by js/app.js) sits between the Schedule
-      // card and Upcoming Shifts (Figma 238:687).
-      const slot = root.querySelector("[data-checklist-slot]");
-      const checklist = document.getElementById("checklist");
-      if (slot && checklist) slot.replaceWith(checklist);
       bindSchedule(ctx, Boolean(ctx && ctx.role === "parent"));
     }
     if (editable) bindEditors(ctx);
@@ -432,6 +427,11 @@
     const openRequest = (date) => requests.find((item) => item.date === date);
     const parentFirst = () => String(data.parentName || "").trim().split(/\s+/)[0] || "";
     const notices = pageEl.querySelector("[data-request-notices]");
+    // The Checklist (js/checklist-tasks.js) shows the to-dos for the day selected here, so a parent
+    // can add one for a coming session. Both roles, between the Schedule card and Upcoming.
+    const todos = window.CareNestTodos
+      ? window.CareNestTodos.mount(pageEl.querySelector("[data-todo-slot]"), { ctx: ctx || {}, date: selected })
+      : null;
     function setStatus(text, isError) {
       status.textContent = text;
       status.classList.toggle("is-error", Boolean(isError));
@@ -500,6 +500,7 @@
       if (currentChildren) currentChildren.innerHTML = childAvatars(todayKids);
       label.textContent = view === "calendar" ? displayMonth(selected) : `${shortDate(selected)}${isToday ? " (Today)" : ""}`;
       content.innerHTML = view === "list" ? listHtml() : calendarHtml();
+      if (todos) todos.setDate(selected);
       upcomingEl.innerHTML = appointments.filter((item) => item.date > today).sort((a, b) => a.date.localeCompare(b.date) || timeValue(a.start_time) - timeValue(b.start_time)).slice(0, 4).map(appointmentHtml).join("") || `<p class="schedule-no-upcoming">No upcoming ${editable ? "sessions" : "shifts"} scheduled.</p>`;
       pageEl.querySelectorAll("[data-view]").forEach((button) => button.setAttribute("aria-selected", String(button.dataset.view === view)));
       if (notices) notices.innerHTML = requests.map(noticeHtml).join("");

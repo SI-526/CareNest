@@ -1,6 +1,7 @@
-// CareNestTaskModals: the task details and "Submit a photo" dialogs, shared by the sitter's Home
-// (index.html) and Schedule (schedule.html) checklists (SI-71). One copy of the markup, added to
-// the page by js/app.js before it wires the checklist, so both pages check tasks off the same way.
+// CareNestTaskModals: the task details and "Submit a photo" dialogs for the sitter's Home
+// (index.html) Today's Schedule. One copy of the markup, added to the page by js/app.js before it
+// wires the timed checks. (The Schedule tab used to repeat those checks, SI-71; since the
+// Checklist slice it shows the untimed to-dos of js/checklist-tasks.js instead.)
 (function () {
   const MARKUP = `
   <div
