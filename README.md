@@ -79,7 +79,10 @@ wider screens; Figma 2097:2132): Task name (required, up to 140 characters; Add 
 disabled until one is typed), For (All children or one child; left out when the family has one
 child), optional Notes (up to 500), and "Untimed tasks appear in the checklist on Home and
 Schedule." If saving fails the sheet stays open with what was typed and says why. Parents and
-sitters both add and check to-dos; nobody deletes one (not in Figma yet). Home shows today's local
+sitters both add and check to-dos; nobody deletes one (not in Figma yet). A parent can edit the
+title and notes of any to-do in the family, and a sitter only the ones they added: those rows
+have an Edit button that turns the row into Task name and Notes fields (the same limits as New
+Task) with Save and Cancel, and the database enforces the same rule (SI-106). Home shows today's local
 date (re-checked at local midnight); the Schedule tab shows the same card, for both roles, between
 the Schedule card and Upcoming, for the day selected in the Schedule card (today by default, so a
 parent can add a to-do for a coming session; the card shows that day's date when it is not today).
@@ -348,7 +351,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `invites` | Email-bound invites (token hash, 7-day expiry) | Created by `create_invite`; parents revoke |
 | `care_items` | Preferences, where things are, instructions, emergency steps, food/allergies (with severity). Food, preferences, and instructions belong to one child (`child_id` set, enforced by a check); where things are and emergency steps are family-wide (`child_id` is null, enforced by a check) | Parents. A composite foreign key means an item can only point at a child of its own family space. Deleting a child deletes that child's items |
 | `contacts` | People and places to call (including the hospital, with address), shared by the family space; at most one primary contact per family space (`is_primary`, a deferrable exclusion constraint, so one update can move primary to another contact) | Parents |
-| `checklist_tasks` | The Checklist's untimed to-dos for one local calendar date (`task_date`, set by the client like `day_notes.note_date`): title, notes, the child it is for (null = all children), done, who checked it and when, who added it and when | Members (parents and sitters) add and check or uncheck; members read; nobody deletes. Column grants: insert only `household_id`, `task_date`, `child_id`, `title`, `notes`; update only `done`. A trigger (`stamp_checklist_task`) sets `created_by`/`created_at` and `done_by`/`done_at` and keeps every other column on update. A composite foreign key keeps the child in the same family space; deleting the child deletes its to-dos |
+| `checklist_tasks` | The Checklist's untimed to-dos for one local calendar date (`task_date`, set by the client like `day_notes.note_date`): title, notes, the child it is for (null = all children), done, who checked it and when, who added it and when | Members (parents and sitters) add and check or uncheck; members read; nobody deletes. Parents edit the title and notes of any to-do in the family, sitters only of the ones they added (trigger `guard_checklist_task_edit`, 42501 otherwise). Column grants: insert only `household_id`, `task_date`, `child_id`, `title`, `notes`; update only `done`, `title`, `notes`. A trigger (`stamp_checklist_task`) sets `created_by`/`created_at`, `done_by`/`done_at`, and `edited_at` and keeps every other column on update. A composite foreign key keeps the child in the same family space; deleting the child deletes its to-dos |
 | `day_notes` | "Important today": notes for one calendar date (category, title, detail); who wrote and last edited each, and when | Parents add, edit, delete; members read. Authorship and edit times are set by the database (a trigger), so "Updated" cannot be forged; a note never moves to another family space |
 | `plans`, `tasks` | The child's day (one plan per family space): ordered tasks with time, detail, location, care note, usual hours | Parents; clients update only a plan's `schedule` (its household and title are fixed); archived tasks are frozen |
 | `appointments` | Care booked ahead on the plan: date (the day the session starts), start and end time (an end earlier than the start ends the next day, an overnight session; never equal to the start, `appointments_end_differs_from_start`), note, activities (each with the children it is for), and the children the session is for (`child_ids`). No overlap rule in the database (the app checks) | Parents book and edit the date, times, note, activities, and children, and delete a session; members read. Household and plan are fixed (an appointment never moves to another family space or plan). Every id in `child_ids` must be a child of the same family space (a trigger, `child_not_found`) |
@@ -574,7 +577,27 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   reverse: drop the table (no other table references it) and remove `js/checklist-tasks.js`. To
   allow delete, add a delete policy and grant in a new migration. To allow edit, an update grant
   on the columns is not enough: `stamp_checklist_task` puts the stored title, notes, child, and
-  date back on every update, so the trigger must change too.
+  date back on every update, so the trigger must change too (done for title and notes below).
+- **Editing a to-do (`20261203300000_carenest_checklist_task_edits.sql`, SI-106).** Adds
+  `grant update (title, notes)` for authenticated and a nullable `edited_at` (no client grant).
+  `guard_checklist_task_edit` (security invoker, `search_path = ''`, no EXECUTE grant needed) is
+  a BEFORE UPDATE trigger that runs only when the title or notes change. It lets the change
+  through when the caller is a parent of the row's family (`is_parent(old.household_id)`) or
+  added the to-do (`old.created_by = auth.uid()`), and raises 42501 otherwise, so a to-do whose
+  author's account was deleted is editable by parents only and the service role (no
+  `auth.uid()`) cannot change the text. `stamp_checklist_task` is replaced to keep the new title
+  and notes, stamp `edited_at = now()` when either changes, and still put back the family, date,
+  child, authorship, and `edited_at` itself. Check-off is unchanged for every member. The table's
+  title and notes checks apply to an edit as to an insert. The migration sets
+  `lock_timeout = '2s'`. Tests: `tests/checklist-tasks.test.mjs`.
+  Decision record: a trigger rather than a second UPDATE policy, because policies for one command
+  OR together and cannot tell columns apart, so "Members can check checklist tasks" would still
+  let every sitter edit any text (the standard: who may change what is enforced in the database,
+  as `stamp_checklist_task` does). What breaks next: the child and date still cannot be changed
+  (a mistyped day means a new to-do), and a sitter who is promoted to parent can edit everything
+  while a parent who becomes a sitter keeps only their own. To reverse: revoke the grant, drop
+  the guard trigger and function, restore the 20261203100000 body of `stamp_checklist_task`, and
+  drop `edited_at`.
 - Each check stores a snapshot of the task as it was when it was checked (`task_title`,
   `task_time_of_day`, `task_detail`, `task_location`, `task_care_note`), filled by the database.
   **Frontend: past shifts render the snapshot, not the live task.** Archived tasks are frozen
