@@ -361,6 +361,8 @@ test("anonymous visitors and other families can neither read nor write the new c
   const anonEdit = await anon.from("care_logs").update({ intake_type: "snack" }).eq("id", feedingEntry.id).select();
   assert.ok(anonEdit.error || (anonEdit.data ?? []).length === 0, "anon update changes nothing");
 
+  const before = await admin.from("care_logs").select("intake_type, photo_message_id, activity, title").eq("id", feedingEntry.id).single();
+  assert.ifError(before.error);
   for (const user of [famB.parent, famB.sitter]) {
     const read = await user.client.from("care_logs").select("id, intake_type, photo_message_id").eq("id", feedingEntry.id);
     assert.ifError(read.error);
@@ -369,6 +371,9 @@ test("anonymous visitors and other families can neither read nor write the new c
     assert.ifError(edit.error);
     assert.deepEqual(edit.data, [], "another family edits no row");
   }
+  const after = await admin.from("care_logs").select("intake_type, photo_message_id, activity, title").eq("id", feedingEntry.id).single();
+  assert.ifError(after.error);
+  assert.deepEqual(after.data, before.data, "the row is unchanged after the other family's tries");
 
   assert.deepEqual(
     localSql(`
@@ -379,6 +384,29 @@ test("anonymous visitors and other families can neither read nor write the new c
              has_any_column_privilege('anon', 'public.care_logs', 'select, insert, update') as anon_any`),
     [{ intake_insert: true, intake_update: true, photo_insert: true, photo_update: true, anon_any: false }],
   );
+});
+
+test("after a parent removes a linked photo, the author can still edit the entry, but cannot link the removed photo again", async () => {
+  const photoId = await postPhoto(fam.sitter, fam.householdId, fam.visitId);
+  const entry = await addEntry(fam.sitter, { visit_id: fam.visitId, child_id: fam.childId, photo_message_id: photoId });
+  assert.ifError(entry.error);
+  const rm = await fam.parent.client.rpc("remove_photo", { target_message_id: photoId });
+  assert.ifError(rm.error);
+
+  // The link stays and is not checked again, so fixing the title still works.
+  const fix = await editEntry(fam.sitter, entry.data.id, { title: "Fixed title" });
+  assert.ifError(fix.error);
+  assert.equal(fix.data.length, 1);
+  assert.equal(fix.data[0].title, "Fixed title");
+  assert.equal(fix.data[0].photo_message_id, photoId, "the link is kept");
+
+  // Clearing the link is allowed; linking the removed photo again is not.
+  const clear = await editEntry(fam.sitter, entry.data.id, { photo_message_id: null });
+  assert.ifError(clear.error);
+  assert.equal(clear.data[0].photo_message_id, null);
+  assertRaised(await editEntry(fam.sitter, entry.data.id, { photo_message_id: photoId }), "photo_message_not_found", "linking a removed photo again");
+  const stored = await admin.from("care_logs").select("photo_message_id").eq("id", entry.data.id).single();
+  assert.equal(stored.data.photo_message_id, null, "the removed photo was not linked again");
 });
 
 test("deleting the photo message keeps the entry and clears its link", async () => {
@@ -395,13 +423,14 @@ test("deleting the photo message keeps the entry and clears its link", async () 
 test("the triggers keep their owner, security mode, and empty search_path", () => {
   assert.deepEqual(
     localSql(`
-      select p.proname as name, p.prosecdef as definer, array_to_string(p.proconfig, ',') as config
+      select p.proname as name, pg_get_userbyid(p.proowner) as owner, p.prosecdef as definer,
+             array_to_string(p.proconfig, ',') as config
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.proname in ('stamp_care_log', 'stamp_care_log_edit')
        order by p.proname`),
     [
-      { name: "stamp_care_log", definer: true, config: 'search_path=""' },
-      { name: "stamp_care_log_edit", definer: false, config: 'search_path=""' },
+      { name: "stamp_care_log", owner: "postgres", definer: true, config: 'search_path=""' },
+      { name: "stamp_care_log_edit", owner: "postgres", definer: false, config: 'search_path=""' },
     ],
   );
 });

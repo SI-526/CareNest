@@ -67,6 +67,7 @@
     photoPreview: $("entry-photo-preview"),
     photoChange: $("entry-photo-change"),
     photoRemove: $("entry-photo-remove"),
+    photoShared: $("entry-photo-shared"),
     photoNote: $("entry-photo-note"),
     locationField: $("entry-location-field"),
     location: $("entry-location"),
@@ -197,6 +198,11 @@
       els.photoChosen.hidden = !has;
       els.photoAdd.hidden = has || !canAddPhoto;
       els.photoChange.hidden = !canAddPhoto;
+      // A photo already posted is shared in the family album; taking it off the entry doesn't
+      // unshare it, so say so (a parent can remove it from the album).
+      const posted = Boolean(photo.messageId && !photo.file);
+      els.photoRemove.textContent = posted ? "Remove from entry" : "Remove photo";
+      els.photoShared.hidden = !posted;
       const note = !canAddPhoto && !has ? "Photos can be added while the shift is open." : "";
       els.photoNote.textContent = note;
       els.photoNote.hidden = !note;
@@ -651,11 +657,12 @@
       setError("");
       const write = editing ? shift.updateSessionEntry(r.id, input, ids) : shift.addSessionEntry(input, ids);
       write
-        .then(() => {
+        .then((res) => {
           els.form.reset();
           resetPhoto(null);
           closeForm();
-          ui.announce(editing ? "Changes saved." : `Entry saved for ${displayName(kid)}.`);
+          const saved = editing ? "Changes saved." : `Entry saved for ${displayName(kid)}.`;
+          ui.announce(res && res.refreshed === false ? `${saved} Reload the page to see it.` : saved);
         })
         .catch((err) => {
           if (err && err.postedPhotoId) photo.postedId = err.postedPhotoId;

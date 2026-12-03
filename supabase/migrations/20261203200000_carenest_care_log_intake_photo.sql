@@ -35,11 +35,15 @@
 -- Lock order: a client insert holds care_logs and then checks its foreign keys, now including
 -- messages, so care_logs is locked first, then messages, with a 2 second lock timeout; if a lock
 -- is not free in time the push fails cleanly (55P03) with nothing changed and can be rerun.
+-- care_logs is taken in access exclusive mode up front (the alter table below needs it anyway),
+-- so the migration never upgrades its lock halfway, which could deadlock with a reader of
+-- care_logs that waits on messages.
 
 do $$
 begin
   set local lock_timeout = '2s';
-  lock table public.care_logs, public.messages in share row exclusive mode;
+  lock table public.care_logs in access exclusive mode;
+  lock table public.messages in share row exclusive mode;
 end;
 $$;
 
@@ -217,6 +221,11 @@ begin
     raise exception 'visit_too_old';
   end if;
 
+  -- Checked only when the link changes, so an entry whose photo a parent later removed can still
+  -- be edited (the link stays; the app shows the photo as no longer available). Unlike the insert
+  -- trigger this runs as the caller, who cannot lock messages rows (no UPDATE on messages), so a
+  -- link set at the very moment a parent removes that photo can land on the removed photo; the
+  -- result is the same as a removal after linking, which the app already handles.
   if new.photo_message_id is not null
      and new.photo_message_id is distinct from old.photo_message_id then
     perform 1
