@@ -246,7 +246,15 @@
   // (input.photoMessageId), or none.
   async function entryPhotoId(backend, input) {
     if (input && input.photoFile) {
-      const posted = await backend.postPhoto({ file: input.photoFile, body: "" }, { reload: false });
+      let posted;
+      try {
+        posted = await backend.postPhoto({ file: input.photoFile, body: "" }, { reload: false });
+      } catch (err) {
+        // The photo, not the entry, failed: the page says so (SI-85).
+        const e = err && typeof err === "object" ? err : new Error(String(err || ""));
+        e.photoUploadFailed = true;
+        throw e;
+      }
       return posted.id;
     }
     return (input && input.photoMessageId) || null;

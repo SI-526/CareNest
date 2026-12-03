@@ -800,7 +800,7 @@
             renderPhoto(); // the photo is shared now, so the form says it stays in the album
           }
           // What was typed stays in the form so the sitter can try again.
-          setError(`${editing ? "Your changes weren't saved." : "Your entry wasn't saved."} ${shift.errorMessage(err)}`);
+          setError(careLog.saveErrorText({ editing, photoFailed: Boolean(err && err.photoUploadFailed) }, shift.errorMessage(err)));
           els.save.focus();
         })
         .finally(() => {
