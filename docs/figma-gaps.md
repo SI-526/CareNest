@@ -186,6 +186,7 @@ Each item: what Figma shows, what the app does today, and what it would take.
     the sitter's Home and the parent's Today page (Figma 153:5, 158:193, 2100:1316). The Profile
     tab's empty identity shows it on a teal circle (316:2360).
   - Still different: child photos in the shift card (round 2, PR 2).
+  - Parent's Today page only (no parent Home frame in Figma): when the primary contact is the signed-in parent, Emergency Contacts reads "You" / "Sitters call you first" with the number, no call button, and a "Change in Family info" link (SI-526/CareNest#93).
   - The free-form to-do Checklist now sits right after Today's Schedule (slice 3, below).
 
 - [x] **Schedule order (alignment slice 2)** [238:687, 239:1560]
