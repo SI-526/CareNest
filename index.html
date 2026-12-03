@@ -70,6 +70,17 @@
             </div>
           </section>
 
+          <!-- Figma 153:5 order: shift, Emergency Contacts, What's important today, Today's Schedule,
+               then (slice 3) the to-do Checklist. What's next, If something goes wrong and Good to
+               Know are not in the frame and follow below. -->
+          <section class="panel contacts-panel" id="contacts" aria-labelledby="contacts-heading">
+            <div class="panel-header">
+              <h2 class="panel-title" id="contacts-heading">Emergency Contacts</h2>
+              <a class="panel-link" href="children.html">All contacts</a>
+            </div>
+            <div class="contacts-list" id="contacts-list"></div>
+          </section>
+
           <section class="panel day-notes-panel" id="important-today" aria-labelledby="day-notes-heading">
             <div class="panel-header">
               <div>
@@ -82,17 +93,10 @@
             <p class="day-notes-status" id="day-notes-status">Loading today's notes…</p>
           </section>
 
-          <section class="panel next-activity-panel" id="whats-next" aria-labelledby="next-heading">
-            <div class="panel-header">
-              <h2 class="panel-title" id="next-heading">What’s next</h2>
-              <a class="panel-link" href="schedule.html">Full schedule</a>
-            </div>
-            <div class="card next-activity-card" id="next-activity" aria-live="polite"></div>
-          </section>
-
+          <!-- The timed schedule with checks (ids keep the "checklist" names its JS uses). -->
           <section class="panel checklist-panel" id="checklist" aria-labelledby="checklist-heading">
             <div class="panel-header">
-              <h2 class="panel-title" id="checklist-heading">Checklist</h2>
+              <h2 class="panel-title" id="checklist-heading">Today’s Schedule</h2>
               <p class="panel-meta" id="checklist-count" hidden></p>
             </div>
             <p class="locked-note" id="schedule-locked" hidden></p>
@@ -100,18 +104,18 @@
               <ul class="schedule-list" id="schedule-list"></ul>
             </div>
           </section>
+
+          <section class="panel next-activity-panel" id="whats-next" aria-labelledby="next-heading">
+            <div class="panel-header">
+              <h2 class="panel-title" id="next-heading">What’s next</h2>
+              <a class="panel-link" href="schedule.html">Full schedule</a>
+            </div>
+            <div class="card next-activity-card" id="next-activity" aria-live="polite"></div>
+          </section>
         </div>
 
         <aside class="side-column">
           <div class="emergency-entry" id="emergency-entry"></div>
-
-          <section class="panel contacts-panel" id="contacts" aria-labelledby="contacts-heading">
-            <div class="panel-header">
-              <h2 class="panel-title" id="contacts-heading">Primary contact</h2>
-              <a class="panel-link" href="children.html">All contacts</a>
-            </div>
-            <div class="contacts-list" id="contacts-list"></div>
-          </section>
 
           <section class="panel" aria-labelledby="know-heading">
             <div class="panel-header">
@@ -243,6 +247,7 @@
     <script src="js/store.js"></script>
     <script src="js/care-log.js"></script>
     <script src="js/shift-data.js"></script>
+    <script src="js/shift-day.js"></script>
     <script src="js/next-activity.js"></script>
     <script src="js/task-modals.js"></script>
     <script src="js/app.js"></script>

@@ -253,7 +253,6 @@
       <header class="schedule-topnav"><h1>Schedule</h1></header>
       ${editable ? '<div class="schedule-request-notices" data-request-notices aria-live="polite"></div>' : ""}
       ${current}
-      ${editable ? "" : "<div data-checklist-slot></div>"}
       <div class="schedule-body-grid">
         <section class="schedule-overview" aria-labelledby="schedule-overview-title">
           <div class="schedule-heading"><h2 id="schedule-overview-title">Schedule</h2></div>
@@ -261,6 +260,7 @@
           <div class="schedule-date-controls"><button type="button" class="schedule-chevron" data-date="previous" aria-label="Previous date">${ICONS.chevronLeft}</button><p data-date-label></p><button type="button" class="schedule-chevron" data-date="next" aria-label="Next date">${ICONS.chevronRight}</button></div>
           <div class="schedule-primary-content" data-schedule-content></div>
         </section>
+        ${editable ? "" : "<div data-checklist-slot></div>"}
         <section class="upcoming-shifts"><h2>${editable ? "Upcoming Sessions" : "Upcoming Shifts"}</h2><div data-upcoming-shifts></div>${editable ? '<button type="button" class="schedule-new-session" data-book-appointment><span aria-hidden="true">+&nbsp;</span>New Session</button>' : ""}</section>
       </div>
       <p class="schedule-request-status" data-request-status role="status"></p>
@@ -386,7 +386,8 @@
     document.title = `CareNest · ${views.title}`;
     root.innerHTML = page === "schedule" || page === "profile" ? views.body : `<header class="secondary-header"><p class="page-eyebrow">${views.eyebrow}</p><h1>${views.title}</h1><p>${views.intro}</p></header>${views.body}`;
     if (page === "schedule") {
-      // SI-71: the sitter's checklist (schedule.html, filled by js/app.js) sits under Current Shift.
+      // SI-71: the sitter's checklist (schedule.html, filled by js/app.js) sits between the Schedule
+      // card and Upcoming Shifts (Figma 238:687).
       const slot = root.querySelector("[data-checklist-slot]");
       const checklist = document.getElementById("checklist");
       if (slot && checklist) slot.replaceWith(checklist);
