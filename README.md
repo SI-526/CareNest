@@ -55,7 +55,12 @@ add, edit, and delete children and each child's items there too (an allergy's Ed
 unfolded details; a parent-only card lists the child's instructions by title with Add and Edit),
 and set the home address and primary contact in Family info. Pages that list care info for the whole family
 (the food page, the care info pages) tag each per-child item with the child's first name once
-the family has more than one child. Children are shown by initials, never by photo.
+the family has more than one child. A parent can add an optional photo for each child (Children tab, the child's Edit form:
+"Photo", with Add, Change and Remove photo); the family's sitters see it. Wherever a child's
+avatar is drawn (Children, Home shift card, Care Log, Schedule) the photo covers the initials once
+it has loaded, and the initials remain the fallback (no photo, still loading, or failed). The demo
+(`?demo=1`) shows the Figma photos for Jack, Kylie and Mary Ann Thomas and Unsplash stock photos for
+its other people (`assets/demo/CREDITS.md`); a photo picked in the demo stays in that tab only.
 The sitter's Home (`index.html`, Figma 153:5) has exactly the Figma cards, top to bottom: the
 Welcome row, Current Shift (or Your Next Shift), Emergency Contacts, What's important today, Today's
 Schedule, and the Checklist (then the localhost-only demo tools). On a wide screen they are one
@@ -743,6 +748,23 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   ids to any subscriber of the table, though the app itself does not listen for task deletes.
   Clients must ignore events for shifts they are not showing.
 
+- **Child photos** (`20261206000000_carenest_child_photos.sql`): a separate private Storage bucket
+  `child-photos` (2 MB, JPEG only; the app re-encodes every pick to a JPEG of at most 640px, which
+  drops EXIF and location), not the shift-based `photos` bucket, whose hourly sweep would delete
+  them. Objects live at `<household>/<child>/<random uuid>.jpg`. Any member of that family (parent
+  or sitter) can read a photo while the child is still in the family; only its parents upload
+  (at most 10 objects per child, and never through a signed upload URL, which would skip that cap)
+  or delete; nobody overwrites, moves or copies a photo out (no update policy, and copy needs the
+  upload policy) or gets a signed URL (the app downloads with the session). "JPEG only" checks the
+  declared content type, not the bytes. Display is still safe: only a family's parents can upload,
+  and the app shows the download as an `image/jpeg` blob in an `<img>`, so a file that is not
+  really a JPEG simply fails to draw (initials show). `children.photo_path` must be exactly this
+  child's own path (CHECK), and only parents can set it. Replacing or removing updates the row
+  first, then deletes the old file best effort. Deleting a child first deletes every file in the
+  child's folder (best effort, while it can still be listed), then the row. Deleting the account as
+  a sole parent deletes those families' child photos first, and `delete_my_account()` refuses with
+  `child_photos_remaining` while one is left. Stock photos are demo data only (`js/data.js`) and
+  never stand in for a real family's child.
 ## Deploying to a hosted Supabase project
 
 The migration does not depend on dashboard toggles, but two settings must match it:

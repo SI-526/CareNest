@@ -1,0 +1,438 @@
+// Authorization tests for child photos (round 2, PR 2 of 4): the `child-photos` Storage bucket,
+// its policies, and children.photo_path (supabase/migrations/20261206000000_carenest_child_photos.sql).
+// Runs against the LOCAL Supabase stack only, in the same style as photos.test.mjs:
+//
+//   cd tests && npm run db:reset && npm run test:rls
+//
+// Keys are read from `supabase status` at runtime and never written anywhere. Test users get
+// random throwaway passwords and are deleted (with their photos) when the run ends.
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { after, before, test } from "node:test";
+import { createClient } from "@supabase/supabase-js";
+
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+const testsDir = fileURLToPath(new URL(".", import.meta.url));
+
+function supabaseStatus() {
+  try {
+    return execFileSync("npx", ["supabase", "status", "-o", "json", "--workdir", repoRoot], {
+      cwd: testsDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch (err) {
+    if (err.stdout?.trim().startsWith("{")) return err.stdout;
+    throw err;
+  }
+}
+const status = JSON.parse(supabaseStatus());
+const apiUrl = status.API_URL;
+const publicKey = status.PUBLISHABLE_KEY ?? status.ANON_KEY;
+const serviceKey = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY;
+if (!["127.0.0.1", "localhost"].includes(new URL(apiUrl).hostname)) {
+  throw new Error(`Refusing to run against non-local Supabase at ${apiUrl}`);
+}
+
+const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
+const admin = createClient(apiUrl, serviceKey, clientOptions);
+const anon = createClient(apiUrl, publicKey, clientOptions);
+
+const run = randomUUID().slice(0, 8);
+const createdUserIds = [];
+const createdHouseholdIds = [];
+
+const BUCKET = "child-photos";
+// The smallest byte sequence with JPEG start/end markers; Storage checks the declared type.
+const TINY_JPEG = new Blob([Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9])], {
+  type: "image/jpeg",
+});
+
+async function signUp(label) {
+  const email = `cp-${label}-${run}@example.test`;
+  const password = randomUUID();
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: `Test ${label}` },
+  });
+  assert.ifError(error);
+  createdUserIds.push(data.user.id);
+  const client = createClient(apiUrl, publicKey, clientOptions);
+  const signIn = await client.auth.signInWithPassword({ email, password });
+  assert.ifError(signIn.error);
+  return { client, email, id: data.user.id };
+}
+
+// Catalog helpers run as the local superuser through the Supabase CLI (`--local` only).
+function localSql(sql) {
+  const out = execFileSync(
+    "npx",
+    ["supabase", "db", "query", "--local", "--workdir", repoRoot, "--output-format", "json", sql],
+    { cwd: testsDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
+  if (!/^\s*[[{]/.test(out)) return [];
+  const parsed = JSON.parse(out);
+  return Array.isArray(parsed) ? parsed : (parsed.rows ?? parsed.data ?? parsed.result);
+}
+
+const childPath = (householdId, childId) => `${householdId}/${childId}/${randomUUID()}.jpg`;
+
+function upload(user, path, body = TINY_JPEG, options = {}) {
+  return (user?.client ?? anon).storage.from(BUCKET).upload(path, body, { contentType: body.type, ...options });
+}
+
+async function uploadOk(user, householdId, childId) {
+  const path = childPath(householdId, childId);
+  const { error } = await upload(user, path);
+  assert.ifError(error);
+  return path;
+}
+
+async function exists(path) {
+  const { data } = await admin.storage.from(BUCKET).download(path);
+  return Boolean(data);
+}
+
+async function canDownload(user, path) {
+  const { data, error } = await (user?.client ?? anon).storage.from(BUCKET).download(path);
+  return Boolean(data) && !error;
+}
+
+// A family: a parent, a sitter, and two children.
+async function family(label) {
+  const mom = await signUp(`${label}-parent`);
+  const sitter = await signUp(`${label}-sitter`);
+  const h = await mom.client.rpc("create_household", { household_name: `Child photos ${label}`, acknowledged: true });
+  assert.ifError(h.error);
+  const hh = h.data;
+  createdHouseholdIds.push(hh);
+  const invite = await mom.client.rpc("create_invite", { target_household_id: hh, invite_email: sitter.email });
+  assert.ifError(invite.error);
+  assert.ifError((await sitter.client.rpc("accept_invite", { invite_token: invite.data })).error);
+  const kids = await mom.client
+    .from("children")
+    .insert([
+      { household_id: hh, name: `${label} X`, position: 0 },
+      { household_id: hh, name: `${label} Y`, position: 1 },
+    ])
+    .select("id, name");
+  assert.ifError(kids.error);
+  const [x, y] = kids.data.sort((a, b) => a.name.localeCompare(b.name));
+  return { mom, sitter, hh, x: x.id, y: y.id };
+}
+
+let A;
+let B;
+
+before(async () => {
+  A = await family("a");
+  B = await family("b");
+});
+
+after(async () => {
+  for (const householdId of createdHouseholdIds) {
+    const { data: folders } = await admin.storage.from(BUCKET).list(householdId);
+    for (const folder of folders ?? []) {
+      const { data: files } = await admin.storage.from(BUCKET).list(`${householdId}/${folder.name}`, { limit: 1000 });
+      const paths = (files ?? []).map((f) => `${householdId}/${folder.name}/${f.name}`);
+      if (paths.length) await admin.storage.from(BUCKET).remove(paths);
+    }
+  }
+  if (createdHouseholdIds.length) await admin.from("households").delete().in("id", createdHouseholdIds);
+  for (const id of createdUserIds) await admin.auth.admin.deleteUser(id);
+});
+
+test("the bucket is private, JPEG only, and capped at 2 MB", async () => {
+  const { data, error } = await admin.storage.getBucket(BUCKET);
+  assert.ifError(error);
+  assert.equal(data.public, false);
+  assert.equal(data.file_size_limit, 2 * 1024 * 1024);
+  assert.deepEqual(data.allowed_mime_types, ["image/jpeg"]);
+
+  const png = new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" });
+  assert.ok((await upload(A.mom, childPath(A.hh, A.x), png)).error, "a PNG is refused");
+  const pngName = `${A.hh}/${A.x}/${randomUUID()}.png`;
+  assert.ok((await upload(A.mom, pngName)).error, "a name that does not end in .jpg is refused");
+  const big = new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: "image/jpeg" });
+  assert.ok((await upload(A.mom, childPath(A.hh, A.x), big)).error, "over 2 MB is refused");
+
+  // Not served publicly even when the name is known.
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  const res = await fetch(admin.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
+  assert.notEqual(res.status, 200, "no public URL");
+  await res.arrayBuffer();
+});
+
+test("a parent uploads a photo and sets photo_path; the family's sitter sees it", async () => {
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  const set = await A.mom.client.from("children").update({ photo_path: path }).eq("id", A.x).select("photo_path");
+  assert.ifError(set.error);
+  assert.deepEqual(set.data, [{ photo_path: path }]);
+
+  const seen = await A.sitter.client.from("children").select("id, photo_path").eq("id", A.x).single();
+  assert.ifError(seen.error);
+  assert.equal(seen.data.photo_path, path);
+  assert.ok(await canDownload(A.sitter, path), "the sitter downloads it");
+  assert.ok(await canDownload(A.mom, path), "the parent downloads it");
+  const listed = await A.sitter.client.storage.from(BUCKET).list(`${A.hh}/${A.x}`);
+  assert.ok((listed.data ?? []).some((f) => path.endsWith(f.name)), "the sitter can list the child's folder");
+
+  // Replacing: a new name each time, never an overwrite (no UPDATE policy refuses upsert).
+  const again = await upload(A.mom, path, TINY_JPEG, { upsert: true });
+  assert.ok(again.error, "an upsert over an existing photo is refused");
+});
+
+test("no one gets a signed URL, not even the family", async () => {
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  for (const user of [A.mom, A.sitter, B.mom]) {
+    const signed = await user.client.storage.from(BUCKET).createSignedUrl(path, 60);
+    assert.ok(signed.error || !signed.data?.signedUrl, "sign refused");
+    const many = await user.client.storage.from(BUCKET).createSignedUrls([path], 60);
+    assert.ok(many.error || !(many.data ?? []).some((r) => r.signedUrl), "sign_many refused");
+  }
+});
+
+test("another family cannot download, list, or sign; anon reads nothing", async () => {
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  for (const outsider of [B.mom, B.sitter]) {
+    assert.equal(await canDownload(outsider, path), false, "no download");
+    const listed = await outsider.client.storage.from(BUCKET).list(`${A.hh}/${A.x}`);
+    assert.deepEqual(listed.data ?? [], [], "no listing");
+    const row = await outsider.client.from("children").select("photo_path").eq("id", A.x);
+    assert.deepEqual(row.data ?? [], [], "no row");
+  }
+  assert.equal(await canDownload(null, path), false, "anon: no download");
+  assert.deepEqual((await anon.storage.from(BUCKET).list(`${A.hh}/${A.x}`)).data ?? [], [], "anon: no listing");
+  const anonRow = await anon.from("children").select("photo_path").eq("id", A.x);
+  assert.ok(anonRow.error || (anonRow.data ?? []).length === 0, "anon: no row");
+  assert.ok((await upload(null, childPath(A.hh, A.x))).error, "anon: no upload");
+});
+
+test("a sitter cannot upload, delete, or set photo_path", async () => {
+  assert.ok((await upload(A.sitter, childPath(A.hh, A.x))).error, "no upload");
+
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  const removed = await A.sitter.client.storage.from(BUCKET).remove([path]);
+  assert.deepEqual(removed.data ?? [], [], "nothing deleted");
+  assert.ok(await exists(path), "still there");
+
+  const before = (await admin.from("children").select("photo_path").eq("id", A.y).single()).data.photo_path;
+  const set = await A.sitter.client.from("children").update({ photo_path: path.replace(A.x, A.y) }).eq("id", A.y).select();
+  assert.ok(set.error || (set.data ?? []).length === 0, "update refused");
+  assert.equal((await admin.from("children").select("photo_path").eq("id", A.y).single()).data.photo_path, before);
+  const clear = await A.sitter.client.from("children").update({ photo_path: null }).eq("id", A.x).select();
+  assert.ok(clear.error || (clear.data ?? []).length === 0, "clearing refused");
+});
+
+test("a parent cannot upload into another family's folder or under another family's child", async () => {
+  assert.ok((await upload(A.mom, childPath(B.hh, B.x))).error, "B's folder, B's child");
+  assert.ok((await upload(A.mom, childPath(A.hh, B.x))).error, "own folder, B's child");
+  assert.ok((await upload(A.mom, childPath(B.hh, A.x))).error, "B's folder, own child");
+  assert.ok((await upload(A.mom, `${A.hh}/${randomUUID()}/${randomUUID()}.jpg`)).error, "a child that does not exist");
+  assert.ok((await upload(A.mom, `${A.hh}/${A.x}/photo.jpg`)).error, "a name that is not a uuid");
+  const bPath = await uploadOk(B.mom, B.hh, B.x);
+  const removed = await A.mom.client.storage.from(BUCKET).remove([bPath]);
+  assert.deepEqual(removed.data ?? [], [], "A's parent cannot delete B's photo");
+  assert.ok(await exists(bPath));
+});
+
+test("photo_path must be this child's own path (CHECK)", async () => {
+  const xPath = await uploadOk(A.mom, A.hh, A.x);
+  const cases = [
+    [A.y, xPath, "child X's path on child Y"],
+    [A.x, `${B.hh}/${A.x}/${randomUUID()}.jpg`, "another family's folder"],
+    [A.x, `${A.hh}/${A.x}/${randomUUID()}.png`, "not .jpg"],
+    [A.x, `${A.hh}/${A.x}/${randomUUID()}.jpg/extra`, "trailing text"],
+    [A.x, `x${A.hh}/${A.x}/${randomUUID()}.jpg`, "leading text"],
+  ];
+  for (const [id, value, why] of cases) {
+    const res = await A.mom.client.from("children").update({ photo_path: value }).eq("id", id).select();
+    assert.ok(res.error, why);
+    assert.equal(res.error.code, "23514", `${why}: check violation`);
+  }
+  // Inserting with a photo_path is not granted (the path needs the id the database chooses).
+  const ins = await A.mom.client.from("children").insert({ household_id: A.hh, name: "Z", photo_path: null }).select();
+  assert.ok(ins.error, "photo_path is not an insert column");
+});
+
+test("a removed sitter loses read at once", async () => {
+  const fam = await family("removed");
+  const path = await uploadOk(fam.mom, fam.hh, fam.x);
+  assert.ok(await canDownload(fam.sitter, path));
+  const gone = await fam.mom.client.from("household_members").delete().eq("household_id", fam.hh).eq("user_id", fam.sitter.id).select();
+  assert.ifError(gone.error);
+  assert.equal(gone.data.length, 1);
+  assert.equal(await canDownload(fam.sitter, path), false, "no download after removal");
+});
+
+test("at most 10 photos per child folder", async () => {
+  const fam = await family("cap");
+  for (let i = 0; i < 10; i += 1) await uploadOk(fam.mom, fam.hh, fam.y);
+  const over = await upload(fam.mom, childPath(fam.hh, fam.y));
+  assert.ok(over.error);
+  assert.match(over.error.message, /photo_limit_reached/);
+});
+
+test("a parent deletes a photo, also after its child is gone; account deletion lists them", async () => {
+  const fam = await family("del");
+  const keep = await uploadOk(fam.mom, fam.hh, fam.x);
+  const orphan = await uploadOk(fam.mom, fam.hh, fam.y);
+
+  // The sole parent's list covers every child photo of the family, and only that family.
+  const list = await fam.mom.client.rpc("child_photos_to_delete");
+  assert.ifError(list.error);
+  assert.deepEqual([...list.data].sort(), [keep, orphan].sort());
+  const sitterList = await fam.sitter.client.rpc("child_photos_to_delete");
+  assert.ifError(sitterList.error);
+  assert.deepEqual(sitterList.data, [], "a sitter is no family's sole parent");
+  assert.ok((await anon.rpc("child_photos_to_delete")).error, "anon cannot call it");
+
+  // Child row deleted first (best-effort object delete failed): nobody can read it any more,
+  // but the parent can still delete it.
+  assert.ifError((await fam.mom.client.from("children").delete().eq("id", fam.y)).error);
+  assert.equal(await canDownload(fam.mom, orphan), false, "an orphan is unreadable");
+  assert.equal(await canDownload(fam.sitter, orphan), false);
+  const sitterDel = await fam.sitter.client.storage.from(BUCKET).remove([orphan]);
+  assert.deepEqual(sitterDel.data ?? [], [], "the sitter cannot delete the orphan");
+  const del = await fam.mom.client.storage.from(BUCKET).remove([orphan, keep]);
+  assert.ifError(del.error);
+  assert.equal(del.data.length, 2);
+  assert.equal(await exists(orphan), false);
+  assert.equal(await exists(keep), false);
+});
+
+test("the photos sweep never touches child photos", async () => {
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  localSql(`update storage.objects set created_at = now() - interval '30 days'
+             where bucket_id = '${BUCKET}' and name = '${path.replace(/'/g, "")}'`);
+  const rows = localSql(`select count(*)::int as n from public.photo_orphans() o (name)
+                          where o.name in (select name from storage.objects where bucket_id = '${BUCKET}')`);
+  assert.equal(rows[0].n, 0, "photo_orphans() lists no child photo");
+  const def = localSql(`select pg_get_functiondef('public.photo_orphans()'::regprocedure) as def`)[0].def;
+  assert.match(def, /bucket_id = 'photos'/, "the sweep is scoped to the photos bucket");
+  assert.ok(await exists(path));
+});
+
+// Review follow-ups (signed uploads, copy and move, removed parents, account deletion).
+
+async function folderCount(householdId, childId) {
+  const { data, error } = await admin.storage.from(BUCKET).list(`${householdId}/${childId}`, { limit: 100 });
+  assert.ifError(error);
+  return data.length;
+}
+
+async function addCoParent(fam, label) {
+  const co = await signUp(`${label}-coparent`);
+  const res = await admin.from("household_members").insert({
+    household_id: fam.hh,
+    user_id: co.id,
+    role: "parent",
+    email: co.email,
+    display_name: `Co-parent ${label}`,
+  });
+  assert.ifError(res.error);
+  return co;
+}
+
+test("no signed upload URL, so the 10 per child cap holds", async () => {
+  const fam = await family("signup");
+  const signedUpload = (user) => user.client.storage.from(BUCKET).createSignedUploadUrl(childPath(fam.hh, fam.x));
+  const refused = (res) => Boolean(res.error) || !res.data?.signedUrl;
+
+  // Refused even for the family's parent with an empty folder (the upload through the URL would
+  // skip RLS, so each URL would be one more upload past the cap).
+  assert.ok(refused(await signedUpload(fam.mom)), "parent: no signed upload URL");
+  assert.ok(refused(await signedUpload(fam.sitter)), "sitter: no signed upload URL");
+  assert.ok(refused(await signedUpload(B.mom)), "another family: no signed upload URL");
+
+  for (let i = 0; i < 10; i += 1) await uploadOk(fam.mom, fam.hh, fam.x);
+  assert.ok(refused(await signedUpload(fam.mom)), "at the cap: no signed upload URL");
+  assert.ok((await upload(fam.mom, childPath(fam.hh, fam.x))).error, "at the cap: no upload");
+  assert.equal(await folderCount(fam.hh, fam.x), 10, "the cap holds");
+});
+
+test("a sitter or another family cannot copy or move a child photo", async () => {
+  const path = await uploadOk(A.mom, A.hh, A.x);
+  const attempts = [
+    [A.sitter, childPath(A.hh, A.x), "sitter, same folder"],
+    [A.sitter, childPath(A.hh, A.y), "sitter, sibling's folder"],
+    [B.mom, childPath(B.hh, B.x), "another family's parent, into their own folder"],
+    [B.mom, childPath(A.hh, A.x), "another family's parent, same folder"],
+    [B.sitter, childPath(B.hh, B.x), "another family's sitter"],
+  ];
+  for (const [user, to, why] of attempts) {
+    const copied = await user.client.storage.from(BUCKET).copy(path, to);
+    assert.ok(copied.error, `copy refused: ${why}`);
+    assert.equal(await exists(to), false, `nothing copied: ${why}`);
+    const moved = await user.client.storage.from(BUCKET).move(path, to);
+    assert.ok(moved.error, `move refused: ${why}`);
+    assert.equal(await exists(to), false, `nothing moved: ${why}`);
+    assert.ok(await exists(path), `the original stays: ${why}`);
+  }
+  // Not even the parent moves one (no UPDATE policy).
+  const to = childPath(A.hh, A.y);
+  assert.ok((await A.mom.client.storage.from(BUCKET).move(path, to)).error, "parent: move refused");
+  assert.ok(await exists(path));
+  assert.equal(await exists(to), false);
+});
+
+test("a removed parent loses upload and delete", async () => {
+  const fam = await family("exparent");
+  const co = await addCoParent(fam, "exparent");
+  const path = await uploadOk(co, fam.hh, fam.x);
+  assert.ok(await canDownload(co, path), "a parent while a member");
+
+  const gone = await admin.from("household_members").delete().eq("household_id", fam.hh).eq("user_id", co.id).select();
+  assert.ifError(gone.error);
+  assert.equal(gone.data.length, 1);
+
+  assert.ok((await upload(co, childPath(fam.hh, fam.x))).error, "no upload after removal");
+  const removed = await co.client.storage.from(BUCKET).remove([path]);
+  assert.deepEqual(removed.data ?? [], [], "no delete after removal");
+  assert.ok(await exists(path), "still there");
+  assert.equal(await canDownload(co, path), false, "no download after removal");
+  const set = await co.client.from("children").update({ photo_path: null }).eq("id", fam.x).select();
+  assert.ok(set.error || (set.data ?? []).length === 0, "no photo_path change after removal");
+});
+
+test("delete_my_account refuses while a sole parent's child photo remains", async () => {
+  const fam = await family("acct");
+  const path = await uploadOk(fam.mom, fam.hh, fam.x);
+  const orphan = await uploadOk(fam.mom, fam.hh, fam.y);
+  assert.ifError((await fam.mom.client.from("children").delete().eq("id", fam.y)).error);
+
+  const refused = await fam.mom.client.rpc("delete_my_account");
+  assert.ok(refused.error, "refused");
+  assert.match(refused.error.message, /child_photos_remaining/);
+  assert.ok(await exists(path), "nothing deleted");
+  const still = await admin.from("households").select("id").eq("id", fam.hh);
+  assert.equal(still.data.length, 1, "the family space is kept");
+
+  // The app's flow (js/auth.js removeChildPhotos): list, delete through Storage, then delete.
+  const list = await fam.mom.client.rpc("child_photos_to_delete");
+  assert.ifError(list.error);
+  assert.deepEqual([...list.data].sort(), [path, orphan].sort());
+  const del = await fam.mom.client.storage.from(BUCKET).remove(list.data);
+  assert.ifError(del.error);
+  assert.equal(del.data.length, 2);
+  assert.ifError((await fam.mom.client.rpc("delete_my_account")).error);
+  const remaining = await admin.from("households").select("id").eq("id", fam.hh);
+  assert.deepEqual(remaining.data, [], "the family space went with the account");
+});
+
+test("delete_my_account is unaffected for a parent with a co-parent, and for a sitter", async () => {
+  const fam = await family("acct2");
+  const co = await addCoParent(fam, "acct2");
+  const path = await uploadOk(fam.mom, fam.hh, fam.x);
+
+  assert.deepEqual((await co.client.rpc("child_photos_to_delete")).data, [], "not a sole parent");
+  assert.ifError((await co.client.rpc("delete_my_account")).error);
+  assert.ifError((await fam.sitter.client.rpc("delete_my_account")).error);
+  assert.ok(await exists(path), "the family's photo stays");
+  assert.ok(await canDownload(fam.mom, path), "and the remaining parent still reads it");
+});

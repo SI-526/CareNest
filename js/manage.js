@@ -353,7 +353,7 @@
         client.from("households").select("child_name, child_age_label, home_address").eq("id", householdId).single(),
         client
           .from("children")
-          .select("id, name, age_label, stage_label, pinned_note, position, created_at")
+          .select("id, name, age_label, stage_label, pinned_note, position, created_at, photo_path")
           .eq("household_id", householdId)
           .order("position", { ascending: true })
           .order("created_at", { ascending: true })

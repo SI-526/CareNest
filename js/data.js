@@ -23,6 +23,23 @@
   const HOUR = 60 * 60 * 1000;
   const MINUTE = 60 * 1000;
 
+  // Demo people's photos (assets/demo/CREDITS.md): the Figma file's for the Thomases, Unsplash
+  // stock photos for everyone else. Only this demo data ever names them; a signed-in page
+  // replaces the demo family (js/family-data.js), so a real family never gets a stock photo.
+  const DEMO_PHOTOS = {
+    "Jack Thomas": "assets/demo/demo-jack.jpg",
+    "Kylie Thomas": "assets/demo/demo-kylie.jpg",
+    "Mary Ann Thomas": "assets/demo/demo-mary-ann.jpg",
+    "David Thomas": "assets/demo/demo-david.jpg",
+    "Linda Thomas": "assets/demo/demo-linda.jpg",
+    "Dr. Priya Shah": "assets/demo/demo-priya.jpg",
+    "Sofia Rivera": "assets/demo/demo-sofia.jpg",
+    "Ana Rivera": "assets/demo/demo-ana.jpg",
+    "Marco Rivera": "assets/demo/demo-marco.jpg",
+    "Rosa Delgado": "assets/demo/demo-rosa.jpg",
+    Bethany: "assets/demo/demo-bethany.jpg",
+  };
+
   function inDemo() {
     try {
       return (
@@ -85,15 +102,15 @@
       task("wind-down", "7:00pm", "Wind down", "Bath time and reading"),
     ];
     const contacts = [
-      contact("mary", "Mary Ann Thomas", "Parent", "588 - 909 - 3489"),
-      contact("david", "David Thomas", "Parent", "734 - 555 - 0142"),
-      contact("linda", "Linda Thomas", "Grandmother", "616 - 555 - 0187"),
-      contact("dr-shah", "Dr. Priya Shah", "Pediatrician", "734 - 555 - 0123"),
+      contact("mary", "Mary Ann Thomas", "Parent", "588 - 909 - 3489", DEMO_PHOTOS["Mary Ann Thomas"]),
+      contact("david", "David Thomas", "Parent", "734 - 555 - 0142", DEMO_PHOTOS["David Thomas"]),
+      contact("linda", "Linda Thomas", "Grandmother", "616 - 555 - 0187", DEMO_PHOTOS["Linda Thomas"]),
+      contact("dr-shah", "Dr. Priya Shah", "Pediatrician", "734 - 555 - 0123", DEMO_PHOTOS["Dr. Priya Shah"]),
     ];
     return {
       familyName: "Thomas family",
       parentName: "Mary Ann Thomas",
-      babysitter: { name: "Bethany", avatar: null, address: "51900 Beck St., Grand Rapids, MI, 48091" },
+      babysitter: { name: "Bethany", avatar: DEMO_PHOTOS.Bethany, address: "51900 Beck St., Grand Rapids, MI, 48091" },
       child: { name: "Jack Thomas", age: "Age 3", avatar: null, dateLabel: todayLabel(), shiftTime: "3:00pm - 7:00pm" },
       homeAddress: "213 Maple Lane, Ann Arbor, MI 48104",
       primaryContactId: "mary",
@@ -102,6 +119,7 @@
           id: "jack",
           name: "Jack Thomas",
           age: "Age 3",
+          photo: DEMO_PHOTOS["Jack Thomas"],
           stage: "Preschooler",
           pinnedNote: "",
           position: 0,
@@ -131,6 +149,7 @@
           id: "kylie",
           name: "Kylie Thomas",
           age: "Age 6",
+          photo: DEMO_PHOTOS["Kylie Thomas"],
           stage: "1st Grader",
           pinnedNote: "Currently recovering from a cold",
           position: 1,
@@ -287,15 +306,15 @@
       task("rivera-bedtime", "7:30pm", "Bath and bedtime", "Bath, pajamas, one chapter of her book"),
     ];
     const contacts = [
-      contact("ana", "Ana Rivera", "Parent", "734 - 555 - 0164"),
-      contact("marco", "Marco Rivera", "Parent", "734 - 555 - 0178"),
-      contact("rosa", "Rosa Delgado", "Aunt (lives nearby)", "734 - 555 - 0191"),
+      contact("ana", "Ana Rivera", "Parent", "734 - 555 - 0164", DEMO_PHOTOS["Ana Rivera"]),
+      contact("marco", "Marco Rivera", "Parent", "734 - 555 - 0178", DEMO_PHOTOS["Marco Rivera"]),
+      contact("rosa", "Rosa Delgado", "Aunt (lives nearby)", "734 - 555 - 0191", DEMO_PHOTOS["Rosa Delgado"]),
       contact("dr-okafor", "Dr. James Okafor", "Pediatrician", "734 - 555 - 0135"),
     ];
     return {
       familyName: "Rivera family",
       parentName: "Ana Rivera",
-      babysitter: { name: "Bethany", avatar: null, address: "2214 Packard St, Ann Arbor, MI 48104" },
+      babysitter: { name: "Bethany", avatar: DEMO_PHOTOS.Bethany, address: "2214 Packard St, Ann Arbor, MI 48104" },
       child: { name: "Sofia Rivera", age: "Age 6", avatar: null, dateLabel: todayLabel(), shiftTime: "3:15pm - 8:00pm" },
       homeAddress: "1802 Granger Ave, Ann Arbor, MI 48104",
       primaryContactId: "ana",
@@ -304,6 +323,7 @@
           id: "sofia",
           name: "Sofia Rivera",
           age: "Age 6",
+          photo: DEMO_PHOTOS["Sofia Rivera"],
           stage: "Kindergartner",
           pinnedNote: "",
           position: 0,
@@ -521,6 +541,8 @@
       if ("stage_label" in values) fields.stage = values.stage_label || "";
       if ("pinned_note" in values) fields.pinnedNote = values.pinned_note || "";
       if ("position" in values) fields.position = Number(values.position) || 0;
+      // The photo editor (js/child-photo.js) sends a JPEG data URL, or null to remove it.
+      if ("photo" in values) fields.photo = /^data:image\/jpeg;base64,/.test(values.photo || "") ? values.photo : null;
       if (action === "insert") {
         createdId = newId("child");
         data.children.push(Object.assign({ id: createdId, name: "", age: "", stage: "", pinnedNote: "", position: 0, careNote: "", food: [], preferences: [], instructions: [] }, fields));
@@ -705,6 +727,15 @@
 
   window.CareNestDemo = {
     familyId,
+    // A demo person's photo by full name (or first name), for avatars drawn from a name only
+    // (js/child-photo.js nameAttr). "" outside the demo and for anyone without one.
+    photoFor(name) {
+      if (!inDemo()) return "";
+      const key = String(name || "").trim();
+      if (DEMO_PHOTOS[key]) return DEMO_PHOTOS[key];
+      const first = Object.keys(DEMO_PHOTOS).filter((full) => full.split(/\s+/)[0] === key);
+      return first.length === 1 ? DEMO_PHOTOS[first[0]] : "";
+    },
     familyName: window.CareNestData.familyName,
     // The babysitter's family spaces, in the shape js/auth.js's family switcher reads.
     memberships: FAMILY_IDS.map((id) => ({ household_id: id, role: "caretaker", households: { name: FAMILIES[id]().familyName } })),

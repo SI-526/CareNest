@@ -50,8 +50,8 @@
     function renderHeader() {
       document.getElementById("parent-greeting").textContent =
         `Hi ${data.viewerFirstName || parentContact().firstName || "there"}`;
-      // People and children always show initials, never photos.
-      const avatar = ui.avatarHtml(null, viewerName(), "parent-child-avatar", 48);
+      // Initials, with the viewer's demo photo over them (js/child-photo.js); real families show initials.
+      const avatar = ui.avatarHtml(window.CareNestChildPhoto.demoSrc(viewerName()), viewerName(), "parent-child-avatar", 48);
       if (avatar !== headerAvatar) {
         headerAvatar = avatar;
         document.querySelector(".parent-child-avatar").outerHTML = avatar;

@@ -324,7 +324,7 @@
         ? kids
             .map(
               (c) => `<li><a class="care-hub-kid" href="${esc(pageHref("care-log.html", c.id))}">
-              <span class="session-log-avatar care-hub-avatar" aria-hidden="true">${esc(initials(c))}</span>
+              <span class="session-log-avatar care-hub-avatar"${window.CareNestChildPhoto.attr(c)} aria-hidden="true">${esc(initials(c))}</span>
               <span class="session-log-kid-text"><span class="care-hub-kid-name">${esc(displayName(c))}</span>${kidDetails(c)}</span>
               <svg class="care-hub-chevron" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41Z" /></svg>
             </a></li>`
@@ -375,7 +375,7 @@
       els.status.hidden = !status;
       els.add.hidden = !canAdd();
       els.kids.innerHTML = kid
-        ? `<li class="session-log-kid"><span class="session-log-avatar" aria-hidden="true">${esc(initials(kid))}</span><span class="session-log-kid-text"><span class="session-log-kid-name">${esc(displayName(kid))}</span>${kidDetails(kid)}</span></li>`
+        ? `<li class="session-log-kid"><span class="session-log-avatar"${window.CareNestChildPhoto.attr(kid)} aria-hidden="true">${esc(initials(kid))}</span><span class="session-log-kid-text"><span class="session-log-kid-name">${esc(displayName(kid))}</span>${kidDetails(kid)}</span></li>`
         : "";
 
       const items = childTimeline();
