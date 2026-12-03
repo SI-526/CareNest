@@ -2809,6 +2809,9 @@ test("authenticated can execute only the pinned public functions; Realtime publi
       "create_invite(uuid,text)",
       "delete_my_account()",
       "end_visit(uuid)",
+      // Granted by 20261112000000_carenest_parent_profiles.sql: the only way members read a
+      // parent's shared phone (security definer, is_member gate; see the "parent profiles" test).
+      "household_parent_phones(uuid)",
       "household_sitter_profiles(uuid)",
       "is_member(uuid)",
       "is_parent(uuid)",

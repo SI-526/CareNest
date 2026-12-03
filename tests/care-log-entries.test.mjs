@@ -283,14 +283,28 @@ test("clients cannot choose the author, role, household, time, child name, or id
   })) {
     assertPermissionDenied(await fam.sitter.client.from("care_logs").insert({ ...base, [column]: value }), `client set ${column}`);
   }
+  // UPDATE is granted on the Care Log entry edit fields only: 20261203000000_carenest_care_log_edits.sql
+  // (note and the entry fields) and 20261203200000_carenest_care_log_intake_photo.sql (intake_type,
+  // photo_message_id). No column that says who, where, or when is updatable.
   assert.deepEqual(
     localSql(`
       select has_column_privilege('authenticated', 'public.care_logs', 'child_id', 'insert') as child_id,
              has_column_privilege('authenticated', 'public.care_logs', 'child_name', 'insert') as child_name,
-             has_any_column_privilege('authenticated', 'public.care_logs', 'update') as column_update,
+             (select string_agg(a.attname, ',' order by a.attname)
+                from pg_attribute a
+               where a.attrelid = 'public.care_logs'::regclass and a.attnum > 0 and not a.attisdropped
+                 and has_column_privilege('authenticated', a.attrelid, a.attnum, 'update')) as update_columns,
              has_table_privilege('authenticated', 'public.care_logs', 'update, delete, truncate') as table_write,
              has_any_column_privilege('anon', 'public.care_logs', 'select, insert, update') as anon_any`),
-    [{ child_id: true, child_name: false, column_update: false, table_write: false, anon_any: false }],
+    [
+      {
+        child_id: true,
+        child_name: false,
+        update_columns: "activity,activity_at,detail,eaten_portion,intake_type,location,note,offered_portion,photo_message_id,title",
+        table_write: false,
+        anon_any: false,
+      },
+    ],
   );
 });
 
