@@ -54,6 +54,8 @@ begin
 end;
 $$;
 
+revoke all on function public.guard_checklist_task_edit() from public;
+
 create trigger checklist_tasks_edit_guard
   before update on public.checklist_tasks
   for each row

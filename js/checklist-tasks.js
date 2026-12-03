@@ -117,7 +117,7 @@
         if (!task) throw Object.assign(new Error(GONE), { friendly: true });
         if (!mayEdit(task, role, userId)) throw Object.assign(new Error(EDIT_REFUSED), { friendly: true });
         const was = { title: task.title, notes: task.notes };
-        Object.assign(task, { title: values.title, notes: values.notes });
+        Object.assign(task, values);
         save(() => Object.assign(task, was));
       },
       subscribe() {},
@@ -156,11 +156,13 @@
           throw Object.assign(new Error(GONE), { friendly: true });
         }
       },
-      // Title and notes only. 42501 is the database's who-may-edit check (or a lost grant).
+      // Only the changed fields of title and notes, so an untouched field never overwrites a
+      // newer value saved by someone else. 42501 is the database's who-may-edit check (or a lost
+      // grant).
       async edit(id, values) {
         const result = await client
           .from("checklist_tasks")
-          .update({ title: values.title, notes: values.notes })
+          .update(values)
           .eq("id", id)
           .select("id");
         if (result.error) {
@@ -485,7 +487,9 @@
       Array.from(listEl.querySelectorAll("[data-todo-edit-form]")).find((f) => f.dataset.todoEditForm === id);
 
     function startEdit(task) {
-      editing = { id: task.id, title: task.title, notes: task.notes || "", error: "", saving: false };
+      // `opened` is what the form started with: a save sends only the fields that differ from it.
+      const opened = { title: task.title, notes: task.notes || "" };
+      editing = { id: task.id, ...opened, opened, error: "", saving: false };
       showError("");
       render();
       const form = editFormFor(task.id);
@@ -556,7 +560,10 @@
         return;
       }
       const task = tasks.find((t) => t.id === id);
-      if (task && task.title === title && (task.notes || "") === notes) {
+      const changes = {};
+      if (title !== clean(editing.opened.title, TITLE_MAX)) changes.title = title;
+      if (notes !== clean(editing.opened.notes, NOTES_MAX)) changes.notes = notes;
+      if (!Object.keys(changes).length) {
         endEdit(id);
         return;
       }
@@ -566,8 +573,8 @@
       saveBtn.disabled = true;
       saveBtn.textContent = "Saving…";
       try {
-        await backend.edit(id, { title, notes }, role);
-        if (task) Object.assign(task, { title, notes });
+        await backend.edit(id, changes, role);
+        if (task) Object.assign(task, changes);
         endEdit(id);
         announce("Task saved.");
         if (backend.live) scheduleReload();

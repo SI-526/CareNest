@@ -546,6 +546,38 @@ test("a sitter edits a to-do they added, but not another sitter's or a parent's"
   assert.equal(same.data[0].edited_at, null);
 });
 
+test("a refused edit sent with a check changes nothing, not even done", async () => {
+  const parents = await add(fam.parent, row({ title: "Check and rename", notes: "As written" }));
+  assert.ifError(parents.error);
+  assert.equal(parents.data.done, false);
+  assertEditRefused(
+    await edit(fam.sitter, parents.data.id, { title: "x", done: true }),
+    "a sitter renamed a parent's to-do while checking it",
+  );
+  assert.deepEqual(await stored(parents.data.id), parents.data, "the refused update changed the row");
+});
+
+test("a sitter's bulk text update over the family is refused as a whole", async () => {
+  const own = await add(fam.sitter, row({ title: "Bulk: sitter's own", notes: "Mine" }));
+  assert.ifError(own.error);
+  const parents = await add(fam.parent, row({ title: "Bulk: parent's", notes: "Theirs" }));
+  assert.ifError(parents.error);
+  const snapshot = async () => {
+    const found = await admin.from("checklist_tasks").select("*").eq("household_id", fam.householdId).order("id");
+    assert.ifError(found.error);
+    return found.data;
+  };
+  const beforeRows = await snapshot();
+  assert.ok(beforeRows.length >= 2);
+  const bulk = await fam.sitter.client
+    .from("checklist_tasks")
+    .update({ notes: "Bulk overwrite" })
+    .eq("household_id", fam.householdId)
+    .select("id");
+  assertEditRefused(bulk, "a sitter overwrote the notes of every to-do in the family");
+  assert.deepEqual(await snapshot(), beforeRows, "the refused bulk update changed a row");
+});
+
 test("a parent elsewhere who sits for this family edits only their own to-dos here", async () => {
   const famC = await newFamily("todo-c");
   // famC's parent joins family A as a sitter.
