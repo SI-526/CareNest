@@ -1,0 +1,122 @@
+PASS parent home @402: heading <H1> "Jack's day", main text 553 chars, landed /parent.html
+PASS parent home @402: no page/console errors 
+PASS parent home @402: no failed Supabase requests 
+PASS parent schedule @402: heading <H1> "Schedule", main text 343 chars, landed /schedule.html
+PASS parent schedule @402: no page/console errors 
+PASS parent schedule @402: no failed Supabase requests 
+NOTE parent schedule @402: control check, Schedule Details opened=true, "Delete Schedule" count 1
+PASS parent care-log @402: heading <H1> "Care Log", main text 190 chars, landed /care-log.html
+PASS parent care-log @402: no page/console errors 
+PASS parent care-log @402: no failed Supabase requests 
+PASS parent children @402: heading <H1> "Children", main text 387 chars, landed /children.html
+PASS parent children @402: no page/console errors 
+PASS parent children @402: no failed Supabase requests 
+NOTE parent children @402: control check, visible add/edit controls 1
+PASS parent profile @402: heading <H1> "Mary Signed", main text 328 chars, landed /profile.html
+PASS parent profile @402: no page/console errors 
+PASS parent profile @402: no failed Supabase requests 
+PASS parent account @402: heading <H1> "Personal details", main text 359 chars, landed /account.html
+PASS parent account @402: no page/console errors 
+PASS parent account @402: no failed Supabase requests 
+PASS sitter home @402: heading <H1> "Welcome Bethany", main text 579 chars, landed /index.html
+PASS sitter home @402: no page/console errors 
+PASS sitter home @402: no failed Supabase requests 
+PASS sitter schedule @402: heading <H1> "Schedule", main text 278 chars, landed /schedule.html
+PASS sitter schedule @402: no page/console errors 
+PASS sitter schedule @402: no failed Supabase requests 
+PASS sitter schedule @402: no "Delete Schedule" (count 0, edit opener absent, data-parent=false)
+PASS sitter care-log @402: heading <H1> "Care Log", main text 280 chars, landed /care-log.html
+PASS sitter care-log @402: no page/console errors 
+PASS sitter care-log @402: no failed Supabase requests 
+PASS sitter care-log-child @402: heading <H1> "Care Log,
+SI83 Family", main text 326 chars, landed /care-log.html
+PASS sitter care-log-child @402: no page/console errors 
+PASS sitter care-log-child @402: no failed Supabase requests 
+PASS sitter children @402: heading <H1> "Children", main text 99 chars, landed /children.html
+PASS sitter children @402: no page/console errors 
+PASS sitter children @402: no failed Supabase requests 
+PASS sitter children @402: no family editing controls (visible add/edit: 0)
+PASS sitter profile @402: heading <H1> "Bethany", main text 632 chars, landed /profile.html
+PASS sitter profile @402: no page/console errors 
+PASS sitter profile @402: no failed Supabase requests 
+PASS sitter account @402: heading <H1> "Welcome Bethany", main text 579 chars, landed /index.html
+PASS sitter account @402: parent-only account.html sends the sitter to Home (landed /index.html)
+PASS sitter account @402: no page/console errors 
+PASS sitter account @402: no failed Supabase requests 
+PASS parent home @1280: heading <H1> "Jack's day", main text 553 chars, landed /parent.html
+PASS parent home @1280: no page/console errors 
+PASS parent home @1280: no failed Supabase requests 
+PASS parent schedule @1280: heading <H1> "Schedule", main text 343 chars, landed /schedule.html
+PASS parent schedule @1280: no page/console errors 
+PASS parent schedule @1280: no failed Supabase requests 
+NOTE parent schedule @1280: control check, Schedule Details opened=true, "Delete Schedule" count 1
+PASS parent care-log @1280: heading <H1> "Care Log", main text 190 chars, landed /care-log.html
+PASS parent care-log @1280: no page/console errors 
+PASS parent care-log @1280: no failed Supabase requests 
+PASS parent children @1280: heading <H1> "Children", main text 387 chars, landed /children.html
+PASS parent children @1280: no page/console errors 
+PASS parent children @1280: no failed Supabase requests 
+NOTE parent children @1280: control check, visible add/edit controls 1
+PASS parent profile @1280: heading <H1> "Mary Signed", main text 328 chars, landed /profile.html
+PASS parent profile @1280: no page/console errors 
+PASS parent profile @1280: no failed Supabase requests 
+PASS parent account @1280: heading <H1> "Personal details", main text 359 chars, landed /account.html
+PASS parent account @1280: no page/console errors 
+PASS parent account @1280: no failed Supabase requests 
+PASS sitter home @1280: heading <H1> "Welcome Bethany", main text 579 chars, landed /index.html
+PASS sitter home @1280: no page/console errors 
+PASS sitter home @1280: no failed Supabase requests 
+PASS sitter schedule @1280: heading <H1> "Schedule", main text 278 chars, landed /schedule.html
+PASS sitter schedule @1280: no page/console errors 
+PASS sitter schedule @1280: no failed Supabase requests 
+PASS sitter schedule @1280: no "Delete Schedule" (count 0, edit opener absent, data-parent=false)
+PASS sitter care-log @1280: heading <H1> "Care Log", main text 280 chars, landed /care-log.html
+PASS sitter care-log @1280: no page/console errors 
+PASS sitter care-log @1280: no failed Supabase requests 
+PASS sitter care-log-child @1280: heading <H1> "Care Log,
+SI83 Family", main text 326 chars, landed /care-log.html
+PASS sitter care-log-child @1280: no page/console errors 
+PASS sitter care-log-child @1280: no failed Supabase requests 
+PASS sitter children @1280: heading <H1> "Children", main text 99 chars, landed /children.html
+PASS sitter children @1280: no page/console errors 
+PASS sitter children @1280: no failed Supabase requests 
+PASS sitter children @1280: no family editing controls (visible add/edit: 0)
+PASS sitter profile @1280: heading <H1> "Bethany", main text 632 chars, landed /profile.html
+PASS sitter profile @1280: no page/console errors 
+PASS sitter profile @1280: no failed Supabase requests 
+PASS sitter account @1280: heading <H1> "Welcome Bethany", main text 579 chars, landed /index.html
+PASS sitter account @1280: parent-only account.html sends the sitter to Home (landed /index.html)
+PASS sitter account @1280: no page/console errors 
+PASS sitter account @1280: no failed Supabase requests 
+PASS logout @402: lands on sign-in (/signin.html)
+PASS logout @402: Back ends on sign-in (/signin.html)
+PASS logout @402: direct visit to Home ends on sign-in (/signin.html)
+PASS logout @1280: lands on sign-in (/signin.html)
+PASS logout @1280: Back ends on sign-in (/signin.html)
+PASS logout @1280: direct visit to Home ends on sign-in (/signin.html)
+PASS delete @402: ends signed out on sign-in (/signin.html?deleted=1)
+PASS delete @402: admin API no longer finds the user (User not found)
+FAIL delete @402: no page errors Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:55321/auth/v1/logout?scope=local
+PASS delete @1280: ends signed out on sign-in (/signin.html?deleted=1)
+PASS delete @1280: admin API no longer finds the user (User not found)
+FAIL delete @1280: no page errors Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:55321/auth/v1/logout?scope=local
+NOTE no family @402: after sign-in the app sent the user to /onboarding.html
+FAIL no family @402: Children shows "No Families Added Yet" (landed /onboarding.html)
+PASS no family @402: no page errors 
+NOTE no family @1280: after sign-in the app sent the user to /onboarding.html
+FAIL no family @1280: Children shows "No Families Added Yet" (landed /onboarding.html)
+PASS no family @1280: no page errors 
+PASS ended today @402: Home #schedule-locked "This shift has ended. Photos can't be added after a shift. If it ended by mistake, reopen it above and Mary will be told."
+PASS ended today @402: Home check buttons disabled (2/2)
+NOTE ended today @402: Care Log shows "This shift has ended" text: false; status ""; Log Activity visible: true
+PASS ended today @402: no page errors 
+PASS ended today @1280: Home #schedule-locked "This shift has ended. Photos can't be added after a shift. If it ended by mistake, reopen it above and Mary will be told."
+PASS ended today @1280: Home check buttons disabled (2/2)
+NOTE ended today @1280: Care Log shows "This shift has ended" text: false; status ""; Log Activity visible: true
+PASS ended today @1280: no page errors 
+PASS past shift @402: Care Log locked ("This session is over, so its log is read-only.", Log Activity visible false, handover editable false)
+NOTE past shift @402: Home #schedule-locked hidden=false "This shift was on Mon, Nov 30 and is read-only now. Shifts before yesterday can't be changed."; check buttons disabled 2/2
+PASS past shift @402: no page errors 
+PASS past shift @1280: Care Log locked ("This session is over, so its log is read-only.", Log Activity visible false, handover editable false)
+NOTE past shift @1280: Home #schedule-locked hidden=false "This shift was on Mon, Nov 30 and is read-only now. Shifts before yesterday can't be changed."; check buttons disabled 2/2
+PASS past shift @1280: no page errors 
