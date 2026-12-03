@@ -1,5 +1,4 @@
-// Parent home (parent.html): today's shift at a glance (status, progress, schedule with no-photo
-// check-off, end/reopen), a live feed of this shift's proofs and moments (with any replies already
+// Parent home (parent.html): today's shift at a glance (status, end/reopen), a live feed of this shift's proofs and moments (with any replies already
 // written under a photo, read-only: new replies went away with Messages, SI-66), saving photos,
 // removing photos, and an album of saved photos.
 // Data comes from js/shift-data.js (CareNestShift): Supabase when signed in, js/store.js in demo.
@@ -13,7 +12,7 @@
 
   function init(shift) {
     const data = window.CareNestData;
-    const { escapeHtml, announce, formatTime, shortTime, displayTimes } = ui;
+    const { escapeHtml, announce, formatTime, shortTime } = ui;
     // Read live: js/family-data.js replaces these when a parent's edits arrive (issue #11).
     const sitterName = () => data.babysitter.name;
     const childFirst = () => data.child.name.split(" ")[0];
@@ -27,7 +26,6 @@
     const bannerLink = document.getElementById("new-photo-link");
     const title = document.getElementById("parent-title");
     const pageError = document.getElementById("parent-error");
-    const taskList = document.getElementById("parent-task-list");
     const endBtn = document.getElementById("parent-end-shift");
     // Care log and Photos are extras the Figma Home does not have: they fold, closed by default,
     // after the Figma cards, with a count in the summary so new photos are still noticed.
@@ -151,7 +149,6 @@
       renderChrome();
       if (st.loadError) showError(st.loadError);
       renderStatus(st);
-      renderSchedule(st);
       renderCareLog(st);
 
       const items = view === "album" ? st.album : st.feed;
@@ -214,7 +211,7 @@
       document.getElementById("day-status").hidden = view === "album";
       const notes = document.getElementById("important-today");
       if (notes) notes.hidden = view === "album";
-      document.getElementById("parent-schedule").hidden = view === "album";
+      document.getElementById("checklist").hidden = view === "album";
       document.getElementById("parent-care-log").hidden = view === "album";
       ["contacts", "todo-panel"].forEach((id) => {
         const el = document.getElementById(id);
@@ -282,97 +279,17 @@
         detail.textContent = historyLine(st);
       }
 
-      const { total, done } = progress(st);
-      document.getElementById("day-progress-count").textContent = `${done} of ${total} done`;
-      const bar = document.getElementById("day-progress");
-      bar.max = total || 1;
-      bar.value = done;
-
       endBtn.hidden = !st.active || shift.demo;
       reopenBtn.hidden = !st.canReopen || shift.demo;
     }
-
-    // Today's tasks plus any archived task checked this shift (shown from its snapshot).
-    function scheduleRows(st) {
-      const rows = data.schedule.map((t) => ({ id: t.id, title: t.title, time: t.time || "", check: st.checks[t.id] || null }));
-      Object.values(st.checks).forEach((c) => {
-        if (!rows.some((r) => r.id === c.taskId)) {
-          rows.push({ id: c.taskId, title: c.snapshot.title, time: c.snapshot.time, check: c });
-        }
-      });
-      return rows;
-    }
-
-    function progress(st) {
-      const rows = st.visit && !st.canStart ? scheduleRows(st) : data.schedule;
-      return { total: rows.length, done: rows.filter((r) => r.check).length };
-    }
-
-    function checkMeta(check) {
-      const parts = [];
-      if (check.afterReopen) parts.push(`<span class="reopen-badge">Added after reopen</span>`);
-      if (!check.proof) parts.push(`<span>Done by ${escapeHtml(check.checkedByName)} · ${escapeHtml(shortTime(check.checkedAt))}</span>`);
-      else if (check.proof.photoRemoved) {
-        parts.push(`<span>Photo removed by ${escapeHtml(check.proof.photoRemovedByName || "a parent")}</span>`);
-      } else {
-        parts.push(`<span>Photo from ${escapeHtml(check.checkedByName)} · ${escapeHtml(shortTime(check.checkedAt))}</span>`);
-      }
-      return parts.join("");
-    }
-
-    function renderSchedule(st) {
-      const live = st.visit && !st.canStart;
-      const rows = live ? scheduleRows(st) : data.schedule.map((t) => ({ id: t.id, title: t.title, time: t.time || "", check: null }));
-      const focusedId = document.activeElement && document.activeElement.dataset.check;
-      if (!rows.length) {
-        taskList.innerHTML = `<li class="parent-task"><p class="people-sub">No tasks yet. <a href="manage.html">Add tasks in Family info</a></p></li>`;
-        return;
-      }
-      taskList.innerHTML = rows
-        .map((r) => {
-          const action =
-            !r.check && st.active && !shift.demo
-              ? `<button type="button" class="photo-source-btn parent-task-btn" data-check="${escapeHtml(r.id)}" aria-label="Mark ${escapeHtml(r.title)} done (no photo)">Mark done</button>`
-              : "";
-          return `<li class="parent-task${r.check ? " is-done" : ""}">
-            <div class="parent-task-main">
-              <p class="parent-task-title">${r.time ? `<span class="parent-task-time">${escapeHtml(displayTimes(r.time))}</span>` : ""}${escapeHtml(r.title)}</p>
-              ${r.check ? `<p class="schedule-check-meta">${checkMeta(r.check)}</p>` : ""}
-            </div>
-            ${action}
-          </li>`;
-        })
-        .join("");
-      if (focusedId) {
-        const again = taskList.querySelector(`[data-check="${CSS.escape(focusedId)}"]`);
-        if (again) again.focus();
-        else title.focus();
-      }
-    }
-
-    taskList.addEventListener("click", async (e) => {
-      const btn = e.target.closest("[data-check]");
-      if (!btn) return;
-      const taskId = btn.dataset.check;
-      const task = data.schedule.find((t) => t.id === taskId);
-      btn.disabled = true;
-      showError("");
-      try {
-        await shift.checkTask(taskId);
-        announce(`${task ? task.title : "Task"} marked done.`);
-      } catch (err) {
-        btn.disabled = false;
-        showError(shift.errorMessage(err));
-      }
-    });
 
     async function shiftAction(kind) {
       const ending = kind === "end";
       const ok = await auth.confirmDialog({
         title: ending ? "End this shift?" : "Reopen this shift?",
         body: ending
-          ? `${sitterName()} won't be able to add photos or check tasks until the shift is reopened.`
-          : `${sitterName()} can add photos and check tasks again. Everyone sees that it was reopened, and anything checked now is marked "Added after reopen".`,
+          ? `${sitterName()} won't be able to add photos until the shift is reopened.`
+          : `${sitterName()} can add photos again. Everyone sees that it was reopened.`,
         confirmLabel: ending ? "End shift" : "Reopen shift",
         danger: ending,
       });

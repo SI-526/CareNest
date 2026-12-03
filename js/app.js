@@ -1,21 +1,14 @@
 (function () {
   const data = window.CareNestData;
   const store = window.CareNestStore;
-  const careLog = window.CareNestCareLog; // js/care-log.js (sitter home only uses it)
   if (!data) return;
 
   const page = document.body.dataset.page;
-  let pendingCompleteItem = null;
-  let pendingPhotoFile = null;
-  let photoObjectUrl = null;
-  let cameraStream = null;
-  let returnFocusEl = null;
   // Home's "Today's Schedule" (SI-98): rows the sitter has opened, kept across redraws.
   const openScheduleIds = new Set();
   // The shift backend (js/shift-data.js): Supabase when signed in, the sessionStorage store in demo.
   let shift = null;
 
-  const SHIFT_LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
   // Demo tools (moment trigger, "Start a new shift", concept alerts) show on localhost only. The
   // demo on the deployed site is for user testing, where they would confuse testers.
   demoFlag(); // remembers ?demo=1 for this tab
@@ -80,12 +73,8 @@
   function initHome() {
     renderSitterNav("home");
     initNavigation();
-    if (window.CareNestTaskModals) window.CareNestTaskModals.ensure();
     renderHomeFamily();
     renderShiftControls();
-    initModal();
-    initCompleteModal();
-    initCareLog();
     initEndShiftDialog();
     initShiftButtons();
     renderDevTools();
@@ -94,7 +83,6 @@
     shift.subscribe(() => {
       renderShiftControls();
       renderSchedule(document.getElementById("schedule-list"));
-      applyShiftLockToCompleteModal();
     });
     onFamilyChange(renderHomeFamily);
   }
@@ -115,9 +103,15 @@
   }
 
   // Parent Home (parent.html) cards drawn here so they match the sitter's (Figma 153:5 card set;
-  // the Figma file has no parent Home frame): Emergency Contacts with the folding emergency
-  // section, then today's Checklist. js/parent.js draws the rest of the page.
+  // the Figma file has no parent Home frame): Today's Schedule, Emergency Contacts with the
+  // folding emergency section, then today's Checklist. js/parent.js draws the rest of the page.
   function initParentHomeCards(ctx) {
+    const scheduleEl = document.getElementById("schedule-list");
+    if (scheduleEl) {
+      renderSchedule(scheduleEl);
+      initScheduleClock();
+      onFamilyChange(() => renderSchedule(scheduleEl));
+    }
     const contactsEl = document.getElementById("contacts-list");
     if (contactsEl) {
       renderContacts(contactsEl);
@@ -136,22 +130,6 @@
     return { children, tag: meals.mealTagHtml(children), label: meals.mealTagText(children) };
   }
 
-  // ---------- care log details (SI-28, SI-34) ----------
-  // Home no longer previews the care log (SI-67); the "Add details" dialog still opens after a
-  // task is checked off and from a completed task's details.
-
-  function initCareLog() {
-    if (!careLog || !document.getElementById("log-modal")) return;
-    careLog.initModal({
-      shift,
-      ageLabel: () => data.child.age,
-      // Display only: the form's child strip, allergy notice, and today's session window.
-      children: () => data.children || [],
-      shiftWindow: () => careLog.shiftWindowText(data.appointments) || data.child.shiftTime || "",
-      announce,
-    });
-  }
-
   // Re-mark the schedule's Next/Now rows at each new minute, so a passed activity gives way to the
   // next one without a reload, and on return to the tab (timers are throttled in the background).
   function initScheduleClock() {
@@ -165,39 +143,6 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refresh();
     });
-  }
-
-  // What the log modal shows about the task: the check's snapshot, as on the schedule.
-  function careLogTask(taskId) {
-    const check = shift.state.checks[taskId];
-    const task = data.schedule.find((t) => t.id === taskId) || {};
-    return {
-      taskId,
-      title: check ? check.snapshot.title : task.title || "Task",
-      time: check ? check.snapshot.time : task.time || "",
-    };
-  }
-
-  // The activity modal of a completed task lists its details and offers to add one.
-  function renderModalLogs(overlay, item) {
-    const wrap = overlay.querySelector("[data-modal-logs]");
-    if (!wrap) return;
-    const logs = careLog && item.completed ? careLog.logsFor(shift.state, item.id) : [];
-    const canAdd = Boolean(careLog && item.completed && shift.state.canLog);
-    wrap.hidden = !logs.length && !canAdd;
-    const list = wrap.querySelector("[data-modal-logs-list]");
-    list.innerHTML = wrap.hidden
-      ? ""
-      : careLog.entriesHtml(logs) + (canAdd ? careLog.addButtonHtml(item.id, item.title, logs.length > 0) : "");
-    const btn = list.querySelector("[data-log-task]");
-    if (btn) {
-      btn.addEventListener("click", () => {
-        const back = returnFocusEl;
-        returnFocusEl = null;
-        closeModal(false);
-        careLog.openModal(careLogTask(item.id), back);
-      });
-    }
   }
 
   // ---------- Important today (day notes) ----------
@@ -843,88 +788,18 @@
         .join("")}`;
   }
 
-  // Today's schedule: the family's active tasks, with each checked task shown as it was when it
-  // was checked (the check's snapshot), plus checked tasks that have since been archived.
-  function scheduleRows() {
-    const st = shift.state;
-    const snapshotOf = (check) => ({
-      title: check.snapshot.title,
-      time: check.snapshot.time,
-      detail: check.snapshot.detail,
-      location: check.snapshot.location,
-      careNote: check.snapshot.careNote,
-    });
-    const rows = data.schedule.map((task) => {
-      const check = st.checks[task.id];
-      return check
-        ? Object.assign({}, task, snapshotOf(check), { completed: true, check })
-        : Object.assign({}, task, { completed: false, check: null });
-    });
-    Object.keys(st.checks).forEach((taskId) => {
-      if (data.schedule.some((t) => t.id === taskId)) return;
-      const check = st.checks[taskId];
-      rows.push(Object.assign({ id: taskId, map: null }, snapshotOf(check), { completed: true, check }));
-    });
-    return rows;
-  }
-
-  function proofPhotoPath(item) {
-    return item.check && item.check.proof && item.check.proof.photoPath ? item.check.proof.photoPath : null;
-  }
-
-  // "Done by Mary" (a parent's no-photo check), "Photo removed by Mary", "Added after reopen".
-  function checkMetaParts(check) {
-    if (!check) return [];
-    const parts = [];
-    if (check.afterReopen) parts.push(`<span class="reopen-badge">Added after reopen</span>`);
-    if (!check.proof) parts.push(`<span>Done by ${escapeHtml(check.checkedByName)}</span>`);
-    else if (check.proof.photoRemoved) {
-      parts.push(`<span>Photo removed by ${escapeHtml(check.proof.photoRemovedByName)}</span>`);
-    }
-    return parts;
-  }
-
-  // Fills <img data-photo-path> elements from the backend (object URLs or demo data URLs).
-  function hydratePhotos(root) {
-    if (!root || !shift) return;
-    root.querySelectorAll("img[data-photo-path]").forEach((img) => {
-      const path = img.dataset.photoPath;
-      if (img.dataset.loadedPath === path) return;
-      shift
-        .photoUrl(path)
-        .then((url) => {
-          if (!url || img.dataset.photoPath !== path) return;
-          img.src = url;
-          img.dataset.loadedPath = path;
-        })
-        .catch(() => {
-          img.alt = "Photo couldn't load";
-          img.classList.add("photo-failed");
-        });
-    });
-  }
-
+  // Home's "Today's Schedule" (Figma 153:5): the day's timed activities, read only. Activities
+  // are not checked off here; the untimed to-dos below are (js/checklist-tasks.js).
   function renderSchedule(el) {
     if (!el) return;
 
-    const st = shift.state;
-    const shiftActive = st.active;
-    const lockNote = document.getElementById("schedule-locked");
-    if (lockNote) {
-      const text = lockText(st);
-      lockNote.textContent = text;
-      lockNote.hidden = !text;
-    }
-    const items = scheduleRows();
-    const countEl = document.getElementById("checklist-count");
-    if (countEl) {
-      countEl.textContent = `${items.filter((item) => item.completed).length} of ${items.length} done`;
-      countEl.hidden = !items.length;
-    }
-
+    const items = data.schedule || [];
     if (!items.length) {
-      // Home's "Today's Schedule" (Figma 153:5), the only page that lists the timed checks.
-      el.innerHTML = '<li><div class="empty-state checklist-empty"><p>Nothing on today’s schedule.</p></div></li>';
+      el.innerHTML =
+        role === "parent"
+          ? '<li><div class="empty-state checklist-empty"><p>Nothing on today’s schedule. <a href="manage.html">Add activities in Family info</a></p></div></li>'
+          : '<li><div class="empty-state checklist-empty"><p>Nothing on today’s schedule.</p></div></li>';
+      delete el.dataset.timelineKey;
       return;
     }
 
@@ -941,74 +816,34 @@
         // full in the same spot, so the panel below never repeats them.
         const notesInSummary = !item.location && !!item.detail;
         const summaryHtml = item.location
-          ? `<div class="schedule-location">
-              <img src="assets/location.svg" alt="" width="16" height="16" />
-              <p>${escapeHtml(item.location)}</p>
-            </div>`
+          ? `<p class="schedule-location">
+              <img src="assets/location.svg" alt="" width="14" height="14" />
+              <span>${escapeHtml(item.location)}</span>
+            </p>`
           : item.detail
             ? `<p class="schedule-detail">${escapeHtml(item.detail)}</p>`
             : "";
-
-        const path = proofPhotoPath(item);
-        const photoThumb = path
-          ? `<span class="photo-thumb">
-                <img data-photo-path="${escapeHtml(path)}" alt="" width="36" height="36" />
-              </span>`
-          : "";
-
-        // A check mark only for a real check, never because the time has passed.
-        const completedMark = item.completed
-          ? `<span class="check-icon">
-              <img src="assets/check.svg" alt="" width="24" height="24" />
-            </span>`
-          : "";
-
         const chevron = `<span class="schedule-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path fill="currentColor" d="M12 15.4 6 9.4 7.4 8l4.6 4.6L16.6 8 18 9.4l-6 6Z" /></svg></span>`;
-
-        const completeButton = item.completed
-          ? ""
-          : `<button type="button" class="check-btn" data-complete-id="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.title)} as complete"${shiftActive ? "" : ` disabled aria-describedby="schedule-locked"`}>
-              <img src="assets/check.svg" alt="" width="24" height="24" />
-            </button>`;
-
-        const divider =
-          index < timeline.length - 1
-            ? `<hr class="schedule-divider" />`
-            : "";
-
-        const meta = checkMetaParts(item.check);
-        const metaHtml = meta.length ? `<p class="schedule-check-meta">${meta.join("")}</p>` : "";
         const stateLabel = { next: ", next", past: ", time has passed" }[state] || "";
-        const completedLabel = item.completed
-          ? `, completed${item.check && item.check.afterReopen ? ", added after reopen" : ""}`
-          : "";
-        const nextTag = state === "next" ? `<span class="schedule-next-tag" aria-hidden="true">Next</span>` : "";
+        const nextNote = state === "next" ? `<span class="schedule-next-note" aria-hidden="true">Next</span>` : "";
         const meal = mealParts(item);
         const mealLabel = meal && meal.label ? `, ${meal.label}` : "";
 
         return `
-          <li class="schedule-row is-${state}${item.completed ? " is-completed" : ""}${open ? " is-open" : ""}">
-            <div class="schedule-item-wrap">
-              <button type="button" class="schedule-item" data-schedule-id="${escapeHtml(item.id)}" aria-expanded="${open}" aria-controls="${panelId}" aria-label="${escapeHtml(time)}, ${escapeHtml(item.title)}${stateLabel}${completedLabel}${escapeHtml(mealLabel)}">
-                <span class="schedule-time">${escapeHtml(time)}</span>
-                <div class="schedule-body">
-                  ${nextTag}
-                  <p class="schedule-title">${escapeHtml(item.title)}</p>
-                  <div class="schedule-summary${notesInSummary ? " has-notes" : ""}">${summaryHtml}</div>
-                  ${meal && meal.tag ? `<p class="schedule-meal-tag">${meal.tag}</p>` : ""}
-                  ${metaHtml}
-                </div>
-                <span class="schedule-trailing">${photoThumb}${chevron}${completedMark}</span>
-              </button>
-              ${completeButton}
-            </div>
+          <li class="schedule-row is-${state}${open ? " is-open" : ""}">
+            <button type="button" class="schedule-item" data-schedule-id="${escapeHtml(item.id)}" aria-expanded="${open}" aria-controls="${panelId}" aria-label="${escapeHtml(time)}, ${escapeHtml(item.title)}${stateLabel}${escapeHtml(mealLabel)}">
+              <span class="schedule-time">${escapeHtml(time)}${nextNote}</span>
+              <span class="schedule-body">
+                <span class="schedule-title">${escapeHtml(item.title)}</span>
+                <span class="schedule-summary${notesInSummary ? " has-notes" : ""}">${summaryHtml}</span>
+                ${meal && meal.tag ? `<span class="schedule-meal-tag">${meal.tag}</span>` : ""}
+              </span>
+              ${chevron}
+            </button>
             <div class="schedule-panel" id="${panelId}" ${open ? "" : "hidden"}>${instructionsHtml(item, meal ? window.CareNestMealAllergies.mealDetailHtml(meal.children, panelId) : "", notesInSummary)}</div>
-            ${divider}
           </li>`;
       })
       .join("");
-
-    hydratePhotos(el);
 
     el.querySelectorAll("[data-schedule-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1022,34 +857,17 @@
       });
     });
 
-    // A checked-off task's photo, note, care log and Uncheck stay in the activity sheet.
-    el.querySelectorAll("[data-schedule-more]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const item = items.find((s) => s.id === btn.dataset.scheduleMore);
-        if (item) openModal(item, btn);
-      });
-    });
-
     if (focusedId) {
       const again = Array.from(el.querySelectorAll("[data-schedule-id]")).find((b) => b.dataset.scheduleId === focusedId);
       if (again) again.focus();
     }
-
-    el.querySelectorAll("[data-complete-id]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const item = items.find((s) => s.id === btn.dataset.completeId);
-        if (!item || item.completed || !shift.state.active) return;
-        openCompleteModal(item, btn);
-      });
-    });
   }
 
-  // The rows in time order with past / next / upcoming / done (js/next-activity.js, SI-98).
+  // The rows in time order with past / next / upcoming (js/next-activity.js, SI-98).
   function scheduleTimeline(items) {
     const picker = window.CareNestNext;
     if (picker && picker.scheduleTimeline) return picker.scheduleTimeline(items, new Date());
-    return items.map((item) => ({ item, state: item.completed ? "done" : "upcoming" }));
+    return items.map((item) => ({ item, state: "upcoming" }));
   }
 
   function timelineKey(timeline) {
@@ -1061,7 +879,7 @@
   function refreshScheduleMarks() {
     const el = document.getElementById("schedule-list");
     if (!el || !shift || !el.dataset.timelineKey) return;
-    if (timelineKey(scheduleTimeline(scheduleRows())) !== el.dataset.timelineKey) renderSchedule(el);
+    if (timelineKey(scheduleTimeline(data.schedule || [])) !== el.dataset.timelineKey) renderSchedule(el);
   }
 
   // What the parent wrote for the activity: its notes, where it is, and the care note. Notes the
@@ -1082,28 +900,7 @@
       parts.push(`<div class="care-note schedule-panel-care"><h3>Care note</h3><p>${escapeHtml(item.careNote)}</p></div>`);
     }
     const empty = notesInSummary ? "" : `<p class="schedule-panel-empty">No additional instructions provided.</p>`;
-    const body = (parts.length ? parts.join("") : empty) + (mealHtml || "");
-    const more = item.completed
-      ? `<button type="button" class="schedule-more" data-schedule-more="${escapeHtml(item.id)}">Check-off details</button>`
-      : "";
-    return body + more;
-  }
-
-  // Why the schedule can't be checked off right now, or "" when it can.
-  function lockText(st) {
-    if (st.loadError || st.noPlan || st.active) return "";
-    if (!st.visit) {
-      return "Start your shift to check off tasks.";
-    }
-    if (st.tooOld) {
-      return `This shift was on ${shiftDayLabel(st.visit)} and is read-only now. Shifts before yesterday can't be changed.`;
-    }
-    if (st.ended) {
-      return st.canReopen
-        ? `This shift has ended. Photos can't be added after a shift. If it ended by mistake, reopen it above and ${parentFirstName()} will be told.`
-        : "This shift has ended. Photos can't be added after a shift.";
-    }
-    return "";
+    return (parts.length ? parts.join("") : empty) + (mealHtml || "");
   }
 
   // "Thu, Dec 3" for the local day the shift started (js/shift-day.js). visit.date is the UTC day
@@ -1159,353 +956,6 @@
       </article>`
       )
       .join("");
-  }
-
-  function initModal() {
-    const overlay = document.getElementById("activity-modal");
-    if (!overlay) return;
-
-    const closeBtn = overlay.querySelector("[data-close-modal]");
-    closeBtn.addEventListener("click", closeModal);
-
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) closeModal();
-    });
-  }
-
-  function initCompleteModal() {
-    const overlay = document.getElementById("complete-modal");
-    if (!overlay) return;
-
-    const closeBtn = overlay.querySelector("[data-close-complete]");
-    const uploadBtn = document.getElementById("complete-photo-upload");
-    const cameraBtn = document.getElementById("complete-photo-camera-btn");
-    const input = document.getElementById("complete-photo-input");
-    const cameraInput = document.getElementById("complete-photo-camera-input");
-    const captureBtn = document.getElementById("complete-photo-capture");
-    const cancelCameraBtn = document.getElementById("complete-photo-camera-cancel");
-    const sendBtn = document.getElementById("complete-send-btn");
-
-    closeBtn.addEventListener("click", closeCompleteModal);
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) closeCompleteModal();
-    });
-
-    uploadBtn.addEventListener("click", () => {
-      stopCamera();
-      restorePhotoPreview();
-      input.click();
-    });
-    cameraBtn.addEventListener("click", startCamera);
-    captureBtn.addEventListener("click", captureCameraPhoto);
-    cancelCameraBtn.addEventListener("click", cancelCamera);
-    input.addEventListener("change", handlePhotoSelected);
-    cameraInput.addEventListener("change", handlePhotoSelected);
-    sendBtn.addEventListener("click", submitComplete);
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      const completeOpen = overlay.classList.contains("is-open");
-      const activityOpen = document
-        .getElementById("activity-modal")
-        ?.classList.contains("is-open");
-      if (completeOpen) closeCompleteModal();
-      else if (activityOpen) closeModal();
-    });
-  }
-
-  function parentFirstName() {
-    if (data.parentName) return data.parentName.split(/\s+/)[0];
-    const contact = data.contacts && data.contacts[0];
-    return (contact && contact.firstName) || "parent";
-  }
-
-  function taskDetailText(item) {
-    return item.location || item.detail || "";
-  }
-
-  function openCompleteModal(item, opener) {
-    const overlay = document.getElementById("complete-modal");
-    if (!overlay) return;
-
-    returnFocusEl = opener || document.activeElement;
-    pendingCompleteItem = item;
-    resetPhotoUpload();
-
-    overlay.querySelector("[data-complete-time]").textContent = displayTimes(item.time);
-    overlay.querySelector("[data-complete-title]").textContent = item.title;
-    overlay.querySelector("[data-complete-detail]").textContent =
-      taskDetailText(item);
-
-    document.getElementById("complete-note").value = "";
-    const noTag = overlay.querySelector('input[name="complete-tag"][value=""]');
-    if (noTag) noTag.checked = true;
-    const sendBtn = document.getElementById("complete-send-btn");
-    sendBtn.textContent = `Send to ${parentFirstName()}`;
-    sendBtn.disabled = false;
-
-    closeModal(false);
-    overlay.classList.add("is-open");
-    overlay.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
-    overlay.querySelector("[data-close-complete]").focus();
-  }
-
-  function closeCompleteModal(restoreFocus = true) {
-    const overlay = document.getElementById("complete-modal");
-    if (!overlay) return;
-    const wasOpen = overlay.classList.contains("is-open");
-    overlay.classList.remove("is-open");
-    overlay.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
-    pendingCompleteItem = null;
-    resetPhotoUpload();
-    if (wasOpen && restoreFocus) restoreFocusAfterModal();
-  }
-
-  function restoreFocusAfterModal() {
-    const el = returnFocusEl;
-    returnFocusEl = null;
-    if (el && el.isConnected && !el.disabled) el.focus();
-  }
-
-  function applyShiftLockToCompleteModal() {
-    const overlay = document.getElementById("complete-modal");
-    if (!overlay || !overlay.classList.contains("is-open")) return;
-    if (shift.state.active) return;
-    const error = document.getElementById("complete-photo-error");
-    error.textContent = lockText(shift.state) || SHIFT_LOCKED_TEXT;
-    error.hidden = false;
-    document.getElementById("complete-send-btn").disabled = true;
-  }
-
-  function resetPhotoUpload() {
-    const input = document.getElementById("complete-photo-input");
-    const cameraInput = document.getElementById("complete-photo-camera-input");
-    const preview = document.getElementById("complete-photo-preview");
-    const stage = document.getElementById("complete-photo-stage");
-    const error = document.getElementById("complete-photo-error");
-    const cameraError = document.getElementById("complete-photo-camera-error");
-
-    stopCamera();
-    pendingPhotoFile = null;
-
-    if (photoObjectUrl) {
-      URL.revokeObjectURL(photoObjectUrl);
-      photoObjectUrl = null;
-    }
-
-    if (input) input.value = "";
-    if (cameraInput) cameraInput.value = "";
-    if (preview) {
-      preview.hidden = true;
-      preview.removeAttribute("src");
-      preview.alt = "";
-    }
-    if (stage) stage.hidden = true;
-    if (error) {
-      error.hidden = true;
-      error.textContent = "Please add a photo before sending.";
-    }
-    if (cameraError) cameraError.hidden = true;
-
-    const choices = document.getElementById("complete-photo-choices");
-    if (choices) choices.hidden = false;
-  }
-
-  function handlePhotoSelected(e) {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-
-    const otherId =
-      e.target.id === "complete-photo-input"
-        ? "complete-photo-camera-input"
-        : "complete-photo-input";
-    const other = document.getElementById(otherId);
-    if (other) other.value = "";
-
-    stopCamera();
-    setPendingPhoto(file);
-  }
-
-  function setPendingPhoto(file) {
-    const preview = document.getElementById("complete-photo-preview");
-    const stage = document.getElementById("complete-photo-stage");
-    const error = document.getElementById("complete-photo-error");
-    const cameraError = document.getElementById("complete-photo-camera-error");
-    if (!file || !preview || !stage) return;
-
-    pendingPhotoFile = file;
-    if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-    photoObjectUrl = URL.createObjectURL(file);
-    preview.src = photoObjectUrl;
-    preview.alt = "Task photo";
-    preview.hidden = false;
-    stage.hidden = false;
-    if (error) error.hidden = true;
-    if (cameraError) cameraError.hidden = true;
-  }
-
-  function restorePhotoPreview() {
-    const preview = document.getElementById("complete-photo-preview");
-    const stage = document.getElementById("complete-photo-stage");
-    const video = document.getElementById("complete-photo-video");
-    if (video) video.hidden = true;
-    if (pendingPhotoFile && preview && preview.getAttribute("src")) {
-      preview.hidden = false;
-      if (stage) stage.hidden = false;
-      return;
-    }
-    if (preview) preview.hidden = true;
-    if (stage) stage.hidden = true;
-  }
-
-  function stopCamera() {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((track) => track.stop());
-      cameraStream = null;
-    }
-
-    const video = document.getElementById("complete-photo-video");
-    if (video) {
-      video.pause();
-      video.srcObject = null;
-      video.hidden = true;
-    }
-
-    const cameraActions = document.getElementById("complete-photo-camera-actions");
-    const choices = document.getElementById("complete-photo-choices");
-    if (cameraActions) cameraActions.hidden = true;
-    if (choices) choices.hidden = false;
-  }
-
-  function startCamera() {
-    const cameraError = document.getElementById("complete-photo-camera-error");
-    const error = document.getElementById("complete-photo-error");
-    if (error) error.hidden = true;
-    if (cameraError) cameraError.hidden = true;
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      document.getElementById("complete-photo-camera-input").click();
-      return;
-    }
-
-    stopCamera();
-    navigator.mediaDevices
-      .getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      })
-      .then((stream) => {
-        cameraStream = stream;
-        const video = document.getElementById("complete-photo-video");
-        const preview = document.getElementById("complete-photo-preview");
-        const stage = document.getElementById("complete-photo-stage");
-        const choices = document.getElementById("complete-photo-choices");
-        const cameraActions = document.getElementById(
-          "complete-photo-camera-actions"
-        );
-        video.srcObject = stream;
-        video.hidden = false;
-        if (preview) preview.hidden = true;
-        if (stage) stage.hidden = false;
-        if (choices) choices.hidden = true;
-        if (cameraActions) cameraActions.hidden = false;
-        document.getElementById("complete-photo-capture").focus();
-      })
-      .catch(() => {
-        restorePhotoPreview();
-        if (cameraError) cameraError.hidden = false;
-        document.getElementById("complete-photo-upload").focus();
-      });
-  }
-
-  function cancelCamera() {
-    stopCamera();
-    restorePhotoPreview();
-  }
-
-  function captureCameraPhoto() {
-    const video = document.getElementById("complete-photo-video");
-    if (!video || !video.videoWidth) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const file = new File([blob], "task-photo.jpg", { type: "image/jpeg" });
-        stopCamera();
-        setPendingPhoto(file);
-      },
-      "image/jpeg",
-      0.92
-    );
-  }
-
-  function submitComplete() {
-    const error = document.getElementById("complete-photo-error");
-    const note = document.getElementById("complete-note").value.trim();
-
-    if (cameraStream) {
-      if (error) {
-        error.textContent = "Capture the photo before sending.";
-        error.hidden = false;
-      }
-      document.getElementById("complete-photo-capture").focus();
-      return;
-    }
-
-    const file = pendingPhotoFile;
-
-    if (!file) {
-      if (error) {
-        error.textContent = "Please add a photo before sending.";
-        error.hidden = false;
-      }
-      document.getElementById("complete-photo-upload").focus();
-      return;
-    }
-
-    if (!pendingCompleteItem) return;
-
-    const item = pendingCompleteItem;
-    const tagInput = document.querySelector('input[name="complete-tag"]:checked');
-    const tag = tagInput ? tagInput.value : "";
-    const sendBtn = document.getElementById("complete-send-btn");
-    sendBtn.disabled = true;
-
-    sendBtn.textContent = "Sending…";
-    shift
-      .completeTask({ taskId: item.id, file, note, tag })
-      .then(() => {
-        // The check button is gone after re-render; return focus to the task row.
-        returnFocusEl = null;
-        closeCompleteModal(false);
-        const row = document.querySelector(
-          `[data-schedule-id="${cssEscape(item.id)}"]`
-        );
-        if (row) row.focus();
-        announce(`${item.title} sent to ${parentFirstName()}.`);
-        // SI-34: prompt for care details about the task just completed (Skip closes it).
-        if (careLog && shift.state.canLog && shift.state.checks[item.id]) {
-          careLog.openModal(careLogTask(item.id), row, { prompt: true });
-        }
-      })
-      .catch((err) => {
-        sendBtn.textContent = `Send to ${parentFirstName()}`;
-        sendBtn.disabled = !shift.state.active;
-        if (error) {
-          error.textContent = shift.errorMessage(err);
-          error.hidden = false;
-        }
-      });
-  }
-
-  function cssEscape(value) {
-    return window.CSS && CSS.escape ? CSS.escape(value) : String(value);
   }
 
   function announce(text) {
@@ -1727,160 +1177,6 @@
     return task ? task.title : "Task";
   }
 
-  function openModal(item, opener) {
-    const overlay = document.getElementById("activity-modal");
-    if (!overlay) return;
-    returnFocusEl = opener || document.activeElement;
-
-    overlay.querySelector("[data-modal-time]").textContent = displayTimes(item.time);
-    overlay.querySelector("[data-modal-date]").textContent = data.child.dateLabel;
-    overlay.querySelector("[data-modal-title]").textContent = item.title;
-
-    const mapLink = overlay.querySelector("[data-modal-map-link]");
-
-    const locationEl = overlay.querySelector("[data-modal-location]");
-    const locationText = overlay.querySelector("[data-modal-location-text]");
-    const detailEl = overlay.querySelector("[data-modal-detail]");
-
-    if (item.location) {
-      locationText.textContent = item.location;
-      if (mapLink) mapLink.href = mapsHref(item.location);
-      locationEl.hidden = false;
-      detailEl.hidden = true;
-      detailEl.textContent = "";
-    } else if (item.detail) {
-      locationEl.hidden = true;
-      locationText.textContent = "";
-      detailEl.textContent = item.detail;
-      detailEl.hidden = false;
-    } else {
-      locationEl.hidden = true;
-      locationText.textContent = "";
-      detailEl.hidden = true;
-      detailEl.textContent = "";
-    }
-
-    const careEl = overlay.querySelector("[data-modal-care]");
-    const careBody = overlay.querySelector("[data-modal-care-body]");
-    if (item.careNote) {
-      careBody.textContent = item.careNote;
-      careEl.hidden = false;
-    } else {
-      careEl.hidden = true;
-    }
-
-    const emptyEl = overlay.querySelector("[data-modal-empty]");
-    if (emptyEl) {
-      emptyEl.hidden = Boolean(
-        item.detail || item.location || item.map || item.careNote
-      );
-    }
-
-    const photoWrap = overlay.querySelector("[data-modal-photo-wrap]");
-    const photoEl = overlay.querySelector("[data-modal-photo]");
-    const path = proofPhotoPath(item);
-    photoEl.removeAttribute("src");
-    delete photoEl.dataset.loadedPath;
-    if (path) {
-      photoEl.dataset.photoPath = path;
-      photoEl.alt = `Submitted photo for ${item.title}`;
-      photoWrap.hidden = false;
-      hydratePhotos(photoWrap);
-    } else {
-      delete photoEl.dataset.photoPath;
-      photoEl.alt = "";
-      photoWrap.hidden = true;
-    }
-
-    const proof = item.check && item.check.proof;
-    const tagEl = overlay.querySelector("[data-modal-tag]");
-    if (tagEl) {
-      tagEl.textContent = proof && proof.tag ? proof.tag : "";
-      tagEl.hidden = !(proof && proof.tag);
-    }
-
-    const noteWrap = overlay.querySelector("[data-modal-note-wrap]");
-    const noteEl = overlay.querySelector("[data-modal-note]");
-    if (proof && proof.body) {
-      noteEl.textContent = proof.body;
-      noteWrap.hidden = false;
-    } else {
-      noteEl.textContent = "";
-      noteWrap.hidden = true;
-    }
-
-    const metaEl = overlay.querySelector("[data-modal-check-meta]");
-    if (metaEl) {
-      const parts = checkMetaParts(item.check);
-      metaEl.innerHTML = parts.join("");
-      metaEl.hidden = !parts.length;
-    }
-    setupUncheck(overlay, item);
-    renderModalLogs(overlay, item);
-
-    closeCompleteModal(false);
-    overlay.classList.add("is-open");
-    overlay.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
-    overlay.querySelector("[data-close-modal]").focus();
-  }
-
-  function closeModal(restoreFocus = true) {
-    const overlay = document.getElementById("activity-modal");
-    if (!overlay) return;
-    const wasOpen = overlay.classList.contains("is-open");
-    overlay.classList.remove("is-open");
-    overlay.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
-    if (wasOpen && restoreFocus) restoreFocusAfterModal();
-  }
-
-  // Unchecking is allowed while the shift is open; after a reopen, unchecking a task from the
-  // original shift is recorded in the shift history (by the database).
-  function setupUncheck(overlay, item) {
-    const btn = overlay.querySelector("[data-uncheck]");
-    const err = overlay.querySelector("[data-uncheck-error]");
-    if (!btn) return;
-    if (err) err.hidden = true;
-    const canUncheck = Boolean(item.completed && shift && shift.state.active);
-    btn.hidden = !canUncheck;
-    btn.disabled = false;
-    btn.onclick = !canUncheck
-      ? null
-      : () => {
-          const logged =
-            item.check && !item.check.afterReopen && shift.state.events.some((e) => e.kind === "reopened");
-          const photoNote = item.check && item.check.proof ? " The photo stays in the Gallery." : "";
-          const body = logged
-            ? `${item.title} will go back to not done. Because this shift was reopened, the uncheck is recorded in the shift history.${photoNote}`
-            : `${item.title} will go back to not done.${photoNote}`;
-          const ask = window.CareNestAuth && window.CareNestAuth.confirmDialog
-            ? window.CareNestAuth.confirmDialog({ title: "Uncheck this task?", body, confirmLabel: "Uncheck" })
-            : Promise.resolve(window.confirm(body));
-          ask.then((ok) => {
-            if (!ok) return;
-            btn.disabled = true;
-            shift
-              .uncheckTask(item.id)
-              .then(() => {
-                closeModal();
-                announce(`${item.title} unchecked.`);
-              })
-              .catch((e) => {
-                btn.disabled = false;
-                if (err) {
-                  err.textContent = shift.errorMessage(e);
-                  err.hidden = false;
-                }
-              });
-          });
-        };
-  }
-
-  // A function (not a const) because page set-up runs before this line is reached.
-  // Bottom nav glyphs (Figma Nav Icon set 196:337, 28x28): an outline path for the default state
-  // and a filled path for the active one. Inline with fill: currentColor so CSS recolours them and
-  // swaps outline/filled from aria-current; Album has no Figma glyph and is drawn to match.
   const NAV_ICONS = {
     "home": [
       "M7 22.1667H10.5V15.1667H17.5V22.1667H21V11.6667L14 6.41667L7 11.6667V22.1667ZM4.66667 24.5V10.5L14 3.5L23.3333 10.5V24.5H15.1667V17.5H12.8333V24.5H4.66667Z",

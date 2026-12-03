@@ -434,7 +434,7 @@ button {
    (parent.html#album) would still show the Today-only panels. Scoped to those on purpose:
    other pages have panels marked hidden that their scripts never unhide. */
 #important-today[hidden],
-#parent-schedule[hidden],
+body[data-page="parent"] #checklist[hidden],
 #parent-care-log[hidden],
 body[data-page="parent"] #contacts[hidden],
 body[data-page="parent"] #todo-panel[hidden] {
@@ -997,164 +997,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   background: var(--surface);
   border: 0;
   box-shadow: none;
-}
-
-/* Schedule */
-.schedule-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.schedule-item-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.schedule-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  padding: 4px 0;
-  text-align: left;
-  border-radius: var(--radius-sm);
-  transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-
-.schedule-item:hover,
-.schedule-item:focus-visible {
-  background: var(--surface);
-  outline: none;
-}
-
-.schedule-item:focus-visible {
-  box-shadow: 0 0 0 2px var(--focus);
-}
-
-.schedule-row.is-completed .schedule-title,
-.schedule-row.is-completed .schedule-time {
-  opacity: 0.55;
-}
-
-.schedule-time {
-  flex-shrink: 0;
-  width: 56px;
-  padding-top: 2px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-snug);
-  color: var(--blue);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.schedule-body {
-  flex: 1;
-  min-width: 0;
-  margin-left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.schedule-trailing {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.schedule-title {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  color: var(--blue);
-}
-
-.schedule-detail {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);
-  color: var(--grey);
-}
-
-.schedule-location {
-  display: flex;
-  gap: 4px;
-  align-items: flex-start;
-}
-
-.schedule-location img {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.schedule-location p {
-  margin: 0;
-  font-style: italic;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);
-  color: var(--grey);
-}
-
-.schedule-check {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  gap: 8px;
-}
-
-.check-icon,
-.check-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-}
-
-.check-btn {
-  opacity: 0.35;
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-
-.check-btn:hover,
-.check-btn:focus-visible {
-  opacity: 1;
-  transform: scale(1.06);
-}
-
-.check-btn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 50%;
-}
-
-.check-icon img,
-.check-btn img {
-  width: 24px;
-  height: 24px;
-}
-
-.schedule-divider {
-  height: 1px;
-  background: var(--line);
-  margin: 8px;
-  border: none;
 }
 
 /* Contacts */
@@ -1783,26 +1625,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   transform: none;
 }
 
-/* Submitted photo thumbnail on a completed schedule item */
-.photo-thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--surface);
-  flex-shrink: 0;
-}
-
-.photo-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .submitted-photo-frame {
   width: 100%;
   height: 160px;
@@ -2147,12 +1969,6 @@ body.modal-open {
 
 .locked-note[hidden] {
   display: none;
-}
-
-.check-btn:disabled {
-  opacity: 0.15;
-  cursor: not-allowed;
-  transform: none;
 }
 
 .danger-btn {
@@ -2779,44 +2595,6 @@ body.modal-open {
 .status-pill.is-ended {
   background: var(--tag-alert);
   color: var(--danger);
-}
-
-.day-progress-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.day-progress-count {
-  color: var(--grey);
-}
-
-.day-progress {
-  width: 100%;
-  height: 8px;
-  border: 0;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(0, 61, 102, 0.12);
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.day-progress::-webkit-progress-bar {
-  background: rgba(0, 61, 102, 0.12);
-  border-radius: 999px;
-}
-
-.day-progress::-webkit-progress-value {
-  background: var(--blue);
-  border-radius: 999px;
-}
-
-.day-progress::-moz-progress-bar {
-  background: var(--blue);
-  border-radius: 999px;
 }
 
 /* Photo feed */
@@ -3588,54 +3366,6 @@ a.danger-btn {
 
 .parent-shift-actions:not(:has(button:not([hidden]))) {
   display: none;
-}
-
-.parent-task-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.parent-task {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line-soft);
-}
-
-.parent-task:first-child {
-  border-top: 0;
-}
-
-.parent-task-main {
-  min-width: 0;
-  flex: 1 1 180px;
-}
-
-.parent-task-title {
-  margin: 0;
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.parent-task-time {
-  color: var(--grey);
-  font-weight: var(--weight-medium);
-  font-size: var(--text-sm);
-  margin-right: 6px;
-}
-
-.parent-task-btn {
-  width: auto;
-  padding: 6px 14px;
-}
-
-.parent-task.is-done .parent-task-title::before {
-  content: "\2713\00a0";
-  color: var(--success);
 }
 
 .feed-remove {
@@ -5181,6 +4911,11 @@ body[data-page="children"]:has(.children-header--detail) {
   .children-back {
     left: 8px;
   }
+
+  /* Same height as the other Back-button bars (.top-nav: 62px, the title 18px down). */
+  .children-header--detail {
+    padding: 18px 16px;
+  }
 }
 
 .children-back:focus-visible {
@@ -5953,105 +5688,153 @@ body[data-page="home"] .shift-status {
   padding: 20px 12px;
 }
 
-/* Checklist (SI-71): Figma "Today's Schedule" rows, 56px Poppins time column, 24px gap,
-   #C8C8C8 rules. Also used on the sitter's Schedule page. */
+/* Today's Schedule on Home (Figma 153:5): a plain list. Time in its own column, the title, one
+   grey line of notes or the place, and a rule between rows. Read only: nothing is checked off
+   here. Each row opens to the parent's instructions. The next activity's time is Teal with
+   "Next" under it; times already gone by are grey. */
 #checklist .card {
-  padding: 16px 12px;
+  padding: 4px 16px;
 }
 
-#checklist .schedule-item {
-  gap: 0;
-  padding: 4px 0;
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-#checklist .schedule-time {
-  width: 56px;
-  padding-top: 0;
+.schedule-row + .schedule-row {
+  border-top: 1px solid var(--divider);
+}
+
+.schedule-item {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 20px;
+  column-gap: 16px;
+  align-items: start;
+  width: 100%;
+  padding: 12px 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.schedule-item:hover .schedule-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.schedule-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.schedule-time {
+  display: flex;
+  flex-direction: column;
+  color: var(--blue);
   font-family: var(--font);
   font-size: var(--text-body);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   line-height: 21px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-#checklist .schedule-body {
-  margin-left: 24px;
-  gap: 8px;
+.schedule-next-note {
+  color: var(--accent-strong);
+  font-family: var(--font-body);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 18px;
 }
 
-#checklist .schedule-title {
+.schedule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-title {
+  color: var(--blue);
   font-family: var(--font);
   font-size: var(--text-body);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   line-height: 21px;
 }
 
-#checklist .schedule-detail,
-#checklist .schedule-location p {
-  font-size: var(--text-body);
-  line-height: 21px;
+.schedule-summary {
+  display: block;
+  min-width: 0;
 }
 
-#checklist .schedule-divider {
-  margin: 8px;
-  background: var(--divider);
-}
-
-#checklist .panel-meta {
+.schedule-detail,
+.schedule-location {
+  margin: 0;
   color: var(--grey);
   font-size: var(--text-caption);
   line-height: 18px;
 }
 
-/* SI-98: Home's schedule in time order. The next activity is tinted with a "Next" tag (not colour
-   alone), past ones are muted, and each row opens to the parent's instructions. */
-#checklist .schedule-row.is-next .schedule-item-wrap {
-  margin: 0 -8px;
-  padding: 4px 8px;
-  width: calc(100% + 16px);
-  background: var(--accent-soft);
-  border-radius: var(--radius-sm);
-  box-shadow: inset 3px 0 0 var(--accent-strong);
+.schedule-location {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
 }
 
-#checklist .schedule-row.is-next .schedule-item:hover,
-#checklist .schedule-row.is-next .schedule-item:focus-visible {
-  background: transparent;
-}
-
-.schedule-next-tag {
-  align-self: flex-start;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--accent-strong);
-  color: #fff;
-  font-size: var(--text-caption);
-  font-weight: var(--weight-bold);
-  line-height: 18px;
-}
-
-#checklist .schedule-row.is-past .schedule-time,
-#checklist .schedule-row.is-past .schedule-title,
-#checklist .schedule-row.is-past .schedule-summary {
-  opacity: 0.55;
-}
-
-#checklist .schedule-row.is-open .schedule-summary:not(.has-notes) {
-  display: none;
+.schedule-location img {
+  flex-shrink: 0;
+  margin-top: 2px;
+  opacity: 0.7;
 }
 
 /* Notes preview on one line while closed; the open row shows them in full (no panel repeat). */
-#checklist .schedule-summary.has-notes .schedule-detail {
+.schedule-summary.has-notes .schedule-detail {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#checklist .schedule-row.is-open .schedule-summary.has-notes .schedule-detail {
+.schedule-row.is-open .schedule-summary.has-notes .schedule-detail {
   white-space: normal;
 }
 
-#checklist .schedule-row.is-open .schedule-summary.has-notes {
-  opacity: 1;
+.schedule-row.is-open .schedule-summary:not(.has-notes) {
+  display: none;
+}
+
+/* The allergy note reads as a line of text here, not a tag: the row stays quiet. */
+#checklist .schedule-meal-tag {
+  display: block;
+  margin-top: 2px;
+}
+
+#checklist .schedule-meal-tag .meal-allergy-tag {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  font-weight: var(--weight-medium);
+}
+
+#checklist .schedule-meal-tag .meal-allergy-tag .cn-icon {
+  width: 14px;
+  height: 14px;
+}
+
+#checklist .schedule-chevron {
+  width: 20px;
+  height: 21px;
+  color: var(--grey);
+}
+
+#checklist .schedule-row.is-next .schedule-time {
+  color: var(--accent-strong);
+}
+
+#checklist .schedule-row.is-past .schedule-time {
+  color: var(--grey);
 }
 
 /* Nothing left to add below the notes: no empty gap under the row. */
@@ -6078,7 +5861,7 @@ body[data-page="home"] .shift-status {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 8px 0 4px 80px;
+  margin: -4px 36px 12px 80px;
   color: var(--grey);
   font-size: var(--text-body);
   line-height: 21px;
@@ -6116,22 +5899,6 @@ body[data-page="home"] .shift-status {
 
 .schedule-panel-empty {
   font-style: italic;
-}
-
-.schedule-more {
-  align-self: flex-start;
-  color: var(--accent-strong);
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  line-height: 21px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.schedule-more:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6211,22 +5978,8 @@ body[data-page="parent"] .day-status-title {
   line-height: 21px;
 }
 
-body[data-page="parent"] .day-status .shift-status,
-body[data-page="parent"] .day-progress-row {
+body[data-page="parent"] .day-status .shift-status {
   font-size: var(--text-body);
-}
-
-body[data-page="parent"] .day-progress {
-  height: 6px;
-  background: var(--line);
-}
-
-body[data-page="parent"] .day-progress::-webkit-progress-bar {
-  background: var(--line);
-}
-
-body[data-page="parent"] .parent-task-list {
-  padding: 0 8px;
 }
 
 /* Photos sits in a card like Care log: the title inside, the empty note flat on that card. */
@@ -6562,28 +6315,12 @@ body[data-page="profile"] .secondary-main {
   display: none;
 }
 
-.profile-subview-head {
-  gap: 8px;
-}
-
-/* A 44px tap target round the 28px Back arrow, the arrow lined up with the cards' edge. */
-.profile-subview-head .back-btn {
-  width: 44px;
-  height: 44px;
-  margin-left: -8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.profile-subview-head h1 {
-  margin: 0;
-  color: var(--blue);
-  font-family: var(--font);
-  font-size: var(--text-sub1);
-  line-height: 26px;
-  font-weight: var(--weight-bold);
+/* Profile's sub-views use the same title bar as every page with a Back button (.top-nav: a
+   white bar, the 28px arrow on the left, the title centred in Poppins Bold 18). */
+@media (max-width: 767px) {
+  .profile-subview-head.top-nav {
+    margin-top: -24px;
+  }
 }
 
 /* The heading takes focus when the sub-view opens (for screen readers); it is not a control. */
@@ -8590,9 +8327,29 @@ body.parent-album .parent-header .parent-title {
    Care Log home (Figma 2065:977): "Your current sit", a white card with the Active sit tag, the
    family, one row per child (opens their care log), and an outlined "View photo album". */
 /* No back button on the Care Log home: the title spans the bar, centred. */
-.care-hub-top h1 {
-  grid-column: 1 / -1;
+/* The Care Log tab's title bar matches Schedule and Children (Figma 2065:977, 238:687,
+   210:155): one row, Poppins Bold 24 / 31.6. It has no back button, so no side columns. */
+.care-hub-top.top-nav {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.care-hub-top.top-nav::after {
+  content: none;
+}
+
+.top-nav.care-hub-top h1 {
+  font-size: 24px;
+  line-height: 31.6px;
   text-align: center;
+}
+
+/* Wide screens: a plain title on the page, like Schedule and Children, not a white card. */
+@media (min-width: 768px) {
+  .care-hub-top.top-nav {
+    margin-top: 0;
+    padding: 28px 16px 4px;
+    background: transparent;
+  }
 }
 
 .care-hub {
@@ -9529,6 +9286,7 @@ body[data-page="home"] .emergency-card {
 body[data-page="home"] .panel:not(.dev-tools) > .panel-header,
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-header,
 body[data-page="home"] #checklist > .panel-header,
+body[data-page="parent"] #checklist > .panel-header,
 body[data-page="home"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden),
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden) {
   align-items: center;
@@ -9540,6 +9298,7 @@ body[data-page="parent"] .panel:not(.dev-tools) > .panel-title:not(.visually-hid
 body[data-page="home"] .panel:not(.dev-tools) > .panel-header .panel-title,
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-header .panel-title,
 body[data-page="home"] #checklist > .panel-header .panel-title,
+body[data-page="parent"] #checklist > .panel-header .panel-title,
 body[data-page="home"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden),
 body[data-page="parent"] .panel:not(.dev-tools) > .panel-title:not(.visually-hidden) {
   font-size: var(--text-sub1);

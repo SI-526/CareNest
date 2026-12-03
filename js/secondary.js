@@ -337,7 +337,7 @@
   // A Profile sub-view: hidden until its hash is the page's (#profile-management,
   // #profile-notifications; bindProfileViews), with a Back control and a heading that takes focus.
   function profileSubview(id, title, body) {
-    return `<div class="profile-subview" id="${id}" data-profile-subview hidden><header class="detail-nav profile-subview-head"><button type="button" class="back-btn" data-profile-back aria-label="Back to Profile"><img src="assets/top-nav-back.svg" alt="" width="28" height="28"></button><h1 tabindex="-1" data-profile-subview-title>${title}</h1></header>${body}</div>`;
+    return `<div class="profile-subview" id="${id}" data-profile-subview hidden><header class="detail-nav top-nav profile-subview-head"><button type="button" class="back-btn" data-profile-back aria-label="Back to Profile"><img src="assets/top-nav-back.svg" alt="" width="28" height="28"></button><h1 tabindex="-1" data-profile-subview-title>${title}</h1></header>${body}</div>`;
   }
 
   // Notifications sub-view. The sitter's one stored preference (sitter_profiles.wants_updates) is
