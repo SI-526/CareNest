@@ -27,11 +27,11 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Figma: a card at the end of the child's timeline ("Dad pickup scheduled for 8:00pm. All
     mandatory health notes and meal milestones completed.").
   - App: built. The card shows the shift's handoff note (`visits.handoff_note`) after the child's
-    timeline, under every filter chip, and is hidden when the note is empty.
-  - Still open: no screen writes the note. The column, its grant (members may update it while the
-    shift's date is in the window) and the `stamp_handoff` trigger exist, but no form sets it, so
-    for signed-in families the card stays hidden until a writer is added. Figma has no frame for
-    writing it.
+    timeline, under every filter chip. Parents see it read-only and see no card when it is empty.
+  - [x] Writer (ship tail): the sitter adds, edits, or clears the note on the card while the
+    shift's date is within today UTC plus or minus one day ("Add handover note", Edit, a
+    3000-character box with a counter, Save and Cancel). Figma has no frame for writing it, so
+    it reuses the Log Care form's text box and buttons.
 
 - [ ] **Edit on Photo Update entries** [303:634]
   - Figma: Photo Update entries have the edit pencil.
@@ -81,6 +81,11 @@ Each item: what Figma shows, what the app does today, and what it would take.
 - [ ] **Edit Care time field** [2139:1669]
   - Figma: a static time with a "Today (Current)" pill.
   - App: an editable time picker; the pill reads "Today (Current)", "Yesterday", etc.
+
+- [x] **Old tabs after the slice 8 deploy** (accepted, not buildable): a tab opened before the
+  slice 8 deploy runs the old client, and an edit there that changes the activity of a Feeding
+  entry with an Intake Type is refused by `care_logs_intake_feeding`. A reload fixes it; nothing
+  in code can reach tabs that are already open.
 
 ## Cards and section titles
 
