@@ -80,6 +80,12 @@
     // (23503) before stamp_care_log's own child_not_found check can see it.
     care_logs_child_fkey: "That child is no longer in this family space. Reload the page and pick again.",
     child_required: "Choose which child this entry is about.",
+    // Editing a Care Log entry (20261203000000_carenest_care_log_edits.sql).
+    entry_not_editable: "This entry can't be changed.",
+    care_logs_activity_at: "Pick a time within a day of when the entry was logged.",
+    care_logs_title_check: "Keep the title to 120 characters or fewer.",
+    care_logs_location_check: "Keep the location to 200 characters or fewer.",
+    care_logs_detail_check: "Keep the logged detail to 200 characters or fewer.",
   };
 
   function friendly(message) {
@@ -189,11 +195,25 @@
     return Object.assign({ taskId: input.taskId }, result.entry);
   }
 
-  function checkEntry(input, childIds) {
+  function checkEntry(input, childIds, now) {
     if (!careLog) throw friendly("Something went wrong. Please reload the page.");
-    const result = careLog.validateEntry(input, childIds);
+    const result = careLog.validateEntry(input, childIds, now);
     if (result.error) throw friendly(result.error);
     return result.entry;
+  }
+
+  // The editable columns of a Care Log entry (care_logs, 20261203000000).
+  function entryColumns(entry) {
+    return {
+      note: entry.note || "",
+      activity: entry.activity || null,
+      title: entry.title || "",
+      activity_at: entry.activityAt ? new Date(entry.activityAt).toISOString() : null,
+      offered_portion: entry.offered || "",
+      eaten_portion: entry.eaten || "",
+      location: entry.location || "",
+      detail: entry.detail || "",
+    };
   }
 
   // A photo for the gallery: task update (proof), photo message (chat with a photo), or moment.
@@ -238,7 +258,8 @@
     const blobReady = new Map(); // Storage path -> Blob, once downloaded (for a synchronous share)
     const wantParent = page === "parent" && ctx.role === "parent";
     const wantThread = wantParent;
-    const wantGallery = page === "gallery";
+    // The Care Log page shows this shift's shared photos (SI-99) from the same list.
+    const wantGallery = page === "gallery" || page === "carelog";
     let state = emptyState();
     let loadSeq = 0;
     let reloadTimer = null;
@@ -348,7 +369,9 @@
         visit && (page === "home" || page === "parent" || page === "carelog")
           ? client
               .from("care_logs")
-              .select("id, task_id, child_id, child_name, category, note, meal_amount, bottle_oz, author_id, author_role, created_at")
+              .select(
+                "id, task_id, child_id, child_name, category, note, meal_amount, bottle_oz, author_id, author_role, created_at, activity, title, activity_at, offered_portion, eaten_portion, location, detail, edited_at"
+              )
               .eq("visit_id", visit.id)
               .order("created_at", { ascending: true })
           : none,
@@ -471,6 +494,14 @@
           authorRole: r.author_role,
           mine: r.author_id === me,
           createdAt: Date.parse(r.created_at),
+          activity: r.activity || null,
+          title: r.title || "",
+          activityAt: r.activity_at ? Date.parse(r.activity_at) : null,
+          offered: r.offered_portion || "",
+          eaten: r.eaten_portion || "",
+          location: r.location || "",
+          detail: r.detail || "",
+          editedAt: r.edited_at ? Date.parse(r.edited_at) : null,
         })),
         canLog: inWindow,
         gallery: galleryRows.map((r) => {
@@ -546,7 +577,7 @@
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "shift_events" }, onChange)
         .on(
           "postgres_changes",
-          { event: "INSERT", schema: "public", table: "care_logs", filter: `household_id=eq.${householdId}` },
+          { event: "*", schema: "public", table: "care_logs", filter: `household_id=eq.${householdId}` },
           onChange
         )
         .subscribe();
@@ -749,13 +780,23 @@
         if (!state.visit) throw friendly("Start your shift on Home before adding entries.");
         if (state.tooOld) throw friendly(ERRORS.visit_too_old);
         const entry = checkEntry(input, childIds);
-        const { error } = await client.from("care_logs").insert({
-          visit_id: state.visit.id,
-          child_id: entry.childId,
-          category: entry.category,
-          note: entry.note,
-        });
+        const { error } = await client.from("care_logs").insert(
+          Object.assign({ visit_id: state.visit.id, child_id: entry.childId, category: entry.category }, entryColumns(entry))
+        );
         if (error) throw error;
+        await load();
+      },
+      // Edit a Care Log entry: only its author, only the fields the form shows (the database
+      // allows nothing else, and checks the shift window again: visit_too_old).
+      async updateSessionEntry(id, input, childIds) {
+        const log = (state.logs || []).find((l) => l.id === id);
+        if (!log || log.taskId) throw friendly("This entry is no longer available. Reload the page.");
+        if (!log.mine) throw friendly(ERRORS.entry_not_editable);
+        if (state.tooOld) throw friendly(ERRORS.visit_too_old);
+        const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
+        const { data: rows, error } = await client.from("care_logs").update(entryColumns(entry)).eq("id", id).select("id");
+        if (error) throw error;
+        if (!rows || !rows.length) throw friendly("This entry couldn't be changed. Reload the page.");
         await load();
       },
       async uncheckTask(taskId) {
@@ -1053,6 +1094,14 @@
             note: l.note || "",
             mealAmount: l.mealAmount || null,
             bottleOz: l.bottleOz == null ? null : l.bottleOz,
+            activity: l.activity || null,
+            title: l.title || "",
+            activityAt: l.activityAt || null,
+            offered: l.offered || "",
+            eaten: l.eaten || "",
+            location: l.location || "",
+            detail: l.detail || "",
+            editedAt: l.editedAt || null,
             authorName: l.author === "parent" ? parentName() : sitter,
             authorRole: l.author === "parent" ? "parent" : "caretaker",
             mine: (l.author === "parent") === (role === "parent"),
@@ -1123,6 +1172,13 @@
         store.addSessionEntry(
           Object.assign({}, entry, { childName: child ? child.name : "", author: role === "parent" ? "parent" : "sitter" })
         );
+      },
+      async updateSessionEntry(id, input, childIds) {
+        const log = store.getLogs().find((l) => l.id === id);
+        if (!log || log.taskId) throw friendly("This entry is no longer available. Reload the page.");
+        if ((log.author === "parent") !== (role === "parent")) throw friendly(ERRORS.entry_not_editable);
+        const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
+        store.updateSessionEntry(id, entry);
       },
       async uncheckTask(taskId) {
         const task = data.schedule.find((s) => s.id === taskId);

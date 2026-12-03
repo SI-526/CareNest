@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CareNest · Gallery</title>
+    <title>CareNest · Family photo album</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -39,50 +39,87 @@
       </nav>
 
       <main class="gallery-main" aria-labelledby="gallery-title">
-        <div class="detail-nav gallery-head">
-          <h1 id="gallery-title">Gallery</h1>
-        </div>
+        <header class="detail-nav top-nav gallery-head">
+          <a class="back-btn" id="gallery-back" href="care-log.html" aria-label="Back to Care Log">
+            <img src="assets/top-nav-back.svg" alt="" width="28" height="28" />
+          </a>
+          <h1 id="gallery-title">Family photo album</h1>
+        </header>
 
-        <fieldset class="tag-picker gallery-filter">
-          <legend class="visually-hidden">Show photos from</legend>
-          <div class="tag-options">
-            <label class="tag-option"><input type="radio" name="gallery-filter" value="all" checked /><span>All</span></label>
-            <label class="tag-option"><input type="radio" name="gallery-filter" value="task" /><span>Task updates</span></label>
-            <label class="tag-option"><input type="radio" name="gallery-filter" value="message" /><span>Photo messages</span></label>
-            <label class="tag-option"><input type="radio" name="gallery-filter" value="moment" /><span>Moments</span></label>
+        <!-- The album (Figma 2065:978): the family, Share a moment (sitter), photos by shift. -->
+        <div class="album-view" id="album-view">
+          <div class="album-intro">
+            <h2 id="album-family">Your family</h2>
+            <p>All your family’s photos, without the care log.</p>
           </div>
-        </fieldset>
 
-        <p class="locked-note" id="gallery-locked" hidden></p>
-        <p class="gallery-status" id="gallery-status" role="status" aria-live="polite"></p>
+          <!-- SI-99: Share a moment. Add Photo opens the device's photo or file picker. -->
+          <section class="share-card" id="gallery-add" aria-labelledby="share-card-title" hidden>
+            <div class="share-card-head">
+              <span class="share-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><path fill="currentColor" d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5Z" /></svg>
+              </span>
+              <h2 class="share-card-title" id="share-card-title">Share a moment</h2>
+              <span class="share-card-optional">Optional</span>
+            </div>
+            <p class="share-card-copy" id="share-card-copy">Help parents feel part of their child’s day by sharing moments and memories.</p>
+            <p class="locked-note" id="gallery-locked" hidden></p>
+            <button type="button" class="primary-btn" id="gallery-fab" aria-describedby="share-card-copy gallery-locked">Add Photo</button>
+            <input type="file" accept="image/*" id="gallery-file" hidden />
+          </section>
 
-        <div class="gallery-list" id="gallery-list"></div>
+          <fieldset class="tag-picker gallery-filter">
+            <legend class="visually-hidden">Show photos from</legend>
+            <div class="tag-options">
+              <label class="tag-option"><input type="radio" name="gallery-filter" value="all" checked /><span>All</span></label>
+              <label class="tag-option"><input type="radio" name="gallery-filter" value="task" /><span>Task updates</span></label>
+              <label class="tag-option"><input type="radio" name="gallery-filter" value="message" /><span>Shared moments</span></label>
+              <label class="tag-option"><input type="radio" name="gallery-filter" value="moment" /><span>Timed moments</span></label>
+            </div>
+          </fieldset>
 
-        <div class="gallery-add" id="gallery-add" hidden>
-          <button type="button" class="gallery-fab" id="gallery-fab" aria-describedby="gallery-locked">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5a1 1 0 1 1 2 0v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6V5Z" /></svg>
-            <span>Add a photo</span>
-          </button>
-          <input type="file" accept="image/*" id="gallery-file" hidden />
+          <p class="gallery-status" id="gallery-status" role="status" aria-live="polite"></p>
+
+          <div class="gallery-list" id="gallery-list"></div>
+
+          <aside class="album-note">
+            <span class="share-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><path fill="currentColor" d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5Z" /></svg>
+            </span>
+            <div>
+              <h3>One album for the family</h3>
+              <p>Photos shared during care appear here, together in one place.</p>
+            </div>
+          </aside>
         </div>
+
+        <!-- Share a moment: preview (Figma 2143:1836) and upload failed (2143:1891). The photo
+             and caption stay put after a failure so the sitter can try again. -->
+        <form class="share-view" id="share-view" aria-labelledby="share-heading" novalidate hidden>
+          <div class="share-alert" id="share-alert" role="alert" hidden>
+            <span class="share-alert-tag">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z" /></svg>
+              Upload failed
+            </span>
+            <p id="share-error">Your photo couldn’t be shared. Please try again.</p>
+          </div>
+          <div>
+            <h2 class="share-heading" id="share-heading">Preview your photo</h2>
+            <p class="share-sub">Your photo will appear in the current session’s Care Log for parents to view.</p>
+          </div>
+          <img class="share-preview" id="gallery-preview" alt="The photo you chose" />
+          <button type="button" class="photo-source-btn" id="share-change">Change photo</button>
+          <div>
+            <div class="share-caption-row">
+              <label for="gallery-caption">Caption (optional)</label>
+              <button type="button" class="share-clear" id="share-clear">Clear</button>
+            </div>
+            <textarea class="share-caption" id="gallery-caption" maxlength="2000" rows="3" placeholder="What happened in this moment?"></textarea>
+          </div>
+          <button type="submit" class="primary-btn" id="gallery-send">Share</button>
+        </form>
       </main>
     </div>
-
-    <dialog class="confirm-dialog gallery-dialog photo-sheet" id="gallery-dialog" aria-labelledby="gallery-dialog-title">
-      <form class="confirm-dialog-body" id="gallery-form" novalidate>
-        <h2 class="complete-heading" id="gallery-dialog-title">Send a photo</h2>
-        <div class="photo-preview-frame gallery-preview-frame">
-          <img class="photo-preview" id="gallery-preview" alt="The photo you chose" />
-        </div>
-        <label class="complete-note-label" for="gallery-caption">Caption (optional)</label>
-        <textarea class="complete-note" id="gallery-caption" maxlength="2000" rows="3"></textarea>
-        <p class="photo-upload-error" id="gallery-error" role="alert" hidden></p>
-        <div class="moment-dialog-actions">
-          <button type="submit" class="primary-btn" id="gallery-send">Send</button>
-          <button type="button" class="photo-source-btn" id="gallery-cancel">Cancel</button>
-        </div>
-      </form>
-    </dialog>
 
     <p class="visually-hidden" id="app-status" aria-live="polite"></p>
 

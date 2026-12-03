@@ -1,0 +1,101 @@
+# Figma gaps: what isn't built yet, and where the app differs
+
+Figma file: SI-526 - Product Foundation (Copy), page 1, "Hifi Designs" and "Baby Design System".
+Node ids are in brackets (open them with `?node-id=<id>` in the file URL, `:` written as `-`).
+Last updated with the Care Log and SI-99 work on branch `claude/cool-mendel-fhj1ni`.
+
+Each item: what Figma shows, what the app does today, and what it would take.
+
+## Care Log
+
+### Not built
+
+- [ ] **Log Care entry screen: tiles, intake type, photo, notify** [421:1058, 421:1282]
+  - Figma: Activity Category as six icon tiles (Feeding, Medication, Nap & Rest, Bath Time,
+    Potty Time, Play & Learn); Intake Type (Bottle / Formula, Snack, Full Meal); Offered Portion
+    and Portion Eaten as − / + steppers; Photo Verification ("Add Photo of Meal or Activity");
+    a "Notify Parents Instantly" toggle.
+  - App: Log Activity opens the same form as Edit Care [2139:1669]: a category dropdown, Entry
+    Title, Time of Activity, portions as text fields (Feeding), Location (Play & Learn), Logged
+    Detail, optional notes.
+  - To build: tiles and steppers are front-end only. Intake Type needs a new column. A photo on
+    an entry needs a link from `care_logs` to a photo. Notifications don't exist in the app yet
+    (no push).
+
+- [ ] **Shift Handover Readiness card** [303:634]
+  - Figma: a card at the end of the child's timeline ("Dad pickup scheduled for 8:00pm. All
+    mandatory health notes and meal milestones completed.").
+  - App: not shown. The shift has a handoff note in the database (`visits.handoff_note`) that
+    could feed it.
+
+- [ ] **Edit on Photo Update entries** [303:634]
+  - Figma: Photo Update entries have the edit pencil.
+  - App: only Care Log entries have the pencil. Shared photos can't be edited (caption) from the
+    log; a parent can still remove a photo in the album.
+  - To build: a database change to let the sitter edit their photo's caption.
+
+- [ ] **Edit on task details**
+  - Not in Figma, noted for completeness: details logged under a checklist task (e.g. Snack,
+    "Ate most") stay add-only and have no pencil.
+
+### Different from Figma
+
+- [ ] **Photos are not tagged to a child (decided: OK for now)** [2065:978, 2066:1238]
+  - Figma: album photos are labelled with the child ("Jack Thomas").
+  - App: photos aren't linked to a child; the album credits the sitter who shared them
+    ("Bethany · 4:11 PM"). A shared photo also shows as a Photo Update in every child's log for
+    that shift (SI-99: "appear in the current session's Care Log").
+
+- [ ] **Task details show in every child's log** [303:634]
+  - Details logged under checklist tasks aren't linked to a child, so they appear in each
+    child's log for the shift.
+
+- [ ] **Album source filter** [2065:978]
+  - Figma: no filter.
+  - App: keeps the existing chips (All, Task updates, Shared moments, Timed moments).
+
+- [ ] **"Share a moment · Choose photo" screen** [was 2143:1788]
+  - This frame has been deleted from the file. Add Photo opens the device's own photo/file
+    picker instead, then the Preview screen [2143:1836].
+
+- [ ] **Timed moment prompt (not in Figma)**
+  - The sitter's timed "Time to share a moment" prompt has no Figma frame. It reuses the album's
+    Share a moment card [2065:978] (Optional tag, plus a countdown and Dismiss) and the preview
+    and upload-failed screens [2143:1836, 2143:1891] in a dialog (plus the camera steps and "Not
+    now"). In the album and Care Log it is labelled "Timed moment".
+  - Dismissal is remembered per device only; a parent can't see that a moment was dismissed.
+
+- [ ] **Album photos grouped by shift date** [2065:978]
+  - Figma: a "Today" heading with a photo count ("2 photos").
+  - App: one heading per shift date ("Thu, Dec 3"), no count.
+
+- [ ] **Child avatars are initials, not photos** [2065:977, 303:634]
+  - Figma: child photos.
+  - App: initials (there is no child photo upload yet).
+
+- [ ] **Edit Care time field** [2139:1669]
+  - Figma: a static time with a "Today (Current)" pill.
+  - App: an editable time picker; the pill reads "Today (Current)", "Yesterday", etc.
+
+## Colors (Baby Design System)
+
+### Figma file issues to fix
+
+- [ ] **Teal swatch label** [2047:996]: labelled `#009DA6`, filled `#0A838C`. The app uses
+  `#0A838C`. White text on `#009DA6` would be under 4.5:1.
+- [ ] **Bg Teal swatch label** [2047:996]: labelled `#FFFCF2` (a cream), but the screens use
+  `#EDF3F4`. The app uses `#EDF3F4`.
+- [ ] **Soft Border variable** still holds `#DFE0E9`; the swatch shows `#EDEDED`. The app
+  uses `#EDEDED`.
+- [ ] **Old Deep Teal `#00324E`** is still used on some screens (e.g. Profile icon tiles
+  [316:2252], some text). The app uses Navy `#003D66` everywhere.
+
+### Different from Figma, for readability (WCAG AA)
+
+- [ ] **Small Teal text on tinted fills.** Teal text is under 4.5:1 on Bg Teal and light grey,
+  so the app uses Navy for: the "Live" pill, child chips, "Add" text buttons, the Today's Notes
+  title, and the demo banner link.
+- [ ] **"Active sit" tag text** [2065:977]: Figma Green `#268514` on the green tag is 3.95:1; the
+  app uses the darker `#397456`. The parent home "Active" status pill still uses `#268514`
+  (3.95:1) and should get the same fix.
+- [ ] **Album filter chip, selected:** Navy with white text (Navy on Aqua was 3.76:1).
