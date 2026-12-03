@@ -133,6 +133,7 @@ test("validateEntry needs a child of the family (skipped with one child) and a t
       activityAt: null,
       offered: "",
       eaten: "",
+      intakeType: null,
       location: "",
       detail: "",
       note: "Fort",

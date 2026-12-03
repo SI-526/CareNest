@@ -47,6 +47,13 @@
 
   // Server error codes (raise exception '<code>') -> what to tell the person.
   const ERRORS = {
+    // Before message_not_found, which it contains: the first code found in the message wins.
+    // A Care Log entry's photo (20261203200000_carenest_care_log_intake_photo.sql).
+    photo_message_not_found: "That photo can't be attached to this entry. Remove it and add it again.",
+    care_logs_photo_message_key: "That photo is already attached to another entry.",
+    care_logs_photo_message_id_fkey: "That photo is no longer available. Remove it and add it again.",
+    care_logs_intake_type_check: "Choose Bottle / Formula, Snack, or Full Meal.",
+    care_logs_intake_feeding: "Intake Type is only for Feeding entries.",
     visit_already_ended: "This shift has already ended.",
     visit_not_ended: "This shift is already open.",
     visit_not_found: "We couldn't find this shift. Reload the page and try again.",
@@ -202,9 +209,12 @@
     return result.entry;
   }
 
-  // The editable columns of a Care Log entry (care_logs, 20261203000000).
-  function entryColumns(entry) {
+  // The editable columns of a Care Log entry (care_logs, 20261203000000 and 20261203200000).
+  // photoMessageId: the attached photo message's id, or null for none.
+  function entryColumns(entry, photoMessageId) {
     return {
+      intake_type: entry.activity === "feeding" ? entry.intakeType || null : null,
+      photo_message_id: photoMessageId || null,
       note: entry.note || "",
       activity: entry.activity || null,
       title: entry.title || "",
@@ -214,6 +224,27 @@
       location: entry.location || "",
       detail: entry.detail || "",
     };
+  }
+
+  // The photo of a Care Log entry (20261203200000): a new one (input.photoFile) goes through the
+  // Gallery's "Share a moment" pipeline, backend.postPhoto() (downscaled and re-encoded, which drops
+  // EXIF such as GPS, uploaded to the shift's folder, posted as a photo message; 20 per shift),
+  // and the entry links to that message. Otherwise the photo already attached
+  // (input.photoMessageId), or none.
+  async function entryPhotoId(backend, input) {
+    if (input && input.photoFile) {
+      const posted = await backend.postPhoto({ file: input.photoFile, body: "" }, { reload: false });
+      return posted.id;
+    }
+    return (input && input.photoMessageId) || null;
+  }
+
+  // The entry failed after its new photo was posted: the error carries the message id so the form
+  // retries with it (input.photoMessageId) instead of posting the same photo twice. The photo
+  // message itself stays (a shared photo, like one from the Gallery).
+  function keepPostedPhoto(err, input, photoId) {
+    if (err && typeof err === "object" && input && input.photoFile && photoId) err.postedPhotoId = photoId;
+    return err;
   }
 
   // A photo for the gallery: task update (proof), photo message (chat with a photo), or moment.
@@ -370,7 +401,7 @@
           ? client
               .from("care_logs")
               .select(
-                "id, task_id, child_id, child_name, category, note, meal_amount, bottle_oz, author_id, author_role, created_at, activity, title, activity_at, offered_portion, eaten_portion, location, detail, edited_at"
+                "id, task_id, child_id, child_name, category, note, meal_amount, bottle_oz, author_id, author_role, created_at, activity, title, activity_at, offered_portion, eaten_portion, location, detail, edited_at, intake_type, photo_message_id"
               )
               .eq("visit_id", visit.id)
               .order("created_at", { ascending: true })
@@ -499,6 +530,8 @@
           activityAt: r.activity_at ? Date.parse(r.activity_at) : null,
           offered: r.offered_portion || "",
           eaten: r.eaten_portion || "",
+          intakeType: r.intake_type || null,
+          photoMessageId: r.photo_message_id || null,
           location: r.location || "",
           detail: r.detail || "",
           editedAt: r.edited_at ? Date.parse(r.edited_at) : null,
@@ -776,14 +809,17 @@
       },
       // A Care Log page entry (SI-63): about one child of the family, not tied to a task. Same
       // window as a task log (open or ended, while the shift's date is in the window).
+      // input.photoFile: a new photo to attach (posted first as a photo message, see
+      // entryPhotoId()); input.photoMessageId: an already posted one to keep.
       async addSessionEntry(input, childIds) {
         if (!state.visit) throw friendly("Start your shift on Home before adding entries.");
         if (state.tooOld) throw friendly(ERRORS.visit_too_old);
         const entry = checkEntry(input, childIds);
+        const photoId = await entryPhotoId(backend, input);
         const { error } = await client.from("care_logs").insert(
-          Object.assign({ visit_id: state.visit.id, child_id: entry.childId, category: entry.category }, entryColumns(entry))
+          Object.assign({ visit_id: state.visit.id, child_id: entry.childId, category: entry.category }, entryColumns(entry, photoId))
         );
-        if (error) throw error;
+        if (error) throw keepPostedPhoto(error, input, photoId);
         await load();
       },
       // Edit a Care Log entry: only its author, only the fields the form shows (the database
@@ -794,9 +830,10 @@
         if (!log.mine) throw friendly(ERRORS.entry_not_editable);
         if (state.tooOld) throw friendly(ERRORS.visit_too_old);
         const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
-        const { data: rows, error } = await client.from("care_logs").update(entryColumns(entry)).eq("id", id).select("id");
-        if (error) throw error;
-        if (!rows || !rows.length) throw friendly("This entry couldn't be changed. Reload the page.");
+        const photoId = await entryPhotoId(backend, input);
+        const { data: rows, error } = await client.from("care_logs").update(entryColumns(entry, photoId)).eq("id", id).select("id");
+        if (error) throw keepPostedPhoto(error, input, photoId);
+        if (!rows || !rows.length) throw keepPostedPhoto(friendly("This entry couldn't be changed. Reload the page."), input, photoId);
         await load();
       },
       async uncheckTask(taskId) {
@@ -834,22 +871,29 @@
       },
       // A photo message (gallery "+"): a chat row with a photo in this shift's folder. The
       // database allows it only for the sitter, in an open in-window shift; the caption may be empty.
-      async postPhoto({ file, body }) {
+      // Resolves { id } of the new message. opts.reload false skips the reload (the Care Log form
+      // reloads once after the entry is saved).
+      async postPhoto({ file, body }, opts) {
         requireActive();
         const blob = await store.downscaleImageBlob(file);
         const path = await uploadPhoto(blob);
-        const { error } = await client.from("messages").insert({
-          household_id: householdId,
-          visit_id: state.visit.id,
-          kind: "chat",
-          body: String(body || "").trim(),
-          photo_path: path,
-        });
+        const { data: row, error } = await client
+          .from("messages")
+          .insert({
+            household_id: householdId,
+            visit_id: state.visit.id,
+            kind: "chat",
+            body: String(body || "").trim(),
+            photo_path: path,
+          })
+          .select("id")
+          .single();
         if (error) {
           await discardUpload(path);
           throw error;
         }
-        await load();
+        if (!opts || opts.reload !== false) await load();
+        return { id: row.id };
       },
       // Parents only (the database refuses sitters): moves the prompt to 1-5 minutes from now.
       async triggerMomentNow() {
@@ -1099,6 +1143,8 @@
             activityAt: l.activityAt || null,
             offered: l.offered || "",
             eaten: l.eaten || "",
+            intakeType: l.activity === "feeding" ? l.intakeType || null : null,
+            photoMessageId: l.photoMessageId || null,
             location: l.location || "",
             detail: l.detail || "",
             editedAt: l.editedAt || null,
@@ -1128,7 +1174,7 @@
 
     store.subscribe(rebuild);
 
-    return {
+    const backend = {
       demo: true,
       role,
       MOMENT_WINDOW_MS,
@@ -1169,8 +1215,13 @@
       async addSessionEntry(input, childIds) {
         const entry = checkEntry(input, childIds);
         const child = (data.children || []).find((c) => c.id === entry.childId);
+        const photoMessageId = await entryPhotoId(backend, input);
         store.addSessionEntry(
-          Object.assign({}, entry, { childName: child ? child.name : "", author: role === "parent" ? "parent" : "sitter" })
+          Object.assign({}, entry, {
+            photoMessageId,
+            childName: child ? child.name : "",
+            author: role === "parent" ? "parent" : "sitter",
+          })
         );
       },
       async updateSessionEntry(id, input, childIds) {
@@ -1178,7 +1229,8 @@
         if (!log || log.taskId) throw friendly("This entry is no longer available. Reload the page.");
         if ((log.author === "parent") !== (role === "parent")) throw friendly(ERRORS.entry_not_editable);
         const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
-        store.updateSessionEntry(id, entry);
+        const photoMessageId = await entryPhotoId(backend, input);
+        store.updateSessionEntry(id, Object.assign({}, entry, { photoMessageId }));
       },
       async uncheckTask(taskId) {
         const task = data.schedule.find((s) => s.id === taskId);
@@ -1190,7 +1242,8 @@
       },
       async postPhoto({ file, body }) {
         const photoDataUrl = await store.downscaleImage(file, DEMO_PHOTO_SIDE, 0.7);
-        store.postPhoto({ photoDataUrl, body });
+        const message = store.postPhoto({ photoDataUrl, body });
+        return { id: message.id };
       },
       async triggerMomentNow() {
         if (!store.isShiftActive()) store.resetShift();
@@ -1229,6 +1282,7 @@
         throw friendly("Checking off without a photo needs a signed-in parent (not available in the demo).");
       },
     };
+    return backend;
   }
 
   // ---------------------------------------------------------------- pick one

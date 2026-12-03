@@ -8814,6 +8814,310 @@ select.entry-input {
   order: -1;
 }
 
+/* Slice 8, Log Care (Figma 421:1058 / 421:1282): Activity Category tiles on the page background,
+   then one white panel (r16, 20px padding) with hairlines between Time, Intake Type, the portion
+   steppers, and the notes; the Photo Verification drop tile at the end. */
+.entry-category {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.entry-category-title {
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--blue);
+  font-family: var(--font);
+  font-size: var(--text-sub1);
+  font-weight: var(--weight-bold);
+  line-height: 26px;
+}
+
+.care-log-form .entry-tiles {
+  gap: 16px;
+}
+
+.care-log-form .entry-tile span {
+  min-height: 85px;
+  padding: 16px 6px;
+  border: 1px solid var(--card);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.care-log-form .entry-tile .entry-tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--grey);
+}
+
+.care-log-form .entry-tile .entry-tile-icon img {
+  display: block;
+  width: auto;
+  max-width: 20px;
+  height: auto;
+  max-height: 20px;
+}
+
+.care-log-form .entry-tile input:checked + span {
+  border-color: #798cce; /* Periwinkle */
+  background: #00324e; /* Deep Teal */
+}
+
+.care-log-form .entry-tile input:checked + span .entry-tile-icon {
+  background: #798cce;
+}
+
+.care-log-panel.entry-panel {
+  gap: 14px;
+  padding: 20px;
+}
+
+.care-log-panel.entry-panel > :not([hidden]) {
+  padding: 0;
+}
+
+.care-log-panel.entry-panel > .entry-sep:not([hidden]) {
+  padding-top: 14px;
+  border-top: 1px solid #eceef0;
+}
+
+.care-log-panel .entry-clock {
+  min-height: 42px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f2f4f6;
+}
+
+/* Intake Type: three equal chips, one choice. */
+.entry-intake {
+  margin: 0;
+  border: 0;
+}
+
+.entry-intake .entry-heading {
+  float: left;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 0;
+}
+
+.entry-intake-options {
+  display: flex;
+  clear: both;
+  gap: 8px;
+}
+
+.entry-chip {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.entry-chip span {
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 8px;
+  border: 1px solid #eceef0;
+  border-radius: 12px;
+  background: var(--card);
+  color: #43474e;
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
+  line-height: 18px;
+  letter-spacing: 0.01em;
+  text-align: center;
+}
+
+.entry-chip input:checked + span {
+  border-color: #00324e;
+  background: #00324e;
+  color: #ffffff;
+  font-weight: var(--weight-bold);
+}
+
+.entry-chip input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Offered Portion / Portion Eaten steppers. */
+.entry-steppers {
+  position: relative;
+}
+
+.entry-stepper {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 13px 10px;
+  border: 1px solid #eceef0;
+  border-radius: 12px;
+  background: #f2f4f6;
+}
+
+.entry-stepper-label {
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+  text-align: center;
+}
+
+.entry-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.entry-stepper-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: #00324e;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.entry-stepper-btn:disabled {
+  color: var(--line-strong);
+  cursor: default;
+}
+
+.entry-stepper-btn:focus-visible,
+.entry-stepper-value:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.entry-stepper-value {
+  display: grid;
+  min-width: 0;
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+  color: #00324e;
+  font-size: var(--text-body);
+  line-height: 21px;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.entry-stepper-value.is-empty .entry-stepper-text {
+  color: var(--grey);
+}
+
+.care-log-panel.entry-panel .session-entry-note {
+  min-height: 87px;
+  padding: 13px;
+  border-color: #e6e8ea;
+  border-radius: 12px;
+  background: #f2f4f6;
+}
+
+/* Photo Verification: a dashed drop tile, then the chosen photo with Change / Remove. */
+.entry-photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 18px;
+  border: 2px dashed var(--tag-note);
+  border-radius: var(--radius-lg);
+  background: var(--cloud);
+  color: #00324e;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.entry-photo-add:hover {
+  background: var(--accent-soft);
+}
+
+.entry-photo-add:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.entry-photo-add[hidden],
+.entry-photo-chosen[hidden],
+.entry-photo-note[hidden],
+.entry-photo-actions [hidden],
+.entry-photo-preview[hidden] {
+  display: none;
+}
+
+.entry-photo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--grey);
+}
+
+.entry-photo-icon img {
+  display: block;
+}
+
+.entry-photo-cta {
+  font-size: var(--text-md);
+  line-height: 24px;
+}
+
+.entry-photo-sub {
+  margin-top: 2px;
+  color: #74777f;
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.entry-photo-chosen {
+  display: grid;
+  gap: 10px;
+}
+
+.entry-photo-preview {
+  width: 100%;
+  max-height: 280px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  object-fit: cover;
+}
+
+.entry-photo-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.entry-photo-note {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
 /* ------------------------------------------------------------------ Family photo album (SI-99)
    Figma 2065:978: the family, a "Share a moment" card with an Optional tag and Add Photo, photos
    by day; 2143:1836 / 2143:1891: the preview screen, the caption, and the upload error. */

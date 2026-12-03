@@ -66,6 +66,9 @@
       activityAt: entry.activityAt || null,
       offered: entry.offered || "",
       eaten: entry.eaten || "",
+      // 20261203200000: the Feeding Intake Type, and the attached photo message (its id).
+      intakeType: entry.activity === "feeding" ? entry.intakeType || null : null,
+      photoMessageId: entry.photoMessageId || null,
       location: entry.location || "",
       detail: entry.detail || "",
     };

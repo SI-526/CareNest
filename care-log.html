@@ -108,14 +108,14 @@
           </div>
 
           <form class="session-entry-form care-log-form" id="session-entry-form" novalidate>
-            <div class="care-log-panel entry-panel">
-              <div class="entry-field">
-                <label class="entry-label" for="entry-activity">Activity Category</label>
-                <select class="text-input entry-input" id="entry-activity" name="activity">
-                  <option value="">Choose a category</option>
-                </select>
-              </div>
+            <!-- Activity Category (Figma 421:1292): six tiles, a native radio group (arrow keys move
+                 and select). Tiles are filled by js/care-log-page.js from CareNestCareLog.ACTIVITIES. -->
+            <fieldset class="entry-category">
+              <legend class="entry-category-title">Activity Category</legend>
+              <div class="care-log-tiles entry-tiles" id="entry-activity"></div>
+            </fieldset>
 
+            <div class="care-log-panel entry-panel">
               <div class="entry-field">
                 <label class="entry-label" for="entry-name">Entry Title</label>
                 <input class="text-input entry-input" id="entry-name" name="title" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Afternoon snack" aria-describedby="entry-error" />
@@ -130,15 +130,37 @@
                 </p>
               </div>
 
-              <div class="entry-row" id="entry-portions" hidden>
-                <div class="entry-field">
-                  <label class="entry-label" for="entry-offered">Offered Portion</label>
-                  <input class="text-input entry-input" id="entry-offered" name="offered" type="text" maxlength="40" placeholder="6 oz" autocomplete="off" />
+              <!-- Feeding only (Figma 303:1264): one choice, care_logs.intake_type. -->
+              <fieldset class="entry-field entry-intake entry-sep" id="entry-intake-field" hidden>
+                <legend class="entry-heading">Intake Type</legend>
+                <div class="entry-intake-options" id="entry-intake"></div>
+              </fieldset>
+
+              <!-- Feeding (Figma 303:1275): steppers over a fixed list of portions (js/care-log.js
+                   portionScale). Each value is a spinbutton (Up/Down/Home/End); the - and + buttons
+                   announce the new value through #entry-stepper-live. -->
+              <div class="entry-row entry-steppers entry-sep" id="entry-portions" hidden>
+                <div class="entry-stepper" data-portion="offered">
+                  <span class="entry-stepper-label" id="entry-offered-label">Offered Portion</span>
+                  <div class="entry-stepper-row">
+                    <button type="button" class="entry-stepper-btn" data-step="-1" aria-label="Decrease Offered Portion" aria-controls="entry-offered">-</button>
+                    <div class="entry-stepper-value" id="entry-offered" role="spinbutton" tabindex="0" aria-labelledby="entry-offered-label">
+                      <span class="entry-stepper-text"></span>
+                    </div>
+                    <button type="button" class="entry-stepper-btn" data-step="1" aria-label="Increase Offered Portion" aria-controls="entry-offered">+</button>
+                  </div>
                 </div>
-                <div class="entry-field">
-                  <label class="entry-label" for="entry-eaten">Portion Eaten</label>
-                  <input class="text-input entry-input" id="entry-eaten" name="eaten" type="text" maxlength="40" placeholder="5 oz" autocomplete="off" />
+                <div class="entry-stepper" data-portion="eaten">
+                  <span class="entry-stepper-label" id="entry-eaten-label">Portion Eaten</span>
+                  <div class="entry-stepper-row">
+                    <button type="button" class="entry-stepper-btn" data-step="-1" aria-label="Decrease Portion Eaten" aria-controls="entry-eaten">-</button>
+                    <div class="entry-stepper-value" id="entry-eaten" role="spinbutton" tabindex="0" aria-labelledby="entry-eaten-label">
+                      <span class="entry-stepper-text"></span>
+                    </div>
+                    <button type="button" class="entry-stepper-btn" data-step="1" aria-label="Increase Portion Eaten" aria-controls="entry-eaten">+</button>
+                  </div>
                 </div>
+                <p class="visually-hidden" id="entry-stepper-live" aria-live="polite"></p>
               </div>
 
               <div class="entry-field" id="entry-location-field" hidden>
@@ -151,7 +173,7 @@
                 <input class="text-input entry-input" id="entry-detail" name="detail" type="text" maxlength="200" autocomplete="off" />
               </div>
 
-              <div class="entry-field">
+              <div class="entry-field entry-sep">
                 <div class="care-log-label-row">
                   <label class="entry-heading" for="entry-note">Caregiver Notes &amp; Details</label>
                   <span class="care-log-hint">Optional</span>
@@ -162,10 +184,33 @@
                   name="note"
                   rows="4"
                   maxlength="1000"
-                  placeholder="Meals, naps, moods, milestones, anything the parents should know."
+                  placeholder="Enter care details to log"
                   aria-describedby="entry-count entry-error"
                 ></textarea>
                 <p class="session-entry-count" id="entry-count">0 / 1000</p>
+              </div>
+
+              <!-- Photo Verification (Figma 303:1325): optional. Posted with the Gallery's "Share a
+                   moment" pipeline as a photo message, then linked (care_logs.photo_message_id). -->
+              <div class="entry-field entry-photo">
+                <div class="care-log-label-row">
+                  <span class="entry-heading" id="entry-photo-title">Photo Verification</span>
+                  <span class="care-log-hint">Optional</span>
+                </div>
+                <button type="button" class="entry-photo-add" id="entry-photo-add" aria-describedby="entry-photo-sub entry-photo-note">
+                  <span class="entry-photo-icon" aria-hidden="true"><img src="assets/icon-add-photo.svg" alt="" width="18.3333" height="16.6667" /></span>
+                  <span class="entry-photo-cta">Add Photo of Meal or Activity</span>
+                  <span class="entry-photo-sub" id="entry-photo-sub">Parents love seeing happy snack time moments</span>
+                </button>
+                <input type="file" accept="image/*" id="entry-photo-file" hidden />
+                <div class="entry-photo-chosen" id="entry-photo-chosen" hidden>
+                  <img class="entry-photo-preview" id="entry-photo-preview" alt="The photo attached to this entry" />
+                  <div class="entry-photo-actions">
+                    <button type="button" class="photo-source-btn" id="entry-photo-change">Change photo</button>
+                    <button type="button" class="photo-source-btn" id="entry-photo-remove">Remove photo</button>
+                  </div>
+                </div>
+                <p class="entry-photo-note" id="entry-photo-note" hidden></p>
               </div>
             </div>
 

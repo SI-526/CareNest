@@ -26,6 +26,7 @@
     locationTooLong: "Keep the location to 200 characters or fewer.",
     detailTooLong: "Keep the logged detail to 200 characters or fewer.",
     activityAt: "Pick a time within a day of now.",
+    intakeType: "Choose Bottle / Formula, Snack, or Full Meal.",
   };
   const CATEGORY_LABELS = { meal: "Meal", bottle: "Bottle", care: "Care" };
   // A Care Log page entry (care_logs.category 'note'): about a child, not tied to a task.
@@ -42,6 +43,17 @@
     { id: "play", label: "Play & Learn", chip: "Play" },
   ];
   const ACTIVITY_IDS = ACTIVITIES.map((a) => a.id);
+  // Intake Type of a Feeding entry (care_logs.intake_type, 20261203200000; Figma 421:1058).
+  const INTAKE_TYPES = [
+    { id: "bottle_formula", label: "Bottle / Formula" },
+    { id: "snack", label: "Snack" },
+    { id: "full_meal", label: "Full Meal" },
+  ];
+  const INTAKE_IDS = INTAKE_TYPES.map((t) => t.id);
+  function intakeLabel(id) {
+    const found = INTAKE_TYPES.find((t) => t.id === id);
+    return found ? found.label : "";
+  }
   const MAX_TITLE = 120;
   const MAX_PORTION = 40;
   const MAX_PLACE = 200;
@@ -154,10 +166,11 @@
   // A Care Log entry (new or edited), checked against the family's children (ids). With one
   // child that child is used. Mirrors stamp_care_log() and the CHECKs of
   // 20261203000000_carenest_care_log_edits.sql: a title or a note, the length caps, a known
-  // activity, portions only for Feeding, and a time of activity within a day of `now` (the time
-  // the entry was first logged, when editing).
-  //   input: { childId, activity, title, activityAt (ms or null), offered, eaten, location,
-  //            detail, note }
+  // activity, portions and the Intake Type only for Feeding (20261203200000), and a time of
+  // activity within a day of `now` (the time the entry was first logged, when editing). The photo
+  // is not part of the entry here: the backend posts it and links it (photo_message_id).
+  //   input: { childId, activity, title, activityAt (ms or null), offered, eaten, intakeType,
+  //            location, detail, note }
   function validateEntry(input, childIds, now) {
     const ids = Array.isArray(childIds) ? childIds : [];
     if (!ids.length) return { error: MESSAGES.entryNoChildren };
@@ -171,6 +184,9 @@
     const feeding = activity === "feeding";
     const offered = feeding ? text(i.offered) : "";
     const eaten = feeding ? text(i.eaten) : "";
+    const rawIntake = feeding && i.intakeType ? String(i.intakeType) : "";
+    if (rawIntake && !INTAKE_IDS.includes(rawIntake)) return { error: MESSAGES.intakeType, field: "intake" };
+    const intakeType = rawIntake || null;
     const location = text(i.location);
     const detail = text(i.detail);
     if (!title && !note) return { error: MESSAGES.entryNote, field: "title" };
@@ -189,7 +205,7 @@
       }
     }
     return {
-      entry: { childId, category: ENTRY_CATEGORY, activity, title, activityAt, offered, eaten, location, detail, note },
+      entry: { childId, category: ENTRY_CATEGORY, activity, title, activityAt, offered, eaten, intakeType, location, detail, note },
     };
   }
 
@@ -218,13 +234,82 @@
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
 
+  // ---------------------------------------------------------------- portion steppers
+  //
+  // Offered Portion and Portion Eaten (Figma 421:1058) are − / + steppers over a fixed list of
+  // values, stored as that text in care_logs.offered_portion / eaten_portion (free-text columns,
+  // 40 characters). The list depends on the Intake Type:
+  //   Bottle / Formula: ounces, "1 oz" .. "16 oz" offered, "0 oz" .. "16 oz" drunk.
+  //   Snack, Full Meal, or none: servings offered ("1/2 serving" .. "4 servings") and how much
+  //   was eaten ("None", "Some", "Half", "Most", "All").
+  // A stepper is "not set" (index -1, stored as "") until + is pressed, which picks the list's
+  // starting value; − at the first value goes back to not set. Text saved before the steppers
+  // (any free text) is not on the list: it is shown as it is (portionIndex() returns null) and the
+  // first press replaces it.
+  const OZ = (from) => Array.from({ length: 17 - from }, (_, i) => `${i + from} oz`);
+  const PORTION_SCALES = {
+    oz: { id: "oz", values: OZ(1), start: 3 }, // starts at 4 oz
+    ozDrunk: { id: "ozDrunk", values: OZ(0), start: 4 }, // starts at 4 oz
+    servings: {
+      id: "servings",
+      values: ["1/2 serving", "1 serving", "1 1/2 servings", "2 servings", "3 servings", "4 servings"],
+      start: 1, // 1 serving
+    },
+    eaten: { id: "eaten", values: ["None", "Some", "Half", "Most", "All"], start: 4 }, // All
+  };
+
+  // field: "offered" or "eaten".
+  function portionScale(field, intakeType) {
+    const bottle = intakeType === "bottle_formula";
+    if (field === "eaten") return bottle ? PORTION_SCALES.ozDrunk : PORTION_SCALES.eaten;
+    return bottle ? PORTION_SCALES.oz : PORTION_SCALES.servings;
+  }
+
+  // Comparable form of a portion: lower case, single spaces, "6oz" / "6 ounces" -> "6 oz",
+  // "½" -> "1/2", a trailing "s" dropped ("2 servings" ~ "2 serving").
+  function normalizePortion(text) {
+    return String(text == null ? "" : text)
+      .toLowerCase()
+      .replace(/½/g, " 1/2")
+      .replace(/(\d)\s*(?:oz\.?|ounces?)(?![a-z])/g, "$1 oz")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/s$/, "");
+  }
+
+  // Index of `text` on the scale, -1 when blank, or null when it is free text not on the scale.
+  function portionIndex(scale, text) {
+    const wanted = normalizePortion(text);
+    if (!wanted) return -1;
+    const i = scale.values.findIndex((v) => normalizePortion(v) === wanted);
+    return i === -1 ? null : i;
+  }
+
+  // The index after pressing − (delta -1) or + (delta 1). index: -1 not set, null free text.
+  function stepPortion(scale, index, delta) {
+    const last = scale.values.length - 1;
+    if (index === null || index === -1 || index === undefined) return delta > 0 ? scale.start : -1;
+    return Math.max(-1, Math.min(last, index + (delta > 0 ? 1 : -1)));
+  }
+
+  // The stored text for an index ("" when not set).
+  function portionText(scale, index) {
+    return index === null || index < 0 ? "" : scale.values[Math.min(index, scale.values.length - 1)] || "";
+  }
+
+  // "Ate all" for a value of the eaten list, "Finished 5 oz" for anything else.
+  function eatenFact(eaten) {
+    const onList = PORTION_SCALES.eaten.values.find((v) => normalizePortion(v) === normalizePortion(eaten));
+    return onList ? `Ate ${onList.toLowerCase()}` : `Finished ${eaten}`;
+  }
+
   // The fact line in an entry's inset box: the Logged Detail, else what Feeding recorded
-  // ("6 oz offered • Finished 5 oz").
+  // ("6 oz offered • Finished 5 oz", "1 serving offered • Ate most").
   function entryFacts(log) {
     if (log.detail) return [log.detail];
     const facts = [];
     if (log.offered) facts.push(`${log.offered} offered`);
-    if (log.eaten) facts.push(`Finished ${log.eaten}`);
+    if (log.eaten) facts.push(eatenFact(log.eaten));
     return facts;
   }
 
@@ -237,9 +322,16 @@
   // that list shows their current name, or "Child" while the name is blank (create_household
   // makes the first child with name ''). A child no longer in it was removed: the entry keeps
   // the name it was written under (care_logs.child_name), else reads "A removed child".
+  // An entry's attached photo (care_logs.photo_message_id, 20261203200000) is looked up among the
+  // shift's gallery photos (state.gallery); a removed or unknown photo leaves photoPath null.
   function sessionEntries(state, children, schedule) {
     const kids = children || [];
     const checks = (state && state.checks) || {};
+    const gallery = (state && state.gallery) || [];
+    const photoOf = (id) => {
+      const p = id ? gallery.find((g) => g && g.id === id) : null;
+      return p && p.photoPath && !p.photoRemoved ? p.photoPath : null;
+    };
     return ((state && state.logs) || [])
       .slice()
       .sort((a, b) => a.createdAt - b.createdAt)
@@ -277,6 +369,9 @@
           activityAt: log.activityAt || null,
           offered: log.offered || "",
           eaten: log.eaten || "",
+          intakeType: log.intakeType || null,
+          photoMessageId: log.photoMessageId || null,
+          photoPath: log.taskId ? null : photoOf(log.photoMessageId),
           location: log.location || "",
           detail: log.detail || "",
           editedAt: log.editedAt || null,
@@ -286,12 +381,19 @@
       .sort((a, b) => a.at - b.at);
   }
 
+  // Photo messages attached to an entry of the shift (care_logs.photo_message_id): shown on that
+  // entry, so not again as a separate Photo Update.
+  function linkedPhotoIds(state) {
+    return new Set(((state && state.logs) || []).map((l) => l.photoMessageId).filter(Boolean));
+  }
+
   // The session's shared photos (SI-99 "Share a moment", and the moment prompt) as timeline
   // items. photos: gallery items of this shift ({ id, source, body, photoPath, photoRemoved,
-  // senderName, createdAt }).
-  function photoEntries(photos) {
+  // senderName, createdAt }). exclude: ids to leave out (linkedPhotoIds()).
+  function photoEntries(photos, exclude) {
     return (photos || [])
       .filter((p) => p && (p.source === "message" || p.source === "moment") && p.photoPath && !p.photoRemoved)
+      .filter((p) => !(exclude && exclude.has(p.id)))
       .map((p) => ({
         id: p.id,
         kind: "photo",
@@ -368,9 +470,10 @@
         }
         const isTask = e.kind === "task";
         const title = isTask ? e.taskTitle : e.title || e.childLabel;
+        const intake = !isTask && e.activity === "feeding" ? intakeLabel(e.intakeType) : "";
         const kind = isTask
           ? `Task details · ${escapeHtml(CATEGORY_LABELS[e.category] || "Care")}`
-          : escapeHtml(activityLabel(e.activity) || "Note");
+          : escapeHtml([activityLabel(e.activity) || "Note", intake].filter(Boolean).join(" · "));
         const about = e.childName || (e.childRemoved ? "a removed child" : "your child");
         const label = isTask ? `Task details: ${e.taskTitle}` : `${title}, entry about ${about}`;
         const detail =
@@ -398,6 +501,7 @@
             </div>
             ${e.location ? `<p class="session-log-location"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${PIN}"/></svg>${escapeHtml(e.location)}</p>` : ""}
             ${detail}
+            ${!isTask && e.photoPath ? `<div class="session-log-photos"><img class="session-log-photo" data-photo-path="${escapeHtml(e.photoPath)}" alt="${escapeHtml(`Photo with ${title}`)}" /></div>` : ""}
             ${byline ? `<p class="session-log-author">${byline}</p>` : ""}
           </article>
         </li>`;
@@ -781,7 +885,18 @@
     AMOUNT_LABELS,
     ENTRY_CATEGORY,
     ACTIVITIES,
+    INTAKE_TYPES,
+    PORTION_SCALES,
     activityLabel,
+    intakeLabel,
+    portionScale,
+    portionIndex,
+    stepPortion,
+    portionText,
+    normalizePortion,
+    eatenFact,
+    entryFacts,
+    linkedPhotoIds,
     validateEntry,
     timeOnDay,
     timeInputValue,

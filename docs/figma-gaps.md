@@ -10,17 +10,18 @@ Each item: what Figma shows, what the app does today, and what it would take.
 
 ### Not built
 
-- [ ] **Log Care entry screen: tiles, intake type, photo, notify** [421:1058, 421:1282]
-  - Figma: Activity Category as six icon tiles (Feeding, Medication, Nap & Rest, Bath Time,
-    Potty Time, Play & Learn); Intake Type (Bottle / Formula, Snack, Full Meal); Offered Portion
-    and Portion Eaten as − / + steppers; Photo Verification ("Add Photo of Meal or Activity");
-    a "Notify Parents Instantly" toggle.
-  - App: Log Activity opens the same form as Edit Care [2139:1669]: a category dropdown, Entry
-    Title, Time of Activity, portions as text fields (Feeding), Location (Play & Learn), Logged
-    Detail, optional notes.
-  - To build: tiles and steppers are front-end only. Intake Type needs a new column. A photo on
-    an entry needs a link from `care_logs` to a photo. Notifications don't exist in the app yet
-    (no push).
+- [x] **Log Care entry screen: tiles, intake type, photo** [421:1058, 421:1282] (slice 8)
+  - Built: Activity Category as six icon tiles (a radio group), Intake Type for Feeding
+    (`care_logs.intake_type`), Offered Portion and Portion Eaten as - / + steppers (stored as
+    text in the existing portion columns), and an optional photo posted through the album's
+    "Share a moment" pipeline and linked to the entry (`care_logs.photo_message_id`,
+    `20261203200000_carenest_care_log_intake_photo.sql`). The child's log shows the intake type and
+    the photo on the entry, and hides that photo as a separate Photo Update.
+  - Differs: the form keeps Entry Title, Location (Play & Learn), and Logged Detail, which the
+    Figma frames don't show; Activity Category is not marked "Required" (an entry may still have
+    none, as before).
+  - Intentionally not built: the "Notify Parents Instantly" toggle. The app sends no
+    notifications (no push), so a toggle would promise something that doesn't happen.
 
 - [ ] **Shift Handover Readiness card** [303:634]
   - Figma: a card at the end of the child's timeline ("Dad pickup scheduled for 8:00pm. All
