@@ -18,8 +18,6 @@
     const sitterName = () => data.babysitter.name;
     const childFirst = () => data.child.name.split(" ")[0];
     const parentContact = () => (data.contacts && data.contacts[0]) || {};
-    // The signed-in parent's name for the header avatar: "Mary Ann Thomas" -> "MA" in the demo.
-    const viewerName = () => data.viewerName || data.viewerFirstName || data.parentName || parentContact().name || "";
     const SEEN_AFTER_MS = 1500;
 
     const list = document.getElementById("feed-list");
@@ -46,16 +44,9 @@
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const coarsePointer = window.matchMedia("(pointer: coarse)");
 
-    let headerAvatar = ""; // skips re-creating the image on every live update
     function renderHeader() {
       document.getElementById("parent-greeting").textContent =
         `Hi ${data.viewerFirstName || parentContact().firstName || "there"}`;
-      // Initials, with the viewer's demo photo over them (js/child-photo.js); real families show initials.
-      const avatar = ui.avatarHtml(window.CareNestChildPhoto.demoSrc(viewerName()), viewerName(), "parent-child-avatar", 48);
-      if (avatar !== headerAvatar) {
-        headerAvatar = avatar;
-        document.querySelector(".parent-child-avatar").outerHTML = avatar;
-      }
       // A new family has nothing for the sitter yet: point the parent at Family info.
       const nudge = document.querySelector(".setup-nudge");
       if (data.isEmpty && !nudge) {

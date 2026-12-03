@@ -103,12 +103,7 @@
   function renderHomeFamily() {
     const profileHeading = document.getElementById("profile-heading");
     if (profileHeading) profileHeading.textContent = `Welcome ${data.babysitter.name}`;
-    // The profile card's static markup is the sample sitter; replace it with real data.
-    const profileAvatar = document.querySelector(".profile-avatar");
-    if (profileAvatar) {
-      // Initials, with the demo sitter's photo over them (js/child-photo.js).
-      profileAvatar.outerHTML = avatarHtml(data.babysitter.avatar, data.babysitter.name, "profile-avatar", 40);
-    }
+    // The chick mascot beside the welcome stays as written in index.html (Figma 153:5).
     const profileAddress = document.querySelector(".profile-address");
     if (profileAddress) {
       profileAddress.textContent = data.babysitter.address || "";

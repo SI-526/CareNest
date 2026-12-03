@@ -489,14 +489,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   gap: 12px;
 }
 
-.profile-avatar {
-  width: 56px;
-  height: 56px;
-  flex: 0 0 56px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
 .profile-meta {
   min-width: 0;
 }
@@ -2677,14 +2669,6 @@ body.modal-open {
   gap: 12px;
 }
 
-.parent-child-avatar {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
 .parent-greeting {
   margin: 0;
   font-family: var(--font);
@@ -3425,20 +3409,11 @@ a.danger-btn {
   background: #ffd6a5;
 }
 
-.profile-avatar.contact-initials,
 .shift-avatar.contact-initials {
   border-radius: 50%;
   flex-shrink: 0;
 }
 
-.parent-child-avatar.contact-initials {
-  background: var(--accent-soft);
-}
-
-.profile-avatar.contact-initials {
-  width: 56px;
-  height: 56px;
-}
 
 .empty-state-link,
 .setup-nudge a {
@@ -5851,7 +5826,7 @@ body[data-page="parent"] .parent-main {
   gap: 12px;
 }
 
-/* Compact header: 40px initials avatar, 16px name, 14px address (Figma 153:5 profile row). */
+/* Compact header: 40px chick mascot, 16px name, 14px address (Figma 153:5 profile row). */
 .home-header,
 .parent-header {
   display: flex;
@@ -5861,13 +5836,13 @@ body[data-page="parent"] .parent-main {
   padding: 0;
 }
 
-.home-header .profile-avatar,
-.parent-header .parent-child-avatar {
+/* The chick is drawn uncropped on the page background, like Figma's "Logo" layer (2081:1164). */
+.home-mascot {
+  display: block;
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-  border-radius: 50%;
-  font-size: var(--text-body);
+  object-fit: contain;
 }
 
 .home-header-meta {
@@ -6339,13 +6314,14 @@ body[data-page="profile"] .secondary-main {
   font-weight: var(--weight-bold);
 }
 
+/* No name or phone yet: the chick on a Teal circle (Figma 316:2373, "Default profile photo"). */
 .profile-id-avatar--empty {
-  background: var(--accent-soft);
+  background: var(--accent-strong);
 }
 
 .profile-id-avatar--empty img {
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
 }
 
 .profile-section {
@@ -7435,7 +7411,7 @@ body.parent-album .parent-header {
   padding-top: 0;
 }
 
-body.parent-album .parent-header .parent-child-avatar,
+body.parent-album .parent-header .home-mascot,
 body.parent-album .parent-greeting {
   display: none;
 }

@@ -309,7 +309,7 @@
     const email = accountEmail(ctx, isParent);
     const empty = !name && !phone;
     const avatar = empty
-      ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/icon-account-circle.svg" alt=""></span>'
+      ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/mascot-chick.png" alt="" width="40" height="40"></span>'
       : `<span class="profile-id-avatar"${window.CareNestChildPhoto.nameAttr(name)} aria-hidden="true">${esc(initials(name || "?"))}</span>`;
     // The demo is not a real sign-in: match the yellow banner (js/auth.js) instead of "Signed in".
     const status = ctx && ctx.demo ? "Demo account, not signed in" : "Signed in";
