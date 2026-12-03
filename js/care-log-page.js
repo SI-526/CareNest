@@ -71,6 +71,7 @@
     photoRemove: $("entry-photo-remove"),
     photoShared: $("entry-photo-shared"),
     photoNote: $("entry-photo-note"),
+    photoTitle: $("entry-photo-title"),
     locationField: $("entry-location-field"),
     location: $("entry-location"),
     detailField: $("entry-detail-field"),
@@ -577,7 +578,10 @@
     els.photoRemove.addEventListener("click", () => {
       resetPhoto(null);
       setError("");
-      (els.photoAdd.hidden ? els.photoNote : els.photoAdd).focus();
+      // Focus goes back to "Add Photo" when it shows. When it doesn't (the shift is closed to new
+      // photos), the note saying why takes focus (tabindex -1), or the section heading if empty.
+      if (!els.photoAdd.hidden) els.photoAdd.focus();
+      else (els.photoNote.hidden || !els.photoNote.textContent ? els.photoTitle : els.photoNote).focus();
     });
     els.photoFile.addEventListener("change", () => {
       const file = els.photoFile.files && els.photoFile.files[0];
