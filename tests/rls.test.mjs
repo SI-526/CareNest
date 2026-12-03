@@ -153,7 +153,7 @@ const tables = [
   "schedule_requests",
   // SI-45 (20261102000000_carenest_children.sql); tested in "children: ...".
   "children",
-  // 20261204000000_carenest_checklist_tasks.sql; tested in checklist-tasks.test.mjs.
+  // 20261203100000_carenest_checklist_tasks.sql; tested in checklist-tasks.test.mjs.
   "checklist_tasks",
 ];
 
