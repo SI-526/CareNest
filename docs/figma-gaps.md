@@ -187,7 +187,9 @@ Each item: what Figma shows, what the app does today, and what it would take.
   - Figma: no delete or edit.
   - App: neither; the database has no delete policy or grant, and only `done` can be updated. A
     mistyped to-do stays (it can be left unchecked). To build: a Figma pattern (swipe or a row
-    menu), then a delete policy and grant (and update grants on `title`, `notes`) in a migration.
+    menu), then a delete policy and grant in a migration. Edit needs update grants on `title`,
+    `notes` and also a change to the `stamp_checklist_task` trigger, which puts the stored title,
+    notes, child, and date back on every update.
 
 ## Colors (Baby Design System)
 
