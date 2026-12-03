@@ -94,8 +94,20 @@ await page.waitForTimeout(300);
 ok(await page.isVisible('#entry-photo-preview') && !(await page.isVisible('#entry-photo-add')), 'photo preview replaces the add tile');
 await shot(page, 'form-feeding-photo__402.png');
 
+// A save that fails after the photo was posted: the form keeps everything, now says the photo is
+// shared, and the retry reuses the posted photo instead of posting it again.
+const photosBefore = await page.evaluate(() => window.CareNestStore.getMessages().filter((m) => m.photo).length);
+await page.evaluate(() => {
+  const real = window.CareNestStore.addSessionEntry;
+  window.CareNestStore.addSessionEntry = function () { window.CareNestStore.addSessionEntry = real; throw new Error('Simulated save failure'); };
+});
+await page.click('#entry-save'); await page.waitForTimeout(1200);
+ok(await page.isVisible('#session-entry-view') && await page.isVisible('#entry-error'), 'failed save: the form stays open with an error');
+ok((await page.textContent('#entry-photo-remove')).trim() === 'Remove from entry' && await page.isVisible('#entry-photo-shared'), 'failed save: the posted photo says it stays in the album');
 await page.click('#entry-save'); await page.waitForTimeout(1500);
 ok(!(await page.isVisible('#session-entry-view')) && await page.isVisible('#session-log-view'), 'saved: back on the child log');
+const photosAfter = await page.evaluate(() => window.CareNestStore.getMessages().filter((m) => m.photo).length);
+ok(photosAfter === photosBefore + 1, `the retry reused the posted photo (photos ${photosBefore} -> ${photosAfter})`);
 const card = page.locator('.session-log-entry', { hasText: 'Apple slices & cheese' });
 ok(await card.count() === 1, 'the new entry is listed');
 ok((await card.locator('.session-log-kind').textContent()).trim() === 'Feeding · Snack', 'kind line shows Feeding · Snack');

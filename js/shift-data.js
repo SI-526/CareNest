@@ -239,9 +239,6 @@
     return (input && input.photoMessageId) || null;
   }
 
-  // The entry failed after its new photo was posted: the error carries the message id so the form
-  // retries with it (input.photoMessageId) instead of posting the same photo twice. The photo
-  // message itself stays (a shared photo, like one from the Gallery).
   // After a Care Log entry is written, refresh the page's state. The row is already saved, so a
   // failed refresh must not read as a failed save (a retry would add the entry and its photo twice).
   async function refreshAfterSave(load) {
@@ -253,6 +250,9 @@
     }
   }
 
+  // The entry failed after its new photo was posted: the error carries the message id so the form
+  // retries with it (input.photoMessageId) instead of posting the same photo twice. The photo
+  // message itself stays (a shared photo, like one from the Gallery).
   function keepPostedPhoto(err, input, photoId) {
     if (err && typeof err === "object" && input && input.photoFile && photoId) err.postedPhotoId = photoId;
     return err;
@@ -1227,13 +1227,17 @@
         const entry = checkEntry(input, childIds);
         const child = (data.children || []).find((c) => c.id === entry.childId);
         const photoMessageId = await entryPhotoId(backend, input);
-        store.addSessionEntry(
-          Object.assign({}, entry, {
-            photoMessageId,
-            childName: child ? child.name : "",
-            author: role === "parent" ? "parent" : "sitter",
-          })
-        );
+        try {
+          store.addSessionEntry(
+            Object.assign({}, entry, {
+              photoMessageId,
+              childName: child ? child.name : "",
+              author: role === "parent" ? "parent" : "sitter",
+            })
+          );
+        } catch (err) {
+          throw keepPostedPhoto(err, input, photoMessageId);
+        }
       },
       async updateSessionEntry(id, input, childIds) {
         const log = store.getLogs().find((l) => l.id === id);
@@ -1241,7 +1245,11 @@
         if ((log.author === "parent") !== (role === "parent")) throw friendly(ERRORS.entry_not_editable);
         const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
         const photoMessageId = await entryPhotoId(backend, input);
-        store.updateSessionEntry(id, Object.assign({}, entry, { photoMessageId }));
+        try {
+          store.updateSessionEntry(id, Object.assign({}, entry, { photoMessageId }));
+        } catch (err) {
+          throw keepPostedPhoto(err, input, photoMessageId);
+        }
       },
       async uncheckTask(taskId) {
         const task = data.schedule.find((s) => s.id === taskId);

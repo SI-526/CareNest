@@ -200,7 +200,7 @@
       els.photoChange.hidden = !canAddPhoto;
       // A photo already posted is shared in the family album; taking it off the entry doesn't
       // unshare it, so say so (a parent can remove it from the album).
-      const posted = Boolean(photo.messageId && !photo.file);
+      const posted = Boolean(photo.postedId || (photo.messageId && !photo.file));
       els.photoRemove.textContent = posted ? "Remove from entry" : "Remove photo";
       els.photoShared.hidden = !posted;
       const note = !canAddPhoto && !has ? "Photos can be added while the shift is open." : "";
@@ -665,7 +665,10 @@
           ui.announce(res && res.refreshed === false ? `${saved} Reload the page to see it.` : saved);
         })
         .catch((err) => {
-          if (err && err.postedPhotoId) photo.postedId = err.postedPhotoId;
+          if (err && err.postedPhotoId) {
+            photo.postedId = err.postedPhotoId;
+            renderPhoto(); // the photo is shared now, so the form says it stays in the album
+          }
           // What was typed stays in the form so the sitter can try again.
           setError(`${editing ? "Your changes weren't saved." : "Your entry wasn't saved."} ${shift.errorMessage(err)}`);
           els.save.focus();
