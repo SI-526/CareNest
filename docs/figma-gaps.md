@@ -191,6 +191,27 @@ Each item: what Figma shows, what the app does today, and what it would take.
     `notes` and also a change to the `stamp_checklist_task` trigger, which puts the stored title,
     notes, child, and date back on every update.
 
+## Profile
+
+- [x] **Email address, Log out and Delete for both roles (alignment slice 6)** [316:2252, 316:2360]
+  - Figma: Personal information lists "Email address" above "Phone number"; under Account settings
+    sit a full-width Teal "Log out" and a red-outline "Delete my account and data", on Cloud with
+    no card or heading.
+  - App: built as drawn for the sitter and the parent. The email is the sign-in address
+    (`ctx.email`, the same one `account.html` shows read-only). The buttons were already styled
+    this way but only rendered when signed in (`mountAccountPanel` in `js/auth.js` returned early
+    in demo mode), so the demo showed neither; now they render in demo mode too. Signed in, both
+    keep their handlers and the same confirmation dialog.
+  - Still different: (1) demo mode has no account, so the email is a sample `@example.com` address
+    made from the demo name (`mary.ann.thomas@example.com`, `bethany@example.com`), Log out asks
+    "Leave the demo?" and ends the demo (as the banner's "Exit demo" does), and Delete asks "Reset
+    the demo data?" and clears this tab's sample changes; neither calls the server. (2) With more
+    than one family, a "Family spaces" card with the switch buttons sits between Account settings
+    and Log out (the sitter demo shows it for the Rivera family); Figma has one family. (3) Small
+    Privacy and Terms links stay under Delete. (4) Account settings rows differ by role as before:
+    no "Login & security" row (Google sign-in has no password to manage), the parent has "Family
+    info" in its place, and the sitter's public profile form and Parent preview follow the buttons.
+
 ## Colors (Baby Design System)
 
 ### Figma file issues to fix

@@ -10003,3 +10003,23 @@ body[data-page="children"] .child-manage-row + .child-manage-row {
 body[data-page="children"] .child-manage-row .child-item-edit {
   align-self: center;
 }
+
+/* ---------------------------------------------------------------- Figma alignment, slice 6: Profile
+   (316:2252, 316:2360). Log out and Delete sit on Cloud under Account settings for both roles, 12px
+   apart, demo included. With more than one family, "Family spaces" is one more card above them
+   (js/auth.js mountAccountPanel), titled like the other sections. */
+body[data-page="profile"] .account-panel .account-switcher {
+  margin-bottom: 12px;
+}
+
+body[data-page="profile"] .account-panel .account-switcher .account-meta {
+  margin: 0;
+}
+
+body[data-page="profile"] .account-panel .account-switcher [data-switch-family] {
+  margin: 0;
+}
+
+body[data-page="profile"] .account-panel .danger-btn {
+  margin-top: 12px;
+}
