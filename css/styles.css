@@ -5829,12 +5829,33 @@ body[data-page="home"] .shift-status {
   color: var(--grey);
 }
 
+/* The current block: a soft Bg Teal fill with rounded corners, no side stripe. The fill reaches
+   8px past the text on each side, and the rules above and below it give way to the fill. */
+#checklist .schedule-row.is-next {
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-top-color: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+#checklist .schedule-row.is-next + .schedule-row {
+  border-top-color: transparent;
+}
+
 #checklist .schedule-row.is-next .schedule-time {
   color: var(--accent-strong);
 }
 
-#checklist .schedule-row.is-past .schedule-time {
-  color: var(--grey);
+/* The meal details box is Bg Teal too: white inside the highlighted row so it still reads. */
+#checklist .schedule-row.is-next .meal-allergies {
+  background: var(--card);
+}
+
+/* Activities whose time has gone by are greyed out (the open instructions stay readable). */
+#checklist .schedule-row.is-past .schedule-time,
+#checklist .schedule-row.is-past .schedule-body {
+  opacity: 0.55;
 }
 
 /* Nothing left to add below the notes: no empty gap under the row. */
