@@ -10373,3 +10373,88 @@ body[data-page="profile"] .account-panel .danger-btn {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+/* The sitter's handover note writer: Edit beside the title, Add / Save / Cancel below. */
+.session-log-handover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.session-log-handover-title:focus {
+  outline: none;
+}
+
+.session-log-handover-title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.session-log-handover-edit {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -8px -10px 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--blue);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.session-log-handover-edit:hover,
+.session-log-handover-edit:focus-visible {
+  background: var(--accent-hover);
+}
+
+.session-log-handover-edit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.session-log-handover-empty,
+.session-log-handover-hint {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: 21px;
+}
+
+.session-log-handover-hint {
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.session-log-handover-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-log-handover-input {
+  min-height: 120px;
+  white-space: pre-wrap;
+}
+
+.session-log-handover-form .session-entry-count {
+  margin: 0;
+}
+
+.session-log-handover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.session-log-handover-edit[hidden],
+.session-log-handover-empty[hidden],
+.session-log-handover-text[hidden],
+.session-log-handover-add[hidden],
+.session-log-handover-form[hidden] {
+  display: none;
+}

@@ -209,6 +209,19 @@
     return result.entry;
   }
 
+  // The handover note to save (js/care-log.js checkHandover): trimmed, at most 3000 characters.
+  // Only the sitter writes it (a product choice; the database would also let a parent), and only
+  // while the shift's date is in the window.
+  function checkHandoverWrite(role, visit, canLog, text) {
+    if (!careLog || !careLog.checkHandover) throw friendly("Something went wrong. Please reload the page.");
+    if (role === "parent") throw friendly("Only the sitter writes the handover note.");
+    if (!visit) throw friendly("Start your shift on Home before writing a handover note.");
+    if (!canLog || !careLog.handoverEditable(visit)) throw friendly(ERRORS.visit_too_old);
+    const result = careLog.checkHandover(text);
+    if (result.error) throw friendly(result.error);
+    return result.note;
+  }
+
   // The editable columns of a Care Log entry (care_logs, 20261203000000 and 20261203200000).
   // photoMessageId: the attached photo message's id, or null for none.
   function entryColumns(entry, photoMessageId) {
@@ -848,6 +861,20 @@
         if (!rows || !rows.length) throw keepPostedPhoto(friendly("This entry couldn't be changed. Reload the page."), input, photoId);
         return refreshAfterSave(load);
       },
+      // The shift's handover note (visits.handoff_note). Only that column is granted; the database
+      // checks the window again and stamps who wrote it and when (stamp_handoff). Realtime on
+      // visits refreshes the note on the family's other devices.
+      async saveHandoverNote(text) {
+        const note = checkHandoverWrite(ctx.role, state.visit, state.canLog, text);
+        const { data: rows, error } = await client
+          .from("visits")
+          .update({ handoff_note: note })
+          .eq("id", state.visit.id)
+          .select("id");
+        if (error) throw error;
+        if (!rows || !rows.length) throw friendly("The handover note can't be changed now. Reload the page.");
+        return refreshAfterSave(load);
+      },
       async uncheckTask(taskId) {
         requireActive();
         const { data: rows, error } = await client
@@ -1252,6 +1279,10 @@
         } catch (err) {
           throw keepPostedPhoto(err, input, photoMessageId);
         }
+      },
+      async saveHandoverNote(text) {
+        store.setHandoffNote(checkHandoverWrite(role, state.visit, state.canLog, text));
+        return { refreshed: true };
       },
       async uncheckTask(taskId) {
         const task = data.schedule.find((s) => s.id === taskId);

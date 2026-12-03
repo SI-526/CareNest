@@ -41,7 +41,9 @@ if (sel) {
 }
 await page.goto(`${base}/care-log.html?demo=1&child=sofia`); await page.waitForTimeout(800);
 ok((await page.textContent('#session-log-family')).match(/Rivera/i), 'on the Rivera child log');
-ok(!(await page.isVisible(card)), 'Rivera (no note): card hidden');
+// Since the writer (ship-tail-handover): the sitter sees an empty card with Add; the parent sees
+// none (checked last, below, because the demo keeps the parent role once chosen).
+ok(await page.isVisible(card) && await page.isVisible('#session-log-handover-add') && !(await page.isVisible('#session-log-handover-text')), 'Rivera (no note), sitter: empty card with Add');
 // A blank note also hides it.
 await page.evaluate(() => { for (const k of Object.keys(sessionStorage)) { if (!k.startsWith('carenest:demo')) continue; try { const v = JSON.parse(sessionStorage.getItem(k)); if (v && v.shift) { v.shift.handoffNote = '   '; sessionStorage.setItem(k, JSON.stringify(v)); } } catch (e) {} } });
 const opts2 = await page.$$eval('#family-bar-select option', (os) => os.map((o) => [o.value, o.textContent]));
@@ -50,7 +52,9 @@ await page.goto(`${base}/care-log.html?demo=1`); await page.waitForTimeout(600);
 if (tho) { await page.selectOption('#family-bar-select', tho[0]); await page.waitForTimeout(1000); }
 await page.goto(`${base}/care-log.html?demo=1&child=jack`); await page.waitForTimeout(800);
 ok(/Thomas/i.test(await page.textContent('#session-log-family')) && (await page.locator('#session-log-list li').count()) > 0, 'back on the Thomas child log with entries');
-ok(!(await page.isVisible(card)), 'blank note: card hidden');
+ok(await page.isVisible('#session-log-handover-add') && !(await page.isVisible('#session-log-handover-text')), 'blank note, sitter: empty card with Add');
+await page.goto(`${base}/care-log.html?demo=1&as=parent&child=jack`); await page.waitForTimeout(800);
+ok(!(await page.isVisible(card)), 'blank note, parent: card hidden');
 ok(errors.length === 0, `no page errors (${errors.join(' | ')})`);
 await browser.close(); server.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
