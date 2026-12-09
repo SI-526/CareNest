@@ -209,9 +209,18 @@
     const picked = sessionKids.filter((child) => ids.includes(child.id));
     return picked.length && picked.length < sessionKids.length ? picked.map(firstName).join(", ") : "";
   }
-  // Figma: a 32px initials avatar with the first name underneath (photos are out of scope).
-  const personHtml = (name, extraClass) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}" aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
-  const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child")).join("");
+  // Meals (SI-92, SI-93, SI-95): an activity named like a meal carries an allergy tag, and on the
+  // schedule list it opens to the children's allergies and preferences (js/meal-allergies.js).
+  // The children are the ones the activity names, else the whole family (js/children.js).
+  const kidsApi = window.CareNestChildren;
+  const meals = window.CareNestMealAllergies;
+  const mealChildren = (activity) => (kidsApi && meals && kidsApi.isMealTitle(activity.title) ? kidsApi.childrenForActivity(activity, familyChildren()) : null);
+  const mealTag = (activity) => { const children = mealChildren(activity); return children ? meals.mealTagHtml(children) : ""; };
+  // Which meal rows are open, by session and activity, so a live re-render keeps them open.
+  const openMeals = new Set();
+  // Figma: a 32px avatar (initials, photo over them once loaded: js/child-photo.js) with the first name underneath.
+  const personHtml = (name, extraClass, src) => `<span class="schedule-person"><span class="schedule-avatar${extraClass ? ` ${extraClass}` : ""}"${window.CareNestChildPhoto.attr({ photo: src, photoPath: src })} aria-hidden="true">${esc(initials(name))}</span><small>${esc(String(name || "").trim().split(/\s+/)[0] || "Child")}</small></span>`;
+  const childAvatars = (children) => (children.length ? children : [{ name: "Child" }]).map((child) => personHtml(child.name || "Child", "", window.CareNestChildPhoto.photoOf(child))).join("");
   // Appointments and tasks hang off a plan, but onboarding doesn't create one. A family's first
   // booking or task makes it here, so a save never depends on a plan that isn't there yet.
   async function ensurePlanId(ctx) {
@@ -247,13 +256,12 @@
     const people = '<div class="schedule-people" data-current-children></div>';
     const caregiver = sharedSitter && sharedSitter.display_name || data.babysitter && data.babysitter.name || "Caregiver";
     const current = editable
-      ? `<section class="current-shift-card current-session-card"><div class="current-session-title"><div><p class="schedule-card-title">Current Session</p><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p></div><button type="button" class="schedule-icon-button" data-edit-schedule aria-label="Edit current session">${ICONS.cardEdit}</button></div><div class="current-session-people"><div><strong>Children</strong>${people}</div><span class="current-session-divider" aria-hidden="true"></span><div><strong>Caregiver</strong><div class="schedule-people">${personHtml(caregiver, "schedule-avatar--sitter")}</div></div></div>${caregiverDetails()}</section>`
+      ? `<section class="current-shift-card current-session-card"><div class="current-session-title"><div><p class="schedule-card-title">Current Session</p><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p></div><button type="button" class="schedule-icon-button" data-edit-schedule aria-label="Edit current session">${ICONS.cardEdit}</button></div><div class="current-session-people"><div><strong>Children</strong>${people}</div><span class="current-session-divider" aria-hidden="true"></span><div><strong>Caregiver</strong><div class="schedule-people">${personHtml(caregiver, "schedule-avatar--sitter", window.CareNestChildPhoto.demoSrc(caregiver))}</div></div></div>${caregiverDetails()}</section>`
       : `<section class="current-shift-card current-shift-card--sitter"><p class="schedule-card-title">Current Shift</p><div class="current-shift-details"><p class="schedule-card-meta"><strong data-current-date>${esc(displayDate(today))}</strong><span data-current-session-time></span></p>${people}</div></section>`;
     return `<section class="schedule-page${editable ? " schedule-page--parent" : ""}" data-schedule-page data-parent="${editable}" data-today="${today}" data-appointments="${esc(JSON.stringify(appointments))}">
       <header class="schedule-topnav"><h1>Schedule</h1></header>
       ${editable ? '<div class="schedule-request-notices" data-request-notices aria-live="polite"></div>' : ""}
       ${current}
-      ${editable ? "" : "<div data-checklist-slot></div>"}
       <div class="schedule-body-grid">
         <section class="schedule-overview" aria-labelledby="schedule-overview-title">
           <div class="schedule-heading"><h2 id="schedule-overview-title">Schedule</h2></div>
@@ -261,6 +269,7 @@
           <div class="schedule-date-controls"><button type="button" class="schedule-chevron" data-date="previous" aria-label="Previous date">${ICONS.chevronLeft}</button><p data-date-label></p><button type="button" class="schedule-chevron" data-date="next" aria-label="Next date">${ICONS.chevronRight}</button></div>
           <div class="schedule-primary-content" data-schedule-content></div>
         </section>
+        <section class="todo-panel schedule-todo" data-todo-slot></section>
         <section class="upcoming-shifts"><h2>${editable ? "Upcoming Sessions" : "Upcoming Shifts"}</h2><div data-upcoming-shifts></div>${editable ? '<button type="button" class="schedule-new-session" data-book-appointment><span aria-hidden="true">+&nbsp;</span>New Session</button>' : ""}</section>
       </div>
       <p class="schedule-request-status" data-request-status role="status"></p>
@@ -277,7 +286,19 @@
 
   // Profile tab (Figma 316:2252 / 316:2360): who is signed in, their contact details, and the
   // account settings list. Read-only; the sitter edits name and phone in the public-profile form
-  // below, and a parent edits theirs on account.html (Profile management).
+  // (the Profile management sub-view, #profile-management), and a parent edits theirs on
+  // account.html (Profile management).
+  // The sign-in address under "Email address" (the same ctx.email account.html shows). The demo
+  // family has no account, so it shows ui.demoEmail() of the demo person's name, the same
+  // address account.html shows in the demo.
+  function accountEmail(ctx, isParent) {
+    if (ctx && ctx.demo) {
+      const name = isParent ? data.parentName : data.babysitter && data.babysitter.name;
+      return ui.demoEmail(name, isParent ? "parent" : "sitter");
+    }
+    return String((ctx && ctx.email) || "").trim();
+  }
+
   function profileSummary(ctx) {
     const isParent = Boolean(ctx && ctx.role === "parent");
     const profile = isParent ? null : (sitterProfileState && sitterProfileState.profile) || profileDefaults();
@@ -285,11 +306,11 @@
     const parentProfile = isParent && parentProfileState ? parentProfileState.profile : null;
     const name = String((isParent ? (parentProfile && parentProfile.name) || memberName : profile.name) || "").trim();
     const phone = String((isParent ? parentProfile && parentProfile.phone : profile.phone) || "").trim();
-    const email = String((ctx && ctx.email) || "").trim();
+    const email = accountEmail(ctx, isParent);
     const empty = !name && !phone;
     const avatar = empty
-      ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/icon-account-circle.svg" alt=""></span>'
-      : `<span class="profile-id-avatar" aria-hidden="true">${esc(initials(name || "?"))}</span>`;
+      ? '<span class="profile-id-avatar profile-id-avatar--empty" aria-hidden="true"><img src="assets/mascot-chick.png" alt="" width="40" height="40"></span>'
+      : `<span class="profile-id-avatar"${window.CareNestChildPhoto.nameAttr(name)} aria-hidden="true">${esc(initials(name || "?"))}</span>`;
     // The demo is not a real sign-in: match the yellow banner (js/auth.js) instead of "Signed in".
     const status = ctx && ctx.demo ? "Demo account, not signed in" : "Signed in";
     const identity = `<header class="profile-identity">${avatar}<div><h1>${empty ? "Your profile" : esc(name)}</h1><p>${empty ? status : `${isParent ? "Parent" : "Sitter"} · ${status}`}</p></div></header>`;
@@ -300,21 +321,42 @@
     const emptyBlock = `<div class="profile-info-empty"><p class="profile-info-empty-title">No information provided.</p><p>Add your name and contact details using Profile management.</p>${ctx && ctx.demo ? "" : '<p class="profile-info-empty-note">You&#39;re still signed in to your account.</p>'}</div>`;
     const info = empty ? emptyBlock + rows.join("") : rows.length ? rows.join("") : '<p class="profile-info-missing">No contact details provided.</p>';
     const settingsRow = (href, icon, title, sub) => `<li><a class="profile-settings-row" href="${href}"><span class="profile-settings-icon" aria-hidden="true"><img src="assets/${icon}" alt=""></span><span class="profile-settings-text"><span class="profile-settings-title">${title}</span><span class="profile-settings-sub">${sub}</span></span><img class="profile-settings-chevron" src="assets/icon-chevron-right.svg" alt="" aria-hidden="true"></a></li>`;
+    // Figma order: Profile management, Manage household, Notifications. No "Login & security"
+    // (Google sign-in has no password to manage). Manage household is Family info (manage.html,
+    // which links on to People and invites) and is parents only: manage.html sends a sitter away.
     const settings = [
-      settingsRow(isParent ? "account.html" : "#profile-management", "icon-person.svg", "Profile management", "Personal details"),
-      isParent ? settingsRow("people.html", "icon-home.svg", "Manage household", "People &amp; invites") : "",
-      isParent ? settingsRow("manage.html", "icon-family-info.svg", "Family info", "Care details, contacts &amp; tasks") : "",
-      isParent ? "" : settingsRow("#profile-updates", "icon-notifications.svg", "Notifications", "Care reminders &amp; family updates"),
+      settingsRow(isParent ? "account.html" : "#profile-management", "icon-person.svg", "Profile management", isParent ? "Personal details" : "Your public profile"),
+      isParent ? settingsRow("manage.html", "icon-home.svg", "Manage household", "Family info, people &amp; invites") : "",
+      settingsRow("#profile-notifications", "icon-notifications.svg", "Notifications", "How CareNest alerts you"),
     ].join("");
     return `${identity}<section class="profile-section" aria-labelledby="profile-info-title"><h2 class="profile-section-title" id="profile-info-title">Personal information</h2><div class="profile-block profile-info">${info}</div></section><section class="profile-section" aria-labelledby="profile-settings-title"><h2 class="profile-section-title" id="profile-settings-title">Account settings</h2><ul class="profile-block profile-settings-list">${settings}</ul></section>`;
+  }
+
+  const profileToggle = (name, label, on) => `<label class="switch-row"><span class="switch-row-title">${label}</span><input type="checkbox" role="switch" name="${name}"${on ? " checked" : ""}></label>`;
+
+  // A Profile sub-view: hidden until its hash is the page's (#profile-management,
+  // #profile-notifications; bindProfileViews), with a Back control and a heading that takes focus.
+  function profileSubview(id, title, body) {
+    return `<div class="profile-subview" id="${id}" data-profile-subview hidden><header class="detail-nav top-nav profile-subview-head"><button type="button" class="back-btn" data-profile-back aria-label="Back to Profile"><img src="assets/top-nav-back.svg" alt="" width="28" height="28"></button><h1 tabindex="-1" data-profile-subview-title>${title}</h1></header>${body}</div>`;
+  }
+
+  // Notifications sub-view, the same for both roles: an honest explanation of how CareNest alerts
+  // people. There is no preference switch. CareNest cannot reach anyone while the app is closed,
+  // so a "reminders" switch would promise something that never happens. The sitter's old
+  // sitter_profiles.wants_updates value stays stored (the profile save keeps it unchanged) for when
+  // real reminders exist.
+  function notificationsView(ctx) {
+    const isParent = Boolean(ctx && ctx.role === "parent");
+    const examples = isParent ? "new photos and shift updates" : "new sessions and schedule changes";
+    return `<section class="profile-section" aria-labelledby="profile-alerts-title"><h2 class="profile-section-title" id="profile-alerts-title">How CareNest alerts you</h2><div class="profile-block"><p class="profile-notify-text">CareNest shows alerts in the app while it is open, such as ${examples}. There are no push notifications, so nothing reaches your phone while CareNest is closed.</p></div></section>`;
   }
 
   function sitterProfile() {
     const profile = (sitterProfileState && sitterProfileState.profile) || profileDefaults();
     const field = (id, label, control) => `<div class="form-field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;
-    const toggle = (name, label, on) => `<label class="switch-row"><span class="switch-row-title">${label}</span><input type="checkbox" role="switch" name="${name}"${on ? " checked" : ""}></label>`;
+    const toggle = profileToggle;
     // Same sections as the summary above: a Poppins title on Cloud, then a white card.
-    return `<section class="profile-section profile-public" id="profile-management" aria-labelledby="profile-public-title"><h2 class="profile-section-title" id="profile-public-title">Your public profile</h2><p class="profile-section-note">Parents only see the fields you choose to share below.</p><form class="profile-block form-card" id="profile-settings-form">${field("profile-name", "Display name", `<input class="text-input" id="profile-name" name="name" maxlength="80" value="${esc(profile.name)}">`)}${field("profile-bio", 'About you <span class="field-optional">Optional</span>', `<textarea class="text-input profile-textarea" id="profile-bio" name="bio" maxlength="500" rows="4" placeholder="Friendly, dependable care for busy families.">${esc(profile.bio)}</textarea>`)}${field("profile-phone", 'Phone number <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-phone" name="phone" type="tel" maxlength="40" value="${esc(profile.phone)}">`)}${field("profile-availability", 'Availability <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-availability" name="availability" maxlength="160" placeholder="Weekday afternoons and weekends" value="${esc(profile.availability)}">`)}<fieldset class="switch-group"><legend class="field-label">What parents can see</legend>${toggle("showBio", "About you", profile.showBio)}${toggle("showPhone", "Phone number", profile.showPhone)}${toggle("showAvailability", "Availability", profile.showAvailability)}</fieldset><fieldset class="switch-group" id="profile-updates"><legend class="field-label">Your preferences</legend>${toggle("updates", "Receive session update reminders", profile.updates)}</fieldset><div class="profile-save-row"><button class="primary-btn" type="submit">Save profile</button><p class="profile-save-status" id="profile-save-status" role="status" aria-live="polite"></p></div></form></section><aside class="profile-section profile-preview" aria-labelledby="profile-preview-title"><h2 class="profile-section-title" id="profile-preview-title">Parent preview</h2><div class="profile-block profile-preview-card"><h3 class="profile-preview-name" id="profile-preview-name">${esc(profile.name) || "Your name"}</h3><p class="profile-preview-line" id="profile-preview-bio"${profile.showBio && profile.bio ? "" : " hidden"}>${esc(profile.bio)}</p><p class="profile-preview-line" id="profile-preview-phone"${profile.showPhone && profile.phone ? "" : " hidden"}>${esc(profile.phone)}</p><p class="profile-preview-line" id="profile-preview-availability"${profile.showAvailability && profile.availability ? "" : " hidden"}>${esc(profile.availability)}</p><p class="profile-private-note">Private fields stay visible only to you.</p></div></aside>`;
+    return `<section class="profile-section profile-public" aria-labelledby="profile-public-title"><h2 class="profile-section-title" id="profile-public-title">Your public profile</h2><p class="profile-section-note">Parents only see the fields you choose to share below.</p><form class="profile-block form-card" id="profile-settings-form">${field("profile-name", "Display name", `<input class="text-input" id="profile-name" name="name" maxlength="80" value="${esc(profile.name)}">`)}${field("profile-bio", 'About you <span class="field-optional">Optional</span>', `<textarea class="text-input profile-textarea" id="profile-bio" name="bio" maxlength="500" rows="4" placeholder="Friendly, dependable care for busy families.">${esc(profile.bio)}</textarea>`)}${field("profile-phone", 'Phone number <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-phone" name="phone" type="tel" maxlength="40" value="${esc(profile.phone)}">`)}${field("profile-availability", 'Availability <span class="field-optional">Optional</span>', `<input class="text-input" id="profile-availability" name="availability" maxlength="160" placeholder="Weekday afternoons and weekends" value="${esc(profile.availability)}">`)}<fieldset class="switch-group"><legend class="field-label">What parents can see</legend>${toggle("showBio", "About you", profile.showBio)}${toggle("showPhone", "Phone number", profile.showPhone)}${toggle("showAvailability", "Availability", profile.showAvailability)}</fieldset><div class="profile-save-row"><button class="primary-btn" type="submit">Save profile</button><p class="profile-save-status" id="profile-save-status" role="status" aria-live="polite"></p></div></form></section><aside class="profile-section profile-preview" aria-labelledby="profile-preview-title"><h2 class="profile-section-title" id="profile-preview-title">Parent preview</h2><div class="profile-block profile-preview-card"><h3 class="profile-preview-name" id="profile-preview-name">${esc(profile.name) || "Your name"}</h3><p class="profile-preview-line" id="profile-preview-bio"${profile.showBio && profile.bio ? "" : " hidden"}>${esc(profile.bio)}</p><p class="profile-preview-line" id="profile-preview-phone"${profile.showPhone && profile.phone ? "" : " hidden"}>${esc(profile.phone)}</p><p class="profile-preview-line" id="profile-preview-availability"${profile.showAvailability && profile.availability ? "" : " hidden"}>${esc(profile.availability)}</p><p class="profile-private-note">Private fields stay visible only to you.</p></div></aside>`;
   }
 
   function bindSitterProfile(ctx) {
@@ -327,26 +369,42 @@
     // off until the page is reloaded and the profile loads.
     const loadFailed = Boolean(canSave && sitterProfileState && sitterProfileState.error);
     if (loadFailed) {
+      const message = `Your saved profile could not be loaded (${auth.friendlyError(sitterProfileState.error)}), so saving is turned off to keep it safe. Reload the page to try again.`;
       form.querySelector('[type="submit"]').disabled = true;
-      status.textContent = `Your saved profile could not be loaded (${auth.friendlyError(sitterProfileState.error)}), so saving is turned off to keep it safe. Reload the page to try again.`;
+      status.textContent = message;
+    }
+    // Saves the whole sitter_profiles row: `changes` over the profile as last saved, so fields this
+    // form does not show (the stored wants_updates value) keep what was saved.
+    // Returns the saved values, or null when saving failed (the message is already shown).
+    async function persist(changes, el, statusEl) {
+      const values = { ...((sitterProfileState && sitterProfileState.profile) || profileDefaults()), ...changes };
+      if (demoSave) {
+        const error = demo.saveSitterProfile(values);
+        if (error) { statusEl.textContent = error.message; return null; }
+      } else if (canSave) {
+        const button = el.querySelector('[type="submit"]');
+        button.disabled = true;
+        statusEl.textContent = "Saving…";
+        const { error } = await saveProfile(ctx, values);
+        button.disabled = false;
+        if (error) { statusEl.textContent = auth.friendlyError(error); return null; }
+        dropLegacyProfile(ctx.user.id);
+      }
+      // The name and phone at the top of the page follow what was just saved.
+      const summary = document.querySelector("[data-profile-summary]");
+      if (canSave || demoSave) {
+        sitterProfileState = { profile: values };
+        if (summary) summary.innerHTML = profileSummary(ctx);
+      }
+      return values;
     }
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (loadFailed) return;
-      const values = Object.fromEntries(new FormData(form).entries());
-      ["showBio", "showPhone", "showAvailability", "updates"].forEach((name) => { values[name] = form.elements[name].checked; });
-      if (demoSave) {
-        const error = demo.saveSitterProfile(values);
-        if (error) { status.textContent = error.message; return; }
-      } else if (canSave) {
-        const button = form.querySelector('[type="submit"]');
-        button.disabled = true;
-        status.textContent = "Saving…";
-        const { error } = await saveProfile(ctx, values);
-        button.disabled = false;
-        if (error) { status.textContent = auth.friendlyError(error); return; }
-        dropLegacyProfile(ctx.user.id);
-      }
+      const changes = Object.fromEntries(new FormData(form).entries());
+      ["showBio", "showPhone", "showAvailability"].forEach((name) => { changes[name] = form.elements[name].checked; });
+      const values = await persist(changes, form, status);
+      if (!values) return;
       document.getElementById("profile-preview-name").textContent = values.name || "Your name";
       [["bio", "showBio"], ["phone", "showPhone"], ["availability", "showAvailability"]].forEach(([field, visible]) => {
         const el = document.getElementById(`profile-preview-${field}`);
@@ -354,13 +412,46 @@
         el.hidden = !values[visible] || !values[field];
       });
       status.textContent = canSave || demoSave ? "Profile saved." : "Preview updated. Demo profiles are not saved.";
-      // The name and phone at the top of the page follow what was just saved.
-      const summary = document.querySelector("[data-profile-summary]");
-      if ((canSave || demoSave) && summary) {
-        sitterProfileState = { profile: { ...((sitterProfileState && sitterProfileState.profile) || profileDefaults()), ...values } };
-        summary.innerHTML = profileSummary(ctx);
-      }
     });
+  }
+
+  // Profile sub-views (Profile management for the sitter, Notifications for both roles) open from
+  // the Account settings rows by hash, like care-log.html#new, so the phone's back button returns
+  // to the Profile list. Back does the same; opened by a link straight to the hash, it replaces the
+  // hash instead so it never leaves the page.
+  function bindProfileViews() {
+    const pageEl = root.querySelector(".profile-page");
+    if (!pageEl) return;
+    const home = pageEl.querySelector("[data-profile-home]");
+    const subviews = Array.from(pageEl.querySelectorAll("[data-profile-subview]"));
+    let openedHere = false;
+    let lastHash = "";
+    const current = () => subviews.find((view) => `#${view.id}` === window.location.hash) || null;
+    function showView() {
+      const target = current();
+      home.hidden = Boolean(target);
+      subviews.forEach((view) => { view.hidden = view !== target; });
+      if (target) {
+        lastHash = window.location.hash;
+        window.scrollTo(0, 0);
+        target.querySelector("[data-profile-subview-title]").focus();
+        return;
+      }
+      openedHere = false;
+      // Back on the list: focus returns to the row that opened the sub-view.
+      const row = lastHash && Array.from(pageEl.querySelectorAll(".profile-settings-row")).find((el) => el.getAttribute("href") === lastHash);
+      lastHash = "";
+      if (row) row.focus();
+    }
+    pageEl.addEventListener("click", (event) => {
+      if (event.target.closest('.profile-settings-row[href^="#"]')) openedHere = true;
+      if (!event.target.closest("[data-profile-back]")) return;
+      if (openedHere) { window.history.back(); return; }
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      showView();
+    });
+    window.addEventListener("hashchange", showView);
+    showView();
   }
 
   function render(ctx) {
@@ -377,24 +468,22 @@
       },
       profile: {
         eyebrow: "", title: "Profile", intro: "",
-        // Identity, personal information and account settings, then Log out / Delete (the
-        // account panel, js/auth.js), then the sitter's public-profile form.
-        body: `<div class="profile-page"><div class="profile-summary" data-profile-summary>${profileSummary(ctx)}</div><div class="account-slot" id="account" data-account-panel></div>${ctx && ctx.role === "parent" ? "" : sitterProfile()}</div>`,
+        // Identity, personal information and account settings, then Family spaces, Log out and
+        // Delete (the account panel, js/auth.js). The sub-views behind the settings rows follow,
+        // hidden: the sitter's public-profile form (Profile management) and Notifications.
+        body: `<div class="profile-page"><div class="profile-home" data-profile-home><div class="profile-summary" data-profile-summary>${profileSummary(ctx)}</div><div class="account-slot" id="account" data-account-panel></div></div>${ctx && ctx.role === "parent" ? "" : profileSubview("profile-management", "Profile management", sitterProfile())}${profileSubview("profile-notifications", "Notifications", notificationsView(ctx))}</div>`,
       },
     }[page];
     if (!views) return;
     document.title = `CareNest · ${views.title}`;
     root.innerHTML = page === "schedule" || page === "profile" ? views.body : `<header class="secondary-header"><p class="page-eyebrow">${views.eyebrow}</p><h1>${views.title}</h1><p>${views.intro}</p></header>${views.body}`;
     if (page === "schedule") {
-      // SI-71: the sitter's checklist (schedule.html, filled by js/app.js) sits under Current Shift.
-      const slot = root.querySelector("[data-checklist-slot]");
-      const checklist = document.getElementById("checklist");
-      if (slot && checklist) slot.replaceWith(checklist);
       bindSchedule(ctx, Boolean(ctx && ctx.role === "parent"));
     }
     if (editable) bindEditors(ctx);
     if (page === "profile" && (!ctx || ctx.role !== "parent")) bindSitterProfile(ctx || {});
     if (page === "profile") auth.mountAccountPanel(root.querySelector("[data-account-panel]"), ctx);
+    if (page === "profile") bindProfileViews();
   }
 
   function bindSchedule(ctx, editable) {
@@ -431,6 +520,11 @@
     const openRequest = (date) => requests.find((item) => item.date === date);
     const parentFirst = () => String(data.parentName || "").trim().split(/\s+/)[0] || "";
     const notices = pageEl.querySelector("[data-request-notices]");
+    // The Checklist (js/checklist-tasks.js) shows the to-dos for the day selected here, so a parent
+    // can add one for a coming session. Both roles, between the Schedule card and Upcoming.
+    const todos = window.CareNestTodos
+      ? window.CareNestTodos.mount(pageEl.querySelector("[data-todo-slot]"), { ctx: ctx || {}, date: selected })
+      : null;
     function setStatus(text, isError) {
       status.textContent = text;
       status.classList.toggle("is-error", Boolean(isError));
@@ -449,9 +543,31 @@
       // A booked session with no activities yet is still a schedule: show its hours, not "Request".
       if (!activities.length && !several) return `<div class="schedule-empty"><p>Session ${esc(sessionHours(appointment))}</p><small>No activities added yet.</small>${editable ? `<button class="schedule-empty-button" type="button" data-edit-schedule="${id}">Edit Schedule</button>` : ""}</div>${notes}`;
       const list = activities.length
-        ? `<ol class="schedule-activity-list">${activities.map((item) => `<li><time>${esc(displayTime(item.time) || "Any time")}</time><div><strong>${esc(item.title)}</strong>${activityDetails(item, "p")}${forWhom(item) ? `<p class="schedule-activity-for">For ${esc(forWhom(item))}</p>` : ""}</div></li>`).join("")}</ol>`
+        ? `<ol class="schedule-activity-list">${activities.map((item, index) => activityRowHtml(appointment, item, index, forWhom(item))).join("")}</ol>`
         : '<p class="schedule-session-empty">No activities added yet.</p>';
       return `${heading}${list}${notes}${editable ? `<button type="button" class="schedule-edit-button" data-edit-schedule="${id}">Edit Schedule</button>` : ""}`;
+    }
+    // One activity row. A meal is a button that opens its allergies and preferences (like Home's
+    // rows: aria-expanded and aria-controls); other activities stay plain rows.
+    function activityRowHtml(appointment, item, index, forWhom) {
+      const time = esc(displayTime(item.time) || "Any time");
+      const forHtml = (tag) => (forWhom ? `<${tag} class="schedule-activity-for">For ${esc(forWhom)}</${tag}>` : "");
+      const children = mealChildren(item);
+      if (!children) return `<li><time>${time}</time><div><strong>${esc(item.title)}</strong>${activityDetails(item, "p")}${forHtml("p")}</div></li>`;
+      const key = `${appointment.id}:${item.id}`;
+      const open = openMeals.has(key);
+      const panelId = `meal-panel-${String(appointment.id).replace(/[^A-Za-z0-9_-]/g, "")}-${index}`;
+      const tag = meals.mealTagHtml(children);
+      return `<li class="schedule-activity-meal${open ? " is-open" : ""}"><button type="button" class="schedule-activity-button" data-meal-row="${esc(key)}" aria-expanded="${open}" aria-controls="${panelId}"><time>${time}</time><span class="schedule-activity-text"><strong>${esc(item.title)}</strong>${activityDetails(item, "small")}${forHtml("small")}${tag ? `<span class="schedule-meal-tag">${tag}</span>` : ""}<span class="visually-hidden">, allergies and preferences</span></span><span class="schedule-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path fill="currentColor" d="M12 15.4 6 9.4 7.4 8l4.6 4.6L16.6 8 18 9.4l-6 6Z" /></svg></span></button><div class="schedule-activity-panel" id="${panelId}"${open ? "" : " hidden"}>${meals.mealDetailHtml(children, panelId)}</div></li>`;
+    }
+    function toggleMeal(button) {
+      const key = button.dataset.mealRow;
+      const open = button.getAttribute("aria-expanded") !== "true";
+      if (open) openMeals.add(key); else openMeals.delete(key);
+      button.setAttribute("aria-expanded", String(open));
+      button.closest("li").classList.toggle("is-open", open);
+      const panel = document.getElementById(button.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !open;
     }
     // Today's list after midnight (SI-80): last night's session still under way, as one line that
     // opens yesterday's list, where its activities are.
@@ -499,6 +615,7 @@
       if (currentChildren) currentChildren.innerHTML = childAvatars(todayKids);
       label.textContent = view === "calendar" ? displayMonth(selected) : `${shortDate(selected)}${isToday ? " (Today)" : ""}`;
       content.innerHTML = view === "list" ? listHtml() : calendarHtml();
+      if (todos) todos.setDate(selected);
       upcomingEl.innerHTML = appointments.filter((item) => item.date > today).sort((a, b) => a.date.localeCompare(b.date) || timeValue(a.start_time) - timeValue(b.start_time)).slice(0, 4).map(appointmentHtml).join("") || `<p class="schedule-no-upcoming">No upcoming ${editable ? "sessions" : "shifts"} scheduled.</p>`;
       pageEl.querySelectorAll("[data-view]").forEach((button) => button.setAttribute("aria-selected", String(button.dataset.view === view)));
       if (notices) notices.innerHTML = requests.map(noticeHtml).join("");
@@ -561,7 +678,7 @@
       const minDate = existing && existing.date < today ? existing.date : today;
       const startValue = inputTime(existing && existing.start_time, "15:00");
       const endValue = inputTime(existing && existing.end_time, "19:00");
-      const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar" aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
+      const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
       const childrenGroup = kids.length
         ? `<div class="schedule-child-choices" role="group" aria-label="Children for this session">${kids.map((child) => childChip(child, "data-session-child", sessionIds.includes(child.id))).join("")}</div>`
         : '<p class="schedule-session-empty">No children added yet. Add them on the Children tab.</p>';
@@ -587,7 +704,7 @@
         list.innerHTML = rows.length
           ? rows.map((item) => {
             const forWhom = activityFor(item, activityChoices());
-            return `<div data-activity-row="${esc(item.id)}"><time>${esc(displayTime(item.time) || "Any time")}</time><span><b>${esc(item.title)}</b>${activityDetails(item, "small")}${forWhom ? `<small class="schedule-activity-for">For ${esc(forWhom)}</small>` : ""}</span><span class="schedule-activity-actions"><button type="button" data-edit-activity="${esc(item.id)}" aria-label="Edit ${esc(item.title)}">${ICONS.edit}</button></span></div>`;
+            return `<div data-activity-row="${esc(item.id)}"><time>${esc(displayTime(item.time) || "Any time")}</time><span><b>${esc(item.title)}</b>${activityDetails(item, "small")}${forWhom ? `<small class="schedule-activity-for">For ${esc(forWhom)}</small>` : ""}${mealTag(item) ? `<small class="schedule-meal-tag">${mealTag(item)}</small>` : ""}</span><span class="schedule-activity-actions"><button type="button" data-edit-activity="${esc(item.id)}" aria-label="Edit ${esc(item.title)}">${ICONS.edit}</button></span></div>`;
           }).join("")
           : '<p class="schedule-session-empty">No activities added yet.</p>';
       }
@@ -610,7 +727,7 @@
         const editor = document.createElement("div");
         editor.className = "schedule-inline-activity";
         editor.dataset.activityEditor = row ? row.id : "";
-        editor.innerHTML = `<div class="field-label"><span>Time</span>${timeWheelHtml("activity", time, "Activity time")}</div><label>Activity<input class="text-input" data-field="title" value="${esc(row ? row.title : "")}" placeholder="Activity name" maxlength="120" autocomplete="off"></label><label>Notes<textarea class="text-input" data-field="detail" rows="2" placeholder="Notes" maxlength="500">${esc(row ? row.detail || "" : "")}</textarea></label>${kids.length > 1 ? `<div class="schedule-activity-children"><span id="activity-children-label">Children</span><div class="schedule-child-choices" role="group" aria-labelledby="activity-children-label">${choices.map((child) => childChip(child, "data-activity-child", picked.includes(child.id))).join("")}</div></div>` : ""}<p class="form-error" hidden data-activity-error></p><div class="schedule-activity-editor-actions">${row ? `<button class="schedule-delete-activity" type="button" data-delete-activity="${esc(row.id)}">Delete activity</button>` : ""}<button class="photo-source-btn" type="button" data-cancel-activity>Cancel</button><button class="schedule-save" type="button" data-save-activity>${row ? "Save activity" : "Add activity"}</button></div>`;
+        editor.innerHTML = `<div class="field-label"><span>Time</span>${timeWheelHtml("activity", time, "Activity time")}</div><label>Activity<input class="text-input" data-field="title" value="${esc(row ? row.title : "")}" placeholder="Activity name" maxlength="120" autocomplete="off"></label><label>Notes<textarea class="text-input" data-field="detail" rows="2" placeholder="Notes" maxlength="500">${esc(row ? row.detail || "" : "")}</textarea></label><label>Location<input class="text-input" data-field="location" value="${esc(row ? row.location || "" : "")}" placeholder="Address or place (optional)" maxlength="200" autocomplete="off"></label>${kids.length > 1 ? `<div class="schedule-activity-children"><span id="activity-children-label">Children</span><div class="schedule-child-choices" role="group" aria-labelledby="activity-children-label">${choices.map((child) => childChip(child, "data-activity-child", picked.includes(child.id))).join("")}</div></div>` : ""}<p class="form-error" hidden data-activity-error></p><div class="schedule-activity-editor-actions">${row ? `<button class="schedule-delete-activity" type="button" data-delete-activity="${esc(row.id)}">Delete activity</button>` : ""}<button class="photo-source-btn" type="button" data-cancel-activity>Cancel</button><button class="schedule-save" type="button" data-save-activity>${row ? "Save activity" : "Add activity"}</button></div>`;
         addButton.after(editor);
         addButton.hidden = true;
         editor.querySelector("[data-field=title]").focus();
@@ -628,17 +745,17 @@
           childIds = [...editor.querySelectorAll("[data-activity-child]")].filter((chip) => chip.getAttribute("aria-pressed") === "true").map((chip) => chip.dataset.activityChild);
           if (!childIds.length) return activityError("Pick at least one child for this activity.", editor.querySelector("[data-activity-child]"));
         }
-        const values = { title, time: formatTime(readTimeWheel(editor, "activity")), detail: editor.querySelector("[data-field=detail]").value.trim(), childIds };
+        const values = { title, time: formatTime(readTimeWheel(editor, "activity")), detail: editor.querySelector("[data-field=detail]").value.trim(), location: editor.querySelector("[data-field=location]").value.trim() || null, childIds };
         const row = activityList.find((item) => item.id === editor.dataset.activityEditor);
-        // Keep the activity's other fields (a location from the day's plan, for one) as they were.
-        if (row) Object.assign(row, values); else activityList.push({ id: newActivityId(), location: null, ...values });
+        // Keep the activity's other fields as they were. An empty location saves as null.
+        if (row) Object.assign(row, values); else activityList.push({ id: newActivityId(), ...values });
         closeActivityEditor();
         renderActivities();
         announce(row ? `${title} updated.` : `${title} added.`);
         addButton.focus();
         return true;
       }
-      const editorIsBlank = (editor) => !editor.querySelector("[data-field=title]").value.trim() && !editor.querySelector("[data-field=detail]").value.trim();
+      const editorIsBlank = (editor) => !editor.querySelector("[data-field=title]").value.trim() && !editor.querySelector("[data-field=detail]").value.trim() && !editor.querySelector("[data-field=location]").value.trim();
 
       async function deleteSchedule(button) {
         const confirmed = await auth.confirmDialog({
@@ -709,7 +826,9 @@
         // Across midnight too: an overnight session clashes with an early session the next day.
         const draft = { date: values.date, start: values.start, end: values.end };
         const clash = appointments.find((other) => !(existing && other.id === existing.id) && sessionsOverlap(draft, sessionTimes(other)));
-        if (clash) return showError(`This overlaps the ${sessionHours(clash)} session ${clash.date === values.date ? "that day" : `on ${displayDate(clash.date)}`}.`);
+        // The database refuses an overlap too (SI-82), for a session another parent saved meanwhile.
+        const overlapMessage = (other) => `This overlaps the ${sessionHours(other)} session ${other.date === values.date ? "that day" : `on ${displayDate(other.date)}`}.`;
+        if (clash) return showError(overlapMessage(clash));
         // AM/PM slip guard: over 12 hours is more likely 9:00 AM to 5:00 AM picked for 5:00 PM.
         // Asked again only when the times change, not on every save of a long session.
         const sameTimes = existing && clockMinutes(existing.start_time) === clockMinutes(values.start) && clockMinutes(existing.end_time) === clockMinutes(values.end);
@@ -735,6 +854,21 @@
               ? await ctx.client.from("appointments").update(fields).eq("id", existing.id).select("id")
               : await ctx.client.from("appointments").insert({ household_id: ctx.household.id, plan_id: await ensurePlanId(ctx), ...fields }).select("id").single();
             if (result.error && result.error.code === "23505") return showError("There's already a session starting at that time on this day.");
+            if (result.error && result.error.code === "23P01") {
+              // The constraint (appointments_no_overlap) does not say which session clashed, so
+              // read the plan's sessions from the day before to the day after and find it here.
+              let other = null;
+              try {
+                const near = await ctx.client.from("appointments").select("id, plan_id, appointment_date, start_time, end_time").eq("household_id", ctx.household.id).gte("appointment_date", addDays(item.date, -1)).lte("appointment_date", addDays(item.date, 1)).order("appointment_date").order("start_time");
+                const rows = near.error ? [] : near.data || [];
+                const planId = (existing && (rows.find((row) => row.id === existing.id) || {}).plan_id) || await ensurePlanId(ctx);
+                other = rows
+                  .filter((row) => row.plan_id === planId && !(existing && row.id === existing.id))
+                  .map((row) => ({ date: row.appointment_date, start_time: formatTime(row.start_time), end_time: formatTime(row.end_time) }))
+                  .find((row) => sessionsOverlap(draft, sessionTimes(row))) || null;
+              } catch { other = null; }
+              return showError(other ? overlapMessage(other) : "This overlaps another session. Reload the page to see it.");
+            }
             if (result.error) throw result.error;
             // RLS turns a refused or vanished update into zero rows, not an error.
             if (existing && !(result.data && result.data.length)) return showError("This session couldn't be saved. It may have been changed or removed. Reload the page and try again.");
@@ -809,6 +943,7 @@
       if (target.dataset.date) { selected = addDays(selected, target.dataset.date === "next" ? 1 : -1); render(); }
       if (target.dataset.calendarDate) { selected = target.dataset.calendarDate; render(); }
       if (target.dataset.showDate) { selected = target.dataset.showDate; render(); }
+      if (target.dataset.mealRow) toggleMeal(target);
       if (target.matches("[data-request-schedule]")) requestSchedule(target);
       if (target.dataset.requestAdd) { selected = target.dataset.requestAdd; view = "list"; render(); openBooking(null, selected); }
       if (target.dataset.requestDismiss && live) dismissRequest(target);

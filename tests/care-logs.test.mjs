@@ -353,11 +353,17 @@ test("clients cannot choose the author, role, household, time, or id of a log", 
       `client set ${column}`,
     );
   }
+  // UPDATE is granted on the Care Log entry edit fields only: 20261203000000_carenest_care_log_edits.sql
+  // (note and the entry fields) and 20261203200000_carenest_care_log_intake_photo.sql (intake_type,
+  // photo_message_id). No column that says who, where, or when is updatable.
   assert.deepEqual(
     localSql(`
       select has_table_privilege('authenticated', 'public.care_logs', 'update, delete, truncate')
                as table_write,
-             has_any_column_privilege('authenticated', 'public.care_logs', 'update') as column_update,
+             (select string_agg(a.attname, ',' order by a.attname)
+                from pg_attribute a
+               where a.attrelid = 'public.care_logs'::regclass and a.attnum > 0 and not a.attisdropped
+                 and has_column_privilege('authenticated', a.attrelid, a.attnum, 'update')) as update_columns,
              has_column_privilege('authenticated', 'public.care_logs', 'author_id', 'insert') as author_id,
              has_column_privilege('authenticated', 'public.care_logs', 'author_role', 'insert') as author_role,
              has_column_privilege('authenticated', 'public.care_logs', 'household_id', 'insert') as household_id,
@@ -367,7 +373,7 @@ test("clients cannot choose the author, role, household, time, or id of a log", 
     [
       {
         table_write: false,
-        column_update: false,
+        update_columns: "activity,activity_at,detail,eaten_portion,intake_type,location,note,offered_portion,photo_message_id,title",
         author_id: false,
         author_role: false,
         household_id: false,
@@ -637,8 +643,15 @@ test("logs are append-only: no update or delete; an edit is a new row and the ch
   assert.ifError(checkBefore.error);
 
   for (const user of [fam.sitter, fam.parent]) {
+    // 20261203000000_carenest_care_log_edits.sql grants UPDATE on note and the Care Log entry
+    // fields so an author can correct a 'note' entry; its UPDATE policy matches only the author's
+    // 'note' rows, so an update of a task detail's note is not refused but changes no row.
+    const noteEdit = await user.client.from("care_logs").update({ note: "rewritten" }).eq("id", firstLog.id).select();
+    assert.ifError(noteEdit.error);
+    assert.deepEqual(noteEdit.data, [], "member updates a log's note");
+    // Columns outside those edit fields still have no UPDATE grant at all.
     assertPermissionDenied(
-      await user.client.from("care_logs").update({ note: "rewritten" }).eq("id", firstLog.id).select(),
+      await user.client.from("care_logs").update({ meal_amount: "none" }).eq("id", firstLog.id).select(),
       "member updates a log",
     );
     assertPermissionDenied(
@@ -675,6 +688,48 @@ test("logs are append-only: no update or delete; an edit is a new row and the ch
     .eq("task_id", fam.taskIds[0])
     .single();
   assert.deepEqual(checkAfter.data, checkBefore.data, "logging never touches the task's check");
+});
+
+test("logs are append-only on bottle and care rows too: no update or delete", async () => {
+  // A parent's bottle log and a sitter's care log on the same shift, each on a task checked in it.
+  const bottle = await addLog(fam.parent, {
+    visit_id: visitId,
+    task_id: fam.taskIds[1],
+    category: "bottle",
+    bottle_oz: 5,
+    note: "Half before the nap",
+  });
+  assert.ifError(bottle.error);
+  const care = await addLog(fam.sitter, {
+    visit_id: visitId,
+    task_id: fam.taskIds[0],
+    category: "care",
+    note: "Nap at one",
+  });
+  assert.ifError(care.error);
+
+  for (const [label, log, detail] of [
+    ["bottle", bottle.data, { bottle_oz: 2 }],
+    ["care", care.data, { meal_amount: "none" }],
+  ]) {
+    for (const user of [fam.sitter, fam.parent]) {
+      // Only an author's 'note' rows match the UPDATE policy, so this changes no row.
+      const noteEdit = await user.client.from("care_logs").update({ note: "rewritten" }).eq("id", log.id).select();
+      assert.ifError(noteEdit.error);
+      assert.deepEqual(noteEdit.data, [], `member updates a ${label} log's note`);
+      assertPermissionDenied(
+        await user.client.from("care_logs").update(detail).eq("id", log.id).select(),
+        `member updates a ${label} log`,
+      );
+      assertPermissionDenied(
+        await user.client.from("care_logs").delete().eq("id", log.id).select(),
+        `member deletes a ${label} log`,
+      );
+    }
+    const stored = await admin.from("care_logs").select("*").eq("id", log.id).single();
+    assert.ifError(stored.error);
+    assert.deepEqual(stored.data, log, `the ${label} log is unchanged`);
+  }
 });
 
 test("empty or malformed logs are refused by the database", async () => {

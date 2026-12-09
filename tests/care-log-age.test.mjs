@@ -122,10 +122,22 @@ test("timelineHtml escapes user text and shows the neutral states", () => {
 
 // ---------------------------------------------------------------- Care Log page (SI-63/64/65)
 
-test("validateEntry needs a child of the family (skipped with one child) and a note", () => {
+test("validateEntry needs a child of the family (skipped with one child) and a title or note", () => {
   const two = ["jack", "kylie"];
   assert.deepEqual(careLog.validateEntry({ childId: "kylie", note: "  Fort  " }, two), {
-    entry: { childId: "kylie", note: "Fort", category: "note" },
+    entry: {
+      childId: "kylie",
+      category: "note",
+      activity: null,
+      title: "",
+      activityAt: null,
+      offered: "",
+      eaten: "",
+      intakeType: null,
+      location: "",
+      detail: "",
+      note: "Fort",
+    },
   });
   assert.equal(careLog.validateEntry({ note: "x" }, two).field, "child");
   assert.equal(careLog.validateEntry({ childId: "sofia", note: "x" }, two).field, "child");
@@ -174,9 +186,9 @@ test("sessionEntries tells a child with a blank name apart from a removed child"
   assert.deepEqual(entries.map((e) => e.childLabel), ["Child", "A removed child", "Baby", "Jack"]);
   assert.deepEqual(entries.map((e) => e.childRemoved), [false, true, true, false]);
   const html = careLog.sessionLogHtml(entries);
-  assert.match(html, /aria-label="Entry about your child"/);
-  assert.match(html, /aria-label="Entry about a removed child"/);
-  assert.equal((html.match(/A removed child/g) || []).length, 1, "only the entry whose child is gone");
+  assert.match(html, /aria-label="Child, entry about your child"/);
+  assert.match(html, /aria-label="A removed child, entry about a removed child"/);
+  assert.equal((html.match(/session-log-subject">A removed child</g) || []).length, 1, "only the entry whose child is gone");
 });
 
 test("sessionLogHtml escapes user text", () => {
@@ -188,4 +200,67 @@ test("sessionLogHtml escapes user text", () => {
     ),
   );
   assert.doesNotMatch(html, /<script>|<img|<b>/);
+});
+
+// ---------------------------------------------------------------- Care Log edits (Figma 2139:1669)
+
+test("validateEntry: a title alone is enough, portions only for Feeding, known activities only", () => {
+  const now = Date.UTC(2026, 11, 3, 20, 0);
+  const ok = careLog.validateEntry(
+    { childId: "jack", activity: "feeding", title: " Whole Milk ", offered: "6 oz", eaten: "5 oz", activityAt: now - 3600e3 },
+    ["jack", "kylie"],
+    now,
+  );
+  assert.equal(ok.entry.title, "Whole Milk");
+  assert.equal(ok.entry.offered, "6 oz");
+  assert.equal(ok.entry.activityAt, now - 3600e3);
+  const play = careLog.validateEntry({ activity: "play", title: "Park", offered: "6 oz", location: " Gallup Park " }, ["jack"], now);
+  assert.equal(play.entry.offered, "", "portions are dropped outside Feeding");
+  assert.equal(play.entry.location, "Gallup Park");
+  assert.equal(careLog.validateEntry({ activity: "dance", title: "x" }, ["jack"]).entry.activity, null);
+  assert.equal(careLog.validateEntry({ title: " ", note: "" }, ["jack"]).error, careLog.MESSAGES.entryNote);
+  assert.equal(careLog.validateEntry({ title: "x".repeat(121) }, ["jack"]).field, "title");
+  assert.equal(careLog.validateEntry({ title: "x", location: "x".repeat(201) }, ["jack"]).field, "location");
+  assert.equal(careLog.validateEntry({ title: "x", activityAt: now + 2 * 86400e3 }, ["jack"], now).field, "time");
+});
+
+test("timeOnDay picks the closest day, so a late-evening time logged after midnight means last night", () => {
+  const base = new Date(2026, 11, 4, 0, 10).getTime();
+  const at = careLog.timeOnDay("23:50", base);
+  assert.equal(new Date(at).getDate(), 3);
+  assert.equal(new Date(careLog.timeOnDay("00:05", base)).getDate(), 4);
+  assert.equal(careLog.timeOnDay("", base), null);
+  assert.equal(careLog.timeInputValue(new Date(2026, 0, 1, 9, 5).getTime()), "09:05");
+});
+
+test("sessionLogHtml shows the edit pencil only where allowed, plus location, facts, and Edited", () => {
+  const state = {
+    logs: [
+      { id: "m", taskId: null, childId: "jack", category: "note", note: "", title: "Whole Milk", activity: "feeding", offered: "6 oz", eaten: "5 oz", mine: true, createdAt: 10, editedAt: 20 },
+      { id: "o", taskId: null, childId: "jack", category: "note", note: "Park", title: "Playground <Visit>", activity: "play", location: "Gallup Park", mine: false, createdAt: 5, activityAt: 30 },
+    ],
+  };
+  const entries = careLog.sessionEntries(state, [{ id: "jack", name: "Jack Thomas" }], []);
+  assert.deepEqual(entries.map((e) => e.id), ["m", "o"], "ordered by time of activity");
+  const html = careLog.sessionLogHtml(entries, { canEdit: (e) => e.mine });
+  assert.equal((html.match(/data-edit-id=/g) || []).length, 1);
+  assert.match(html, /data-edit-id="m" aria-label="Edit Whole Milk"/);
+  assert.match(html, /6 oz offered • Finished 5 oz/);
+  assert.match(html, /Gallup Park/);
+  assert.match(html, /Edited/);
+  assert.match(html, /Playground &lt;Visit&gt;/);
+  assert.equal((careLog.sessionLogHtml(entries).match(/data-edit-id=/g) || []).length, 0, "no pencils by default");
+});
+
+test("photoEntries keeps shared moments and moments with a photo, as Photo Updates", () => {
+  const photos = careLog.photoEntries([
+    { id: "1", source: "message", body: "Slide!", photoPath: "p1", senderName: "Bethany", createdAt: 5 },
+    { id: "2", source: "task", photoPath: "p2", createdAt: 6 },
+    { id: "3", source: "moment", photoPath: "p3", photoRemoved: true, createdAt: 7 },
+  ]);
+  assert.deepEqual(photos.map((p) => p.id), ["1"]);
+  const html = careLog.sessionLogHtml(photos);
+  assert.match(html, /Photo Update/);
+  assert.match(html, /data-photo-path="p1"/);
+  assert.match(html, /Slide!/);
 });

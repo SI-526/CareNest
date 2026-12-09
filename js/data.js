@@ -23,6 +23,23 @@
   const HOUR = 60 * 60 * 1000;
   const MINUTE = 60 * 1000;
 
+  // Demo people's photos (assets/demo/CREDITS.md): the Figma file's for the Thomases, Unsplash
+  // stock photos for everyone else. Only this demo data ever names them; a signed-in page
+  // replaces the demo family (js/family-data.js), so a real family never gets a stock photo.
+  const DEMO_PHOTOS = {
+    "Jack Thomas": "assets/demo/demo-jack.jpg",
+    "Kylie Thomas": "assets/demo/demo-kylie.jpg",
+    "Mary Ann Thomas": "assets/demo/demo-mary-ann.jpg",
+    "David Thomas": "assets/demo/demo-david.jpg",
+    "Linda Thomas": "assets/demo/demo-linda.jpg",
+    "Dr. Priya Shah": "assets/demo/demo-priya.jpg",
+    "Sofia Rivera": "assets/demo/demo-sofia.jpg",
+    "Ana Rivera": "assets/demo/demo-ana.jpg",
+    "Marco Rivera": "assets/demo/demo-marco.jpg",
+    "Rosa Delgado": "assets/demo/demo-rosa.jpg",
+    Bethany: "assets/demo/demo-bethany.jpg",
+  };
+
   function inDemo() {
     try {
       return (
@@ -80,18 +97,20 @@
         careNote: "Spend ~1 hour playing. Make sure to pack snacks and drinks!",
       }),
       task("dinner", "5:00pm", "Dinner", "Pasta and vegetables"),
+      // No notes on purpose: Home shows "No additional instructions provided." for it (SI-98).
+      task("tidy-up", "6:30pm", "Tidy up toys"),
       task("wind-down", "7:00pm", "Wind down", "Bath time and reading"),
     ];
     const contacts = [
-      contact("mary", "Mary Ann Thomas", "Parent", "588 - 909 - 3489"),
-      contact("david", "David Thomas", "Parent", "734 - 555 - 0142"),
-      contact("linda", "Linda Thomas", "Grandmother", "616 - 555 - 0187"),
-      contact("dr-shah", "Dr. Priya Shah", "Pediatrician", "734 - 555 - 0123"),
+      contact("mary", "Mary Ann Thomas", "Parent", "588 - 909 - 3489", DEMO_PHOTOS["Mary Ann Thomas"]),
+      contact("david", "David Thomas", "Parent", "734 - 555 - 0142", DEMO_PHOTOS["David Thomas"]),
+      contact("linda", "Linda Thomas", "Grandmother", "616 - 555 - 0187", DEMO_PHOTOS["Linda Thomas"]),
+      contact("dr-shah", "Dr. Priya Shah", "Pediatrician", "734 - 555 - 0123", DEMO_PHOTOS["Dr. Priya Shah"]),
     ];
     return {
       familyName: "Thomas family",
       parentName: "Mary Ann Thomas",
-      babysitter: { name: "Bethany", avatar: null, address: "51900 Beck St., Grand Rapids, MI, 48091" },
+      babysitter: { name: "Bethany", avatar: DEMO_PHOTOS.Bethany, address: "51900 Beck St., Grand Rapids, MI, 48091" },
       child: { name: "Jack Thomas", age: "Age 3", avatar: null, dateLabel: todayLabel(), shiftTime: "3:00pm - 7:00pm" },
       homeAddress: "213 Maple Lane, Ann Arbor, MI 48104",
       primaryContactId: "mary",
@@ -100,6 +119,7 @@
           id: "jack",
           name: "Jack Thomas",
           age: "Age 3",
+          photo: DEMO_PHOTOS["Jack Thomas"],
           stage: "Preschooler",
           pinnedNote: "",
           position: 0,
@@ -129,6 +149,7 @@
           id: "kylie",
           name: "Kylie Thomas",
           age: "Age 6",
+          photo: DEMO_PHOTOS["Kylie Thomas"],
           stage: "1st Grader",
           pinnedNote: "Currently recovering from a cold",
           position: 1,
@@ -167,6 +188,13 @@
           createdAt: Date.now() - 2 * HOUR,
           updatedAt: Date.now() - 2 * HOUR,
         },
+      ],
+      // The Checklist's untimed to-dos for today (Figma 2090:1167); one is already checked.
+      checklistTasks: [
+        { id: "todo-bag", date: dateKey(0), childId: "jack", title: "Pack Jack’s school bag", notes: "", done: false, createdBy: "demo-parent", createdAt: Date.now() - 3 * HOUR },
+        { id: "todo-jacket", date: dateKey(0), childId: "kylie", title: "Bring Kylie’s jacket", notes: "", done: true, createdBy: "demo-parent", createdAt: Date.now() - 3 * HOUR + MINUTE },
+        // Added by the demo sitter, so the sitter's demo has one to-do they can edit.
+        { id: "todo-homework", date: dateKey(0), childId: null, title: "Finish homework", notes: "", done: false, createdBy: "demo-sitter", createdAt: Date.now() - 3 * HOUR + 2 * MINUTE },
       ],
       contacts,
       schedule,
@@ -222,6 +250,9 @@
       // Today's shift as the tester finds it: the first two tasks done, with care logs.
       shiftSeed: {
         startedMinutesAgo: 95,
+        // The shift's handoff note (visits.handoff_note), shown as Shift Handover Readiness at
+        // the end of each child's timeline. The Rivera sample has none, so the card is hidden there.
+        handoffNote: "Dad pickup scheduled for 8:00pm. All mandatory health notes and meal milestones completed.",
         completions: [
           { taskId: "snack", minutesAgo: 80, note: "Sliced apples and the dairy-free cheese from his bin." },
           { taskId: "playground", minutesAgo: 20, note: "" },
@@ -230,6 +261,27 @@
           { taskId: "snack", minutesAgo: 78, category: "meal", mealAmount: "most", note: "Ate all the apple slices, left about half the cheese." },
           { taskId: "playground", minutesAgo: 18, category: "care", note: "Sunscreen on at 3:00. Played tag and the big slide for an hour, no bumps or scrapes." },
           { taskId: "playground", minutesAgo: 15, category: "care", note: "Drank his whole water bottle. A little tired on the walk back." },
+          // Care Log entries about one child (Figma 303:634); the sitter can edit these.
+          {
+            childId: "jack",
+            childName: "Jack Thomas",
+            minutesAgo: 70,
+            activity: "feeding",
+            intakeType: "bottle_formula",
+            title: "Whole Milk & Afternoon Snack",
+            offered: "6 oz",
+            eaten: "5 oz",
+            note: "Gave sliced apples & dairy-free cheese cubes alongside. Drank smoothly without complaints.",
+          },
+          {
+            childId: "jack",
+            childName: "Jack Thomas",
+            minutesAgo: 12,
+            activity: "play",
+            title: "Playground Visit",
+            location: "3175 Gallup Park Rd, Ann Arbor, MI 48104",
+            note: "Played on toddler swings and sandbox for 35 mins. Brought Beary (kept safe and clean in stroller as requested by parents).",
+          },
         ],
         messages: [
           { sender: "parent", minutesAgo: 70, body: "Thanks Bethany! He's been asking about the playground all week." },
@@ -254,15 +306,15 @@
       task("rivera-bedtime", "7:30pm", "Bath and bedtime", "Bath, pajamas, one chapter of her book"),
     ];
     const contacts = [
-      contact("ana", "Ana Rivera", "Parent", "734 - 555 - 0164"),
-      contact("marco", "Marco Rivera", "Parent", "734 - 555 - 0178"),
-      contact("rosa", "Rosa Delgado", "Aunt (lives nearby)", "734 - 555 - 0191"),
+      contact("ana", "Ana Rivera", "Parent", "734 - 555 - 0164", DEMO_PHOTOS["Ana Rivera"]),
+      contact("marco", "Marco Rivera", "Parent", "734 - 555 - 0178", DEMO_PHOTOS["Marco Rivera"]),
+      contact("rosa", "Rosa Delgado", "Aunt (lives nearby)", "734 - 555 - 0191", DEMO_PHOTOS["Rosa Delgado"]),
       contact("dr-okafor", "Dr. James Okafor", "Pediatrician", "734 - 555 - 0135"),
     ];
     return {
       familyName: "Rivera family",
       parentName: "Ana Rivera",
-      babysitter: { name: "Bethany", avatar: null, address: "2214 Packard St, Ann Arbor, MI 48104" },
+      babysitter: { name: "Bethany", avatar: DEMO_PHOTOS.Bethany, address: "2214 Packard St, Ann Arbor, MI 48104" },
       child: { name: "Sofia Rivera", age: "Age 6", avatar: null, dateLabel: todayLabel(), shiftTime: "3:15pm - 8:00pm" },
       homeAddress: "1802 Granger Ave, Ann Arbor, MI 48104",
       primaryContactId: "ana",
@@ -271,6 +323,7 @@
           id: "sofia",
           name: "Sofia Rivera",
           age: "Age 6",
+          photo: DEMO_PHOTOS["Sofia Rivera"],
           stage: "Kindergartner",
           pinnedNote: "",
           position: 0,
@@ -311,6 +364,9 @@
           createdAt: Date.now() - 2 * HOUR,
           updatedAt: Date.now() - 2 * HOUR,
         },
+      ],
+      checklistTasks: [
+        { id: "todo-library", date: dateKey(0), childId: null, title: "Put the library books in her backpack", notes: "Blue tote by the stairs", done: false, createdBy: "demo-parent", createdAt: Date.now() - 4 * HOUR },
       ],
       contacts,
       schedule,
@@ -406,6 +462,11 @@
   function derive(data) {
     if (window.CareNestChildren) window.CareNestChildren.flatten(data);
     data.primaryContact = data.contacts.find((c) => c.id === data.primaryContactId) || null;
+    // The demo parent is the family's parentName (Mary Ann Thomas): their own contact row stands in
+    // for the signed-in parent's shared phone, so the parent's Home can say "You" (js/contact-self.js).
+    const own = data.contacts.find((c) => c.name === data.parentName);
+    data.viewerUserId = "demo-parent";
+    data.parentPhones = own ? [{ user_id: "demo-parent", display_name: own.name, phone: own.phone }] : [];
     data.categories.emergency.contacts = data.contacts; // one list, as when signed in
     nameChildren(data);
     return data;
@@ -418,6 +479,8 @@
         // A tab saved before children existed has no `children`: start that family afresh.
         if (saved && typeof saved === "object" && Array.isArray(saved.children)) {
           saved.child.dateLabel = todayLabel();
+          // A tab saved before the Checklist existed gets the sample to-dos.
+          if (!Array.isArray(saved.checklistTasks)) saved.checklistTasks = FAMILIES[id]().checklistTasks || [];
           return derive(saved);
         }
       } catch (e) {
@@ -483,6 +546,8 @@
       if ("stage_label" in values) fields.stage = values.stage_label || "";
       if ("pinned_note" in values) fields.pinnedNote = values.pinned_note || "";
       if ("position" in values) fields.position = Number(values.position) || 0;
+      // The photo editor (js/child-photo.js) sends a JPEG data URL, or null to remove it.
+      if ("photo" in values) fields.photo = /^data:image\/jpeg;base64,/.test(values.photo || "") ? values.photo : null;
       if (action === "insert") {
         createdId = newId("child");
         data.children.push(Object.assign({ id: createdId, name: "", age: "", stage: "", pinnedNote: "", position: 0, careNote: "", food: [], preferences: [], instructions: [] }, fields));
@@ -622,18 +687,30 @@
       completions,
       messages,
       // The photo prompt ("moment") is due a few minutes after the tester opens the page.
-      shift: { id: shiftId, startedAt: at(seed.startedMinutesAgo), endedAt: null, momentAt: now + (2 + Math.floor(Math.random() * 3)) * MINUTE, events: [] },
+      shift: { id: shiftId, startedAt: at(seed.startedMinutesAgo), endedAt: null, momentAt: now + (2 + Math.floor(Math.random() * 3)) * MINUTE, handoffNote: seed.handoffNote || "", events: [] },
       reads: {},
       saves: {},
       insights: {},
       logs: seed.logs.map((l) => ({
         id: newId("log"),
         shiftId,
-        taskId: l.taskId,
-        category: l.category,
+        taskId: l.taskId || null,
+        childId: l.childId || null,
+        childName: l.childName || "",
+        category: l.category || "note",
         note: l.note || "",
         mealAmount: l.mealAmount || null,
         bottleOz: l.bottleOz == null ? null : l.bottleOz,
+        activity: l.activity || null,
+        title: l.title || "",
+        activityAt: l.activity ? at(l.minutesAgo) : null,
+        offered: l.offered || "",
+        eaten: l.eaten || "",
+        intakeType: l.intakeType || null,
+        photoMessageId: null,
+        location: l.location || "",
+        detail: l.detail || "",
+        editedAt: null,
         author: l.author === "parent" ? "parent" : "sitter",
         createdAt: at(l.minutesAgo),
       })),
@@ -655,9 +732,23 @@
 
   window.CareNestDemo = {
     familyId,
+    // A demo person's photo by full name (or first name), for avatars drawn from a name only
+    // (js/child-photo.js nameAttr). "" outside the demo and for anyone without one.
+    photoFor(name) {
+      if (!inDemo()) return "";
+      const key = String(name || "").trim();
+      if (DEMO_PHOTOS[key]) return DEMO_PHOTOS[key];
+      const first = Object.keys(DEMO_PHOTOS).filter((full) => full.split(/\s+/)[0] === key);
+      return first.length === 1 ? DEMO_PHOTOS[first[0]] : "";
+    },
     familyName: window.CareNestData.familyName,
     // The babysitter's family spaces, in the shape js/auth.js's family switcher reads.
     memberships: FAMILY_IDS.map((id) => ({ household_id: id, role: "caretaker", households: { name: FAMILIES[id]().familyName } })),
+    // Another of the babysitter's families, read only, for the Children tab's family cards
+    // (js/children-page.js): this tab's copy with its edits, never window.CareNestData.
+    familyData(id) {
+      return FAMILY_IDS.includes(id) ? load(id) : null;
+    },
     switchTo(id) {
       if (!FAMILY_IDS.includes(id)) return;
       try {

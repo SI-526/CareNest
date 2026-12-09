@@ -40,6 +40,8 @@
     not_parent: "Only a parent can do that.",
     // Schedule Details (SI-75): a picked child was deleted, or is not in this family space.
     child_not_found: "One of the children picked was removed. Reload the page and pick again.",
+    // Before photos_remaining: friendlyError matches the first key the message contains.
+    child_photos_remaining: "A child photo was added while your account was being deleted. Please try again.",
     photos_remaining: "A photo was added while your account was being deleted. Please try again.",
     invalid_email: "Please enter a valid email address.",
     invite_not_found: "We couldn't find this invite. Check that you opened the whole link.",
@@ -139,8 +141,14 @@
     } catch (e) {
       /* storage unavailable */
     }
-    // This tab's demo data (care info edits, care logs, messages, the chosen family). Older
-    // versions kept it in localStorage under DEMO_STORE_KEY.
+    clearDemoData();
+  }
+
+  // This tab's demo data (care info edits, care logs, messages, profiles, the chosen family),
+  // keeping the demo itself on. The Profile page's "Delete my account and data" calls this in
+  // demo mode, so the sample family starts over. Older versions kept the data in localStorage
+  // under DEMO_STORE_KEY.
+  function clearDemoData() {
     try {
       Object.keys(sessionStorage)
         .filter((key) => key.startsWith("carenest:demo:"))
@@ -488,19 +496,21 @@
 
   // ---------- account panel (Profile page) ----------
 
-  // Renders "Your account" into `container` on the Profile page: the family switcher, Log out, and
-  // Delete my account and data. The header already shows who is signed in, and parents reach
-  // People and invites from the "Manage household" row in Account Settings.
+  // Renders "Your account" into `container` on the Profile page (Figma 316:2252, 316:2360), for
+  // both roles: the family switcher (only with more than one family), then Log out and Delete my
+  // account and data. The header already shows who is signed in, and parents reach People and
+  // invites through the "Manage household" row in Account Settings (Family info, manage.html). In demo mode there is no account,
+  // so the two buttons act on the demo only (bindDemoAccount) and never call the server.
   function mountAccountPanel(container, ctx) {
-    if (!container || !ctx || ctx.demo) return;
+    if (!container || !ctx) return;
     const others = (ctx.memberships || []).filter((m) => m.household_id !== (ctx.household && ctx.household.id));
     const switcher = others.length
-      ? `<p class="account-meta">Switch to</p>${others
+      ? `<section class="profile-section account-switcher" aria-labelledby="account-switch-title"><h3 class="profile-section-title" id="account-switch-title">Family spaces</h3><p class="account-meta">Switch to</p>${others
           .map(
             (m) =>
               `<button type="button" class="photo-source-btn" data-switch-family="${escapeHtml(m.household_id)}">${escapeHtml(familyLabel(m))}</button>`
           )
-          .join("")}`
+          .join("")}</section>`
       : "";
     container.innerHTML = `
       <article class="panel secondary-panel account-panel" aria-labelledby="account-title">
@@ -512,6 +522,16 @@
         <p class="account-links"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
       </article>`;
     const panel = container.querySelector(".account-panel");
+    panel.querySelectorAll("[data-switch-family]").forEach((button) => {
+      button.addEventListener("click", () => {
+        button.disabled = true;
+        switchFamily(ctx, button.dataset.switchFamily);
+      });
+    });
+    if (ctx.demo) {
+      bindDemoAccount(panel);
+      return;
+    }
     panel.querySelector("[data-sign-out]").addEventListener("click", async (e) => {
       const button = e.currentTarget;
       const errorEl = panel.querySelector("[data-account-error]");
@@ -524,13 +544,35 @@
         button.disabled = false;
       }
     });
-    panel.querySelectorAll("[data-switch-family]").forEach((button) => {
-      button.addEventListener("click", () => {
-        button.disabled = true;
-        switchFamily(ctx, button.dataset.switchFamily);
-      });
-    });
     panel.querySelector("[data-delete-account]").addEventListener("click", () => deleteAccount(ctx, panel));
+  }
+
+  // Demo mode (?demo=1): nobody is signed in to the sample family, and its data lives only in this
+  // browser tab (sessionStorage), so neither button reaches the server. Log out ends the demo, the
+  // same as the banner's "Exit demo": signed out that leads to sign-in, signed in it returns to
+  // the real account. Delete resets this tab's sample data and stays in the demo.
+  function bindDemoAccount(panel) {
+    panel.querySelector("[data-sign-out]").addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Leave the demo?",
+        body: "The demo has no account to log out of. This ends the demo and clears the changes you made to the sample family in this tab.",
+        confirmLabel: "Exit demo",
+      });
+      if (!ok) return;
+      clearDemo();
+      window.location.replace(window.location.pathname);
+    });
+    panel.querySelector("[data-delete-account]").addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Reset the demo data?",
+        body: "This is a demo, so there is no account or server data to delete. The changes you made to the sample family live only in this browser tab. Resetting clears them and starts the sample family over.",
+        confirmLabel: "Reset demo data",
+        danger: true,
+      });
+      if (!ok) return;
+      clearDemoData();
+      window.location.reload();
+    });
   }
 
   // Signs out, then removes this account's device data (photos, messages, check-offs) from this
@@ -597,7 +639,7 @@
       // kept, and a retry repeats both steps. For a caretaker, or a parent with a co-parent, the
       // list is empty. It runs whichever family is showing: a parent viewing a family where they
       // sit still owns their own family's photos.
-      let error = families.isParentAnywhere(memberships) ? await removeAllPhotos() : null;
+      let error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
       if (!error) ({ error } = await client.rpc("delete_my_account"));
       if (error) {
         if (errorEl) {
@@ -660,6 +702,20 @@
         if (removeError) return removeError;
       }
     }
+  }
+
+  // Deletes the child photos of every family space this parent is the only parent of (the ones
+  // delete_my_account() deletes), since nobody could reach them afterwards. delete_my_account()
+  // refuses with child_photos_remaining while one is left, and a retry repeats this step.
+  // Resolves null when done, else an { error } object.
+  async function removeChildPhotos() {
+    const { data: paths, error } = await client.rpc("child_photos_to_delete");
+    if (error) return error;
+    for (let i = 0; i < (paths || []).length; i += 100) {
+      const { error: removeError } = await client.storage.from("child-photos").remove(paths.slice(i, i + 100));
+      if (removeError) return removeError;
+    }
+    return null;
   }
 
   // A native <dialog> confirmation. Resolves true when confirmed.

@@ -39,9 +39,9 @@
         </a>
       </nav>
 
-      <!-- Compact header (Figma 153:5): initials avatar, name, address. -->
+      <!-- Compact header (Figma 153:5): chick mascot (decorative), name, address. -->
       <section class="home-header" id="profile" aria-labelledby="profile-heading">
-        <span class="profile-avatar" aria-hidden="true"></span>
+        <img class="home-mascot" src="assets/mascot-chick.png" alt="" width="40" height="40">
         <div class="home-header-meta">
           <h1 class="home-header-title" id="profile-heading">Welcome</h1>
           <p class="profile-address" hidden></p>
@@ -70,6 +70,19 @@
             </div>
           </section>
 
+          <!-- Figma 153:5 order: shift, Emergency Contacts, What's important today, Today's Schedule,
+               then the to-do Checklist. Nothing else: allergies and Good to Know live on each
+               child's page, and the schedule's Next highlight replaces a separate What's next.
+               "If something goes wrong" folds inside Emergency Contacts, closed by default. -->
+          <section class="panel contacts-panel" id="contacts" aria-labelledby="contacts-heading">
+            <div class="panel-header">
+              <h2 class="panel-title" id="contacts-heading">Emergency Contacts</h2>
+              <a class="panel-link" href="children.html">All contacts</a>
+            </div>
+            <div class="contacts-list" id="contacts-list"></div>
+            <div class="emergency-fold-host" id="emergency-fold"></div>
+          </section>
+
           <section class="panel day-notes-panel" id="important-today" aria-labelledby="day-notes-heading">
             <div class="panel-header">
               <div>
@@ -82,124 +95,20 @@
             <p class="day-notes-status" id="day-notes-status">Loading today's notes…</p>
           </section>
 
-          <section class="panel next-activity-panel" id="whats-next" aria-labelledby="next-heading">
-            <div class="panel-header">
-              <h2 class="panel-title" id="next-heading">What’s next</h2>
-              <a class="panel-link" href="schedule.html">Full schedule</a>
-            </div>
-            <div class="card next-activity-card" id="next-activity" aria-live="polite"></div>
-          </section>
-
+          <!-- Today's Schedule (Figma 153:5): the day's timed activities, read only. -->
           <section class="panel checklist-panel" id="checklist" aria-labelledby="checklist-heading">
             <div class="panel-header">
-              <h2 class="panel-title" id="checklist-heading">Checklist</h2>
-              <p class="panel-meta" id="checklist-count" hidden></p>
+              <h2 class="panel-title" id="checklist-heading">Today’s Schedule</h2>
             </div>
-            <p class="locked-note" id="schedule-locked" hidden></p>
             <div class="card">
               <ul class="schedule-list" id="schedule-list"></ul>
             </div>
           </section>
+
+          <!-- The Checklist (Figma 2090:1167): untimed to-dos for today, filled by js/checklist-tasks.js. -->
+          <section class="panel todo-panel" id="todo-panel" aria-labelledby="todo-heading"></section>
         </div>
-
-        <aside class="side-column">
-          <div class="emergency-entry" id="emergency-entry"></div>
-
-          <section class="panel contacts-panel" id="contacts" aria-labelledby="contacts-heading">
-            <div class="panel-header">
-              <h2 class="panel-title" id="contacts-heading">Primary contact</h2>
-              <a class="panel-link" href="children.html">All contacts</a>
-            </div>
-            <div class="contacts-list" id="contacts-list"></div>
-          </section>
-
-          <section class="panel" aria-labelledby="know-heading">
-            <div class="panel-header">
-              <h2 class="panel-title" id="know-heading">Good to Know</h2>
-            </div>
-            <div class="know-grid" id="know-grid"></div>
-          </section>
-
-        </aside>
       </main>
-    </div>
-
-    <div
-      class="modal-overlay"
-      id="log-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="log-modal-heading"
-      aria-hidden="true"
-    >
-      <div class="modal complete-modal care-log-sheet">
-        <div class="care-log-sheet-head">
-          <button type="button" class="care-log-close" data-close-log aria-label="Close without saving">
-            <img src="assets/icon-cancel.svg" alt="" width="28" height="28" />
-          </button>
-          <h2 class="complete-heading" id="log-modal-heading">Log Care Activity</h2>
-          <button type="submit" form="log-form" class="care-log-head-save" id="log-head-save">Save</button>
-        </div>
-
-        <div class="care-log-strip" data-log-child hidden></div>
-
-        <div class="modal-summary complete-task-summary">
-          <p class="complete-task-time" data-log-time></p>
-          <p class="complete-task-title" data-log-title></p>
-        </div>
-
-        <form class="care-log-form" id="log-form" novalidate>
-          <fieldset class="tag-picker">
-            <legend class="care-log-legend"><span class="complete-note-label">Activity Category</span><span class="care-log-hint care-log-hint--required">Required</span></legend>
-            <div class="tag-options care-log-tiles" data-log-categories></div>
-          </fieldset>
-
-          <div class="care-log-panel">
-          <div class="care-log-allergy" data-log-allergy role="note" hidden></div>
-
-          <fieldset class="tag-picker" data-log-meal hidden>
-            <legend class="complete-note-label">Portion Eaten</legend>
-            <div class="tag-options care-log-amounts">
-              <label class="tag-option"><input type="radio" name="log-amount" value="all" aria-describedby="log-error" /><span>All</span></label>
-              <label class="tag-option"><input type="radio" name="log-amount" value="most" /><span>Most</span></label>
-              <label class="tag-option"><input type="radio" name="log-amount" value="some" /><span>Some</span></label>
-              <label class="tag-option"><input type="radio" name="log-amount" value="none" /><span>None</span></label>
-            </div>
-          </fieldset>
-
-          <div class="care-log-field" data-log-bottle hidden>
-            <label class="complete-note-label" for="log-oz">How many ounces?</label>
-            <input
-              class="text-input care-log-oz"
-              type="number"
-              id="log-oz"
-              min="0.5"
-              max="16"
-              step="0.5"
-              inputmode="decimal"
-              aria-describedby="log-error"
-            />
-          </div>
-
-          <div class="care-log-field">
-            <div class="care-log-label-row">
-              <label class="complete-note-label" for="log-note" data-log-note-label>Caregiver Notes &amp; Details</label>
-              <span class="care-log-hint" data-log-note-hint>Required</span>
-            </div>
-            <textarea class="complete-note" id="log-note" rows="3" maxlength="1000" aria-describedby="log-error"></textarea>
-          </div>
-          </div>
-
-          <p class="form-error" id="log-error" role="alert" hidden></p>
-
-          <button type="submit" class="primary-btn care-log-submit" id="log-save">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>
-            <span id="log-save-text">Log Care Entry</span>
-          </button>
-          <button type="button" class="photo-source-btn" data-log-skip hidden>Skip</button>
-          <p class="care-log-foot">Saved entries appear directly in the family’s shared Care Log timeline.</p>
-        </form>
-      </div>
     </div>
 
     <dialog class="confirm-dialog" id="end-shift-dialog" aria-labelledby="end-shift-title" aria-describedby="end-shift-desc">
@@ -219,7 +128,7 @@
       <form method="dialog" class="confirm-dialog-body">
         <h2 class="complete-heading" id="reopen-shift-title">Reopen this shift?</h2>
         <p class="modal-detail" id="reopen-shift-desc">
-          The parent will be told the shift was reopened, and the shift history keeps when it ended. Anything you check off after reopening is labelled “Added after reopen”.
+          The parent will be told the shift was reopened, and the shift history keeps when it ended.
         </p>
         <div class="moment-dialog-actions">
           <button type="submit" class="photo-source-btn" value="cancel" autofocus>Keep it ended</button>
@@ -238,13 +147,17 @@
     <script src="js/supabase.js"></script>
     <script src="js/active-family.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/children.js"></script><script src="js/data.js"></script>
+    <script src="js/children.js"></script><script src="js/child-photo.js"></script><script src="js/meal-allergies.js"></script><script src="js/data.js"></script>
     <script src="js/family-data.js"></script>
     <script src="js/store.js"></script>
     <script src="js/care-log.js"></script>
     <script src="js/shift-data.js"></script>
+    <script src="js/shift-day.js"></script>
     <script src="js/next-activity.js"></script>
-    <script src="js/task-modals.js"></script>
+    <script src="js/emergency-fold.js"></script>
+    <script src="js/contact-self.js"></script>
+    <script src="js/todo-edited.js"></script>
+    <script src="js/checklist-tasks.js"></script>
     <script src="js/app.js"></script>
     <script src="js/moment.js"></script>
   </body>

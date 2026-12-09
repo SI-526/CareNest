@@ -283,32 +283,98 @@ test("clients cannot choose the author, role, household, time, child name, or id
   })) {
     assertPermissionDenied(await fam.sitter.client.from("care_logs").insert({ ...base, [column]: value }), `client set ${column}`);
   }
+  // UPDATE is granted on the Care Log entry edit fields only: 20261203000000_carenest_care_log_edits.sql
+  // (note and the entry fields) and 20261203200000_carenest_care_log_intake_photo.sql (intake_type,
+  // photo_message_id). No column that says who, where, or when is updatable.
   assert.deepEqual(
     localSql(`
       select has_column_privilege('authenticated', 'public.care_logs', 'child_id', 'insert') as child_id,
              has_column_privilege('authenticated', 'public.care_logs', 'child_name', 'insert') as child_name,
-             has_any_column_privilege('authenticated', 'public.care_logs', 'update') as column_update,
+             (select string_agg(a.attname, ',' order by a.attname)
+                from pg_attribute a
+               where a.attrelid = 'public.care_logs'::regclass and a.attnum > 0 and not a.attisdropped
+                 and has_column_privilege('authenticated', a.attrelid, a.attnum, 'update')) as update_columns,
              has_table_privilege('authenticated', 'public.care_logs', 'update, delete, truncate') as table_write,
              has_any_column_privilege('anon', 'public.care_logs', 'select, insert, update') as anon_any`),
-    [{ child_id: true, child_name: false, column_update: false, table_write: false, anon_any: false }],
+    [
+      {
+        child_id: true,
+        child_name: false,
+        update_columns: "activity,activity_at,detail,eaten_portion,intake_type,location,note,offered_portion,photo_message_id,title",
+        table_write: false,
+        anon_any: false,
+      },
+    ],
   );
 });
 
-test("entries are append-only: nobody updates or deletes one", async () => {
+test("only the author edits an entry, only its editable fields; nobody deletes one (20261203000000)", async () => {
+  // Another member (a parent) matches no row: RLS limits UPDATE to the author.
+  const parentEdit = await fam.parent.client.from("care_logs").update({ note: "rewritten" }).eq("id", firstEntry.id).select();
+  assert.ifError(parentEdit.error);
+  assert.deepEqual(parentEdit.data, [], "a parent cannot edit the sitter's entry");
+  // Another family's sitter neither.
+  const strangerEdit = await famB.sitter.client.from("care_logs").update({ note: "rewritten" }).eq("id", firstEntry.id).select();
+  assert.deepEqual(strangerEdit.data ?? [], []);
   for (const user of [fam.sitter, fam.parent]) {
-    assertPermissionDenied(
-      await user.client.from("care_logs").update({ note: "rewritten" }).eq("id", firstEntry.id).select(),
-      "member updates an entry",
-    );
     assertPermissionDenied(
       await user.client.from("care_logs").update({ child_id: fam.children[1].id }).eq("id", firstEntry.id).select(),
       "member moves an entry to another child",
     );
+    assertPermissionDenied(
+      await user.client.from("care_logs").update({ created_at: new Date().toISOString() }).eq("id", firstEntry.id).select(),
+      "member changes when an entry was logged",
+    );
     assertPermissionDenied(await user.client.from("care_logs").delete().eq("id", firstEntry.id).select(), "member deletes an entry");
   }
-  const stored = await admin.from("care_logs").select("*").eq("id", firstEntry.id).single();
-  assert.ifError(stored.error);
-  assert.deepEqual(stored.data, firstEntry, "the entry is unchanged");
+  const unchanged = await admin.from("care_logs").select("*").eq("id", firstEntry.id).single();
+  assert.ifError(unchanged.error);
+  assert.deepEqual(unchanged.data, firstEntry, "the entry is unchanged so far");
+
+  // The author corrects it: the edit fields change, edited_at is stamped, nothing else moves.
+  const edit = await fam.sitter.client
+    .from("care_logs")
+    .update({ title: "Afternoon nap", activity: "nap", note: "Napped 1:00-2:30.", location: "Nursery" })
+    .eq("id", firstEntry.id)
+    .select()
+    .single();
+  assert.ifError(edit.error);
+  assert.equal(edit.data.title, "Afternoon nap");
+  assert.equal(edit.data.activity, "nap");
+  assert.ok(edit.data.edited_at, "edited_at is set by the server");
+  for (const key of ["child_id", "author_id", "author_role", "household_id", "created_at", "visit_id", "child_name"]) {
+    assert.equal(edit.data[key], firstEntry[key], `${key} is unchanged`);
+  }
+  // Same CHECKs as adding: a title or a note, a known activity, a time near when it was logged.
+  assertCheckViolation(
+    await fam.sitter.client.from("care_logs").update({ title: " ", note: "" }).eq("id", firstEntry.id).select(),
+    "a blank entry",
+  );
+  assertCheckViolation(
+    await fam.sitter.client.from("care_logs").update({ activity: "dance" }).eq("id", firstEntry.id).select(),
+    "an unknown activity",
+  );
+  const later = new Date(Date.parse(firstEntry.created_at) + 3 * 86400e3).toISOString();
+  assertCheckViolation(
+    await fam.sitter.client.from("care_logs").update({ activity_at: later }).eq("id", firstEntry.id).select(),
+    "a time of activity days away",
+  );
+  firstEntry = (await admin.from("care_logs").select("*").eq("id", firstEntry.id).single()).data;
+});
+
+test("task details stay append-only: their author cannot edit them, and entry fields stay empty", async () => {
+  const [{ id }] = localSql(`select id::text as id from public.care_logs where task_id is not null and household_id = '${uuid(fam.householdId)}' limit 1`).concat([{ id: null }]);
+  if (id) {
+    const res = await fam.sitter.client.from("care_logs").update({ note: "rewritten" }).eq("id", uuid(id)).select();
+    assert.deepEqual(res.data ?? [], [], "a task detail matches no editable row");
+  }
+  assertCheckViolation(
+    await fam.sitter.client
+      .from("care_logs")
+      .insert({ visit_id: visitId, task_id: fam.taskId, category: "care", note: "x", title: "Not for task details" })
+      .select(),
+    "an entry field on a task detail",
+  );
 });
 
 test("entries are accepted only while the shift's date is in the window, open or ended", async () => {

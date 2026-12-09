@@ -1,4 +1,5 @@
-// CareNestNext: picks the sitter Home's "What's next" activity (SI-70) from the day's tasks.
+// CareNestNext: picks the sitter Home's "What's next" activity (SI-70) from the day's tasks, and
+// orders and labels Home's "Today's Schedule" (SI-98: past, next, upcoming, done).
 //
 // Task times are display strings ("3:00pm", "3:00 PM", "15:00", "Any time"). The next activity is
 // the earliest timed task that is not checked off and whose time is now or later (to the minute),
@@ -44,7 +45,41 @@
     return best;
   }
 
-  const api = { minutesOf, nextActivity };
+  // The day's activities in time order for Home's "Today's Schedule" (SI-98). Untimed tasks
+  // ("Any time") go last; ties and untimed tasks keep the list's order (a stable sort).
+  function sortByTime(items) {
+    return (items || [])
+      .filter(Boolean)
+      .map((item, index) => ({ item, index, minutes: minutesOf(item.time) }))
+      .sort((a, b) => {
+        const am = a.minutes === null ? Infinity : a.minutes;
+        const bm = b.minutes === null ? Infinity : b.minutes;
+        return am - bm || a.index - b.index;
+      })
+      .map((entry) => entry.item);
+  }
+
+  // Each activity with where it stands at `now`, in time order:
+  //   "done"     checked off (only a real check counts, never the clock),
+  //   "next"     the same pick as nextActivity(), so Home's list and "What's next" agree,
+  //   "past"     timed, not checked off, and its minute has gone by,
+  //   "upcoming" timed and still ahead, or untimed ("Any time": there is no time for it to pass).
+  // Returns [{ item, state, minutes }], minutes null for untimed tasks.
+  function scheduleTimeline(items, now) {
+    const sorted = sortByTime(items);
+    const next = nextActivity(sorted, now);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return sorted.map((item) => {
+      const minutes = minutesOf(item.time);
+      let state = "upcoming";
+      if (item.completed) state = "done";
+      else if (item === next) state = "next";
+      else if (minutes !== null && minutes < nowMinutes) state = "past";
+      return { item, state, minutes };
+    });
+  }
+
+  const api = { minutesOf, nextActivity, sortByTime, scheduleTimeline };
   if (root) root.CareNestNext = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : null);

@@ -8,7 +8,7 @@
     if (!ctx || ctx.demo) {
       if (ctx && ctx.demo && window.CareNestUI) window.CareNestUI.renderParentNav("profile");
       document.querySelector(".people-main").innerHTML =
-        '<header class="detail-nav top-nav"><a class="back-btn" href="profile.html" aria-label="Back to your profile"><img src="assets/top-nav-back.svg" alt="" width="28" height="28" /></a><h1 id="people-title">People</h1></header>' +
+        '<header class="detail-nav top-nav"><a class="back-btn" href="manage.html" aria-label="Back to Family info"><img src="assets/top-nav-back.svg" alt="" width="28" height="28" /></a><h1 id="people-title">People</h1></header>' +
         '<section class="card auth-card"><p class="signin-note">People and invites need a signed-in parent. <a href="signin.html">Sign in</a></p></section>';
       return;
     }
@@ -156,7 +156,7 @@
           const shownName = (profile && profile.display_name) || row.display_name;
           const name = shownName || row.email;
           return `<li class="people-row">
-            <span class="people-avatar" aria-hidden="true">${esc(initials(name))}</span>
+            <span class="people-avatar"${window.CareNestChildPhoto.nameAttr(name)} aria-hidden="true">${esc(initials(name))}</span>
             <div class="people-meta">
               <p class="people-name">${esc(name)}${isMe ? " (you)" : ""}</p>
               <p class="people-sub">${esc(label)}${shownName ? ` · ${esc(row.email)}` : ""}</p>

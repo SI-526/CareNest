@@ -18,7 +18,7 @@
 
       <main class="parent-main" aria-labelledby="parent-title">
         <header class="parent-header">
-          <span class="parent-child-avatar" aria-hidden="true"></span>
+          <img class="home-mascot" src="assets/mascot-chick.png" alt="" width="40" height="40">
           <div>
             <p class="parent-greeting" id="parent-greeting"></p>
             <h1 class="parent-title" id="parent-title" tabindex="-1"></h1>
@@ -44,16 +44,22 @@
             </div>
             <span class="status-pill" id="day-status-pill"></span>
           </div>
-          <div class="day-progress-row">
-            <span class="day-progress-label" id="day-progress-label">Schedule</span>
-            <span class="day-progress-count" id="day-progress-count"></span>
-          </div>
-          <progress class="day-progress" id="day-progress" max="1" value="0" aria-labelledby="day-progress-label day-progress-count"></progress>
           <div class="shift-actions parent-shift-actions">
             <button type="button" class="photo-source-btn shift-btn" id="parent-end-shift" hidden>End shift</button>
             <button type="button" class="photo-source-btn shift-btn" id="parent-reopen-shift" hidden>Reopen shift</button>
           </div>
           <p class="photo-upload-error" id="parent-error" role="alert" hidden></p>
+        </section>
+
+        <!-- Same card set and order as the sitter's Home (Figma 153:5; the file has no parent Home
+             frame), then the parent-only Care log and Photos, folded with a count in the summary. -->
+        <section class="panel contacts-panel" id="contacts" aria-labelledby="contacts-heading">
+          <div class="panel-header">
+            <h2 class="panel-title" id="contacts-heading">Emergency Contacts</h2>
+            <a class="panel-link" href="children.html?as=parent">All contacts</a>
+          </div>
+          <div class="contacts-list" id="contacts-list"></div>
+          <div class="emergency-fold-host" id="emergency-fold"></div>
         </section>
 
         <section class="panel day-notes-panel" id="important-today" aria-labelledby="day-notes-heading">
@@ -70,21 +76,39 @@
           <p class="form-error" id="day-notes-write-error" role="alert" hidden></p>
         </section>
 
-        <section class="panel parent-schedule" id="parent-schedule" aria-labelledby="parent-schedule-heading">
-          <h2 class="panel-title" id="parent-schedule-heading">Today's schedule</h2>
-          <ul class="parent-task-list" id="parent-task-list"></ul>
+        <!-- Today's Schedule, the same read-only list as the sitter's Home (js/app.js). -->
+        <section class="panel checklist-panel" id="checklist" aria-labelledby="checklist-heading">
+          <div class="panel-header">
+            <h2 class="panel-title" id="checklist-heading">Today’s Schedule</h2>
+          </div>
+          <div class="card">
+            <ul class="schedule-list" id="schedule-list"></ul>
+          </div>
         </section>
 
+        <!-- The Checklist (Figma 2090:1167): today's untimed to-dos, filled by js/checklist-tasks.js. -->
+        <section class="panel todo-panel" id="todo-panel" aria-labelledby="todo-heading"></section>
+
         <section class="panel parent-care-log" id="parent-care-log" aria-labelledby="parent-care-log-heading">
-          <h2 class="panel-title" id="parent-care-log-heading">Care log</h2>
-          <div id="parent-care-log-list"></div>
+          <details class="home-fold" id="care-log-fold">
+            <summary class="home-fold-summary">
+              <h2 class="panel-title" id="parent-care-log-heading">Care log</h2>
+              <span class="home-fold-meta" id="care-log-fold-meta"></span>
+            </summary>
+            <div id="parent-care-log-list"></div>
+          </details>
         </section>
 
         <section class="panel feed-section" aria-labelledby="feed-heading">
-          <h2 class="panel-title" id="feed-heading">Photos</h2>
-          <p class="feed-status" id="feed-status" hidden></p>
-          <ol class="feed-list" id="feed-list"></ol>
-          <div class="card empty-state" id="feed-empty" hidden><p></p></div>
+          <details class="home-fold" id="photos-fold">
+            <summary class="home-fold-summary">
+              <h2 class="panel-title" id="feed-heading">Photos</h2>
+              <span class="home-fold-meta" id="photos-fold-meta"></span>
+            </summary>
+            <p class="feed-status" id="feed-status" hidden></p>
+            <ol class="feed-list" id="feed-list"></ol>
+            <div class="card empty-state" id="feed-empty" hidden><p></p></div>
+          </details>
         </section>
       </main>
     </div>
@@ -131,12 +155,17 @@
     <script src="js/supabase.js"></script>
     <script src="js/active-family.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/children.js"></script><script src="js/data.js"></script>
+    <script src="js/children.js"></script><script src="js/child-photo.js"></script><script src="js/meal-allergies.js"></script><script src="js/data.js"></script>
     <script src="js/family-data.js"></script>
     <script src="js/store.js"></script>
     <script src="js/care-log.js"></script>
     <script src="js/shift-data.js"></script>
+    <script src="js/next-activity.js"></script>
+    <script src="js/emergency-fold.js"></script>
+    <script src="js/contact-self.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/todo-edited.js"></script>
+    <script src="js/checklist-tasks.js"></script>
     <script src="js/parent.js"></script>
   </body>
 </html>

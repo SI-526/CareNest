@@ -23,8 +23,10 @@
 
     const { profile, error: loadError } = await auth.loadParentProfile(ctx);
     form.name.value = profile.name || "";
-    form.email.value = ctx.demo ? "" : ctx.email || "";
-    if (ctx.demo) form.email.placeholder = "Not signed in (demo)";
+    // The demo shows the same made-up address as the Profile tab (CareNestUI.demoEmail).
+    const ui = window.CareNestUI;
+    const data = window.CareNestData || {};
+    form.email.value = ctx.demo ? (ui ? ui.demoEmail(data.parentName, "parent") : "") : ctx.email || "";
     form.phone.value = profile.phone || "";
     form.share_phone.checked = profile.sharePhone !== false;
     loading.hidden = true;

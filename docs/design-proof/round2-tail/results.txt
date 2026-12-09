@@ -1,0 +1,68 @@
+# check-dead-css.mjs (before = origin/main d5e507f, after = this branch)
+retry 1: care-log-jack
+PASS home-sitter: before and after screenshots are byte-identical (496386 bytes)
+PASS home-sitter: no console or page errors ()
+PASS home-parent: before and after screenshots are byte-identical (376732 bytes)
+PASS home-parent: no console or page errors ()
+PASS children: before and after screenshots are byte-identical (265230 bytes)
+PASS children: no console or page errors ()
+PASS child-jack: before and after screenshots are byte-identical (371172 bytes)
+PASS child-jack: no console or page errors ()
+PASS info-where: before and after screenshots are byte-identical (143964 bytes)
+PASS info-where: no console or page errors ()
+PASS profile-sitter: before and after screenshots are byte-identical (193337 bytes)
+PASS profile-sitter: no console or page errors ()
+PASS profile-parent: before and after screenshots are byte-identical (179663 bytes)
+PASS profile-parent: no console or page errors ()
+PASS schedule: before and after screenshots are byte-identical (292489 bytes)
+PASS schedule: no console or page errors ()
+PASS care-log-jack: before and after screenshots are byte-identical (389077 bytes)
+PASS care-log-jack: no console or page errors ()
+PASS gallery-parent: before and after screenshots are byte-identical (125820 bytes)
+PASS gallery-parent: no console or page errors ()
+PASS manage-parent: before and after screenshots are byte-identical (96989 bytes)
+PASS manage-parent: no console or page errors ()
+ALL PASS
+
+# check-round2-tail.mjs
+PASS banner starts hidden
+PASS Photos fold is closed
+PASS banner shows after the sitter posts a photo
+PASS banner text: "New photo from Bethany"
+PASS View points at the new feed item
+PASS Photos fold still closed before View
+PASS View opened the Photos fold
+PASS the new photo is on screen after View (top 80px, scrollY 1573)
+PASS the page scrolled
+PASS focus moved to the new photo
+PASS banner hides after View
+PASS People Back arrow points at manage.html
+PASS and is labelled "Back to Family info"
+PASS Back lands on Family info, still in the demo
+PASS demo parent: Delete Jack is offered
+PASS demo parent: no error after Delete
+PASS demo parent: back on the list without Jack (1 avatars)
+PASS no page or console errors ()
+ALL PASS
+
+# check-child-photo-e2e.mjs (local stack, after db:reset)
+PASS parent: initials before ("JT")
+PASS parent: the form previews the chosen photo
+PASS parent: Remove photo appears
+PASS parent: the child avatar shows the photo after Save
+PASS the row points at the child's folder (7d5fa002-a404-420d-b268-1ec1eecf4960/b5c29367-467a-4f9d-bb64-563ef1816e0d/376488e6-1e62-4a09-a153-5415192c99ce.jpg)
+PASS the object is in child-photos
+PASS sitter: the child avatar shows the photo
+PASS sitter: no Edit button
+PASS sitter: the Children list avatar shows the photo
+PASS parent: initials after Remove ("JT")
+PASS the row has no photo_path
+PASS the object was deleted
+PASS sitter: initials after the parent removed it ("JT")
+PASS parent: photo back before the delete check
+PASS delete error names the removed photo ("Jack was not deleted, but their photo was removed. Reload the page and try again, or add the photo again with Edit.")
+PASS the child row is still there
+PASS the photo object is gone (removed before the row)
+PASS parent: no page or console errors ()
+PASS sitter: no page or console errors ()
+ALL PASS

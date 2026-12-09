@@ -143,21 +143,55 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   // Read live: js/family-data.js replaces the contacts when a parent's edits arrive (issue #11).
   const parent = () => (data.parentName && data.parentName.split(/\s+/)[0]) || (data.contacts && data.contacts[0] && data.contacts[0].firstName) || "the parent";
   const LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
+  const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
+  // Timed moments are optional: the sitter can dismiss one, and this device remembers that for
+  // that moment (keyed by its prompt time, which is unique per shift). Storage can be blocked;
+  // then a dismissal lasts until the page reloads.
+  const DISMISS_KEY = "carenest:moment-dismissed";
+  let dismissedMemory = null;
+  function dismissedFor() {
+    try {
+      return Number(window.localStorage.getItem(DISMISS_KEY)) || dismissedMemory;
+    } catch (e) {
+      return dismissedMemory;
+    }
+  }
+  function rememberDismissed(momentAt) {
+    dismissedMemory = momentAt;
+    try {
+      window.localStorage.setItem(DISMISS_KEY, String(momentAt));
+    } catch (e) {
+      /* kept in memory only */
+    }
+  }
+  const headingText = () => `Time to share a moment with ${parent()}`;
+  const CAMERA_ICON =
+    '<svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>';
 
   // Static markup only; dynamic text is set with textContent below.
   const banner = document.createElement("section");
-  banner.className = "moment-banner";
+  banner.className = "moment-banner share-card";
   banner.id = "moment-banner";
   banner.hidden = true;
   banner.setAttribute("aria-labelledby", "moment-heading");
+  // Same card as the album's "Share a moment" (Figma 2065:978), plus the countdown.
   banner.innerHTML = `
-    <div class="moment-banner-text">
-      <h2 class="moment-heading" id="moment-heading"></h2>
-      <p class="moment-timer" data-timer></p>
+    <div class="share-card-head">
+      <span class="share-card-icon" aria-hidden="true">${CAMERA_ICON}</span>
+      <h2 class="share-card-title" id="moment-heading"></h2>
+      <span class="share-card-optional">Optional</span>
     </div>
+    <p class="share-card-copy" id="moment-copy"></p>
+    <p class="moment-timer" data-timer></p>
     <div class="moment-progress" aria-hidden="true"><span data-bar></span></div>
-    <button type="button" class="primary-btn" data-open>Share a moment</button>`;
-  banner.querySelector("#moment-heading").textContent = `Time to share a moment with ${parent()}!`;
+    <button type="button" class="primary-btn" data-open aria-describedby="moment-copy">Take Photo</button>
+    <button type="button" class="share-dismiss" data-dismiss>Dismiss</button>`;
+  function setBannerText() {
+    banner.querySelector("#moment-heading").textContent = headingText();
+    banner.querySelector("#moment-copy").textContent =
+      `Snap a quick photo so ${parent()} can see your time together. It appears in the family photo album and today’s Care Log. Not a good time? Dismiss it.`;
+  }
+  setBannerText();
 
   const status = document.createElement("p");
   status.className = "visually-hidden";
@@ -165,30 +199,42 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   status.id = "moment-status";
 
   const dialog = document.createElement("dialog");
-  dialog.className = "moment-dialog photo-sheet";
+  dialog.className = "moment-dialog";
   dialog.setAttribute("aria-labelledby", "moment-dialog-title");
+  // Laid out like the album's Share a moment screens (Figma 2143:1836 / 2143:1891).
   dialog.innerHTML = `
-    <div class="moment-dialog-body">
-      <h2 class="complete-heading" id="moment-dialog-title">Share a moment</h2>
+    <div class="moment-dialog-body share-view">
+      <div class="moment-dialog-top">
+        <h2 class="share-heading" id="moment-dialog-title">Share a moment</h2>
+        <span class="share-card-optional">Optional</span>
+      </div>
+      <div class="share-alert" data-error-box role="alert" hidden>
+        <span class="share-alert-tag" data-error-tag hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z" /></svg>
+          Upload failed
+        </span>
+        <p data-error></p>
+      </div>
+      <p class="share-sub">Your photo will appear in the family photo album and the current session’s Care Log.</p>
       <p class="moment-timer" data-timer></p>
       <p class="moment-step" data-step></p>
-      <div class="photo-preview-frame moment-stage">
-        <video class="photo-preview" data-video autoplay playsinline muted hidden></video>
-        <img class="photo-preview" data-preview alt="" hidden />
+      <div class="moment-stage">
+        <video class="share-preview" data-video autoplay playsinline muted hidden></video>
+        <img class="share-preview" data-preview alt="" hidden />
       </div>
-      <div class="photo-source-actions">
-        <button type="button" class="primary-btn" data-capture hidden>Capture photo</button>
-        <button type="button" class="photo-source-btn" data-upload>Upload a photo instead</button>
-        <button type="button" class="photo-source-btn" data-retake hidden>Retake</button>
-        <input type="file" accept="image/*" data-file hidden />
+      <button type="button" class="primary-btn" data-capture hidden>Capture photo</button>
+      <button type="button" class="photo-source-btn" data-retake hidden>Change photo</button>
+      <button type="button" class="photo-source-btn" data-upload>Upload a photo instead</button>
+      <input type="file" accept="image/*" data-file hidden />
+      <div>
+        <div class="share-caption-row">
+          <label for="moment-caption">Caption (optional)</label>
+          <button type="button" class="share-clear" data-clear>Clear</button>
+        </div>
+        <textarea class="share-caption" id="moment-caption" maxlength="200" rows="3" placeholder="What are you up to?"></textarea>
       </div>
-      <label class="complete-note-label" for="moment-caption">Caption (optional)</label>
-      <input class="complete-note moment-caption" id="moment-caption" type="text" maxlength="200" autocomplete="off" />
-      <p class="photo-upload-error" data-error role="alert" hidden></p>
-      <div class="moment-dialog-actions">
-        <button type="button" class="primary-btn" data-post disabled></button>
-        <button type="button" class="photo-source-btn" data-cancel>Cancel</button>
-      </div>
+      <button type="button" class="primary-btn" data-post disabled>Share</button>
+      <button type="button" class="share-dismiss" data-cancel>Not now</button>
     </div>`;
 
   const q = (sel) => dialog.querySelector(sel);
@@ -200,9 +246,10 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   const fileInput = q("[data-file]");
   const postBtn = q("[data-post]");
   const errorEl = q("[data-error]");
+  const errorBox = q("[data-error-box]");
+  const errorTag = q("[data-error-tag]");
   const stepEl = q("[data-step]");
   const captionEl = q("#moment-caption");
-  postBtn.textContent = `Post to ${parent()}`;
 
   const nav = document.querySelector(".primary-nav") || document.querySelector(".detail-nav");
   const app = document.querySelector(".app");
@@ -214,6 +261,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   let step = "back";
   let backCanvas = null;
   let photoDataUrl = null;
+  let photoFromUpload = false;
   let announcedFor = null;
   let announced = new Set();
   let pickSeq = 0; // only the latest picked file may set the photo or the error
@@ -231,7 +279,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
 
   function tick() {
     const m = shift.getMomentStatus();
-    const due = m.state === "due";
+    const due = m.state === "due" && dismissedFor() !== m.momentAt;
     // Fade in only when a moment becomes due while the page is open. Fading on load
     // left the banner see-through for its first frames (and in screenshots).
     if (due && banner.hidden && ticked) banner.classList.add("is-arriving");
@@ -274,9 +322,12 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     });
   }
 
-  function showError(text) {
-    errorEl.textContent = text;
-    errorEl.hidden = !text;
+  // uploadFailed: the share itself failed (Figma 2143:1891 "Upload failed"); otherwise a camera
+  // or photo problem in the same box without the tag.
+  function showError(text, uploadFailed) {
+    errorEl.textContent = text || "";
+    errorBox.hidden = !text;
+    errorTag.hidden = !uploadFailed;
   }
 
   function stopCamera() {
@@ -291,12 +342,14 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     const camera = next === "back" || next === "front";
     captureBtn.hidden = !camera;
     retakeBtn.hidden = next !== "review";
+    uploadBtn.hidden = next === "review"; // "Change photo" covers it once there is a photo
     preview.hidden = next !== "review";
     q(".moment-stage").hidden = next === "upload";
+    postBtn.textContent = "Share";
     stepEl.textContent = {
       back: "Step 1 of 2: photo with the back camera",
       front: "Step 2 of 2: selfie with the front camera",
-      review: "Looks good? Post it, or retake.",
+      review: "Looks good? Share it, or change the photo.",
       upload: "Camera isn't available. Upload a photo instead.",
     }[next];
     postBtn.disabled = next !== "review" || !shift.state.active;
@@ -367,8 +420,9 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     setPhoto(back.toDataURL("image/jpeg", 0.82));
   }
 
-  function setPhoto(dataUrl) {
+  function setPhoto(dataUrl, fromUpload) {
     photoDataUrl = dataUrl;
+    photoFromUpload = !!fromUpload;
     preview.src = dataUrl;
     preview.alt = "Moment photo preview";
     setStep("review");
@@ -379,6 +433,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     if (!shift.state.active) return;
     showError("");
     captionEl.value = "";
+    postBtn.textContent = "Share";
     dialog.showModal();
     beginCapture();
   }
@@ -400,8 +455,28 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   banner.querySelector("[data-open]").addEventListener("click", openDialog);
   banner.addEventListener("animationend", () => banner.classList.remove("is-arriving"));
   captureBtn.addEventListener("click", capture);
-  retakeBtn.addEventListener("click", beginCapture);
+  // Change photo: an uploaded photo is changed by picking another; a camera one by retaking.
+  retakeBtn.addEventListener("click", () => {
+    if (photoFromUpload) fileInput.click();
+    else beginCapture();
+  });
   q("[data-cancel]").addEventListener("click", () => dialog.close());
+  q("[data-clear]").addEventListener("click", () => {
+    captionEl.value = "";
+    captionEl.focus();
+  });
+  // Dismiss: the moment is optional. It stays dismissed for this shift's moment on this device.
+  banner.querySelector("[data-dismiss]").addEventListener("click", () => {
+    const m = shift.getMomentStatus();
+    if (m.momentAt) rememberDismissed(m.momentAt);
+    banner.hidden = true;
+    announce("Moment dismissed. You can still share photos from the family photo album.");
+    const main = document.querySelector("main, .app");
+    if (main) {
+      if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+      main.focus();
+    }
+  });
   uploadBtn.addEventListener("click", () => {
     stopCamera();
     fileInput.click();
@@ -421,6 +496,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
           preview.removeAttribute("src");
           preview.hidden = true;
           retakeBtn.hidden = step === "upload"; // back to the in-page camera, if there is one
+          uploadBtn.hidden = false;
           if (step === "review") stepEl.textContent = ""; // no longer "Looks good?"
           postBtn.disabled = true;
           throw new Error(shift.errorMessage(new Error("moment_photo_too_early")));
@@ -428,7 +504,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
         return store.downscaleImage(file);
       })
       .then((dataUrl) => {
-        if (dataUrl && pick === pickSeq) setPhoto(dataUrl);
+        if (dataUrl && pick === pickSeq) setPhoto(dataUrl, true);
       })
       .catch((err) => {
         if (pick === pickSeq) showError(err.message);
@@ -438,28 +514,28 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     if (!photoDataUrl) return;
     showError("");
     postBtn.disabled = true;
-    postBtn.textContent = "Posting…";
+    postBtn.textContent = "Sharing…";
     shift
       .postMoment({ dataUrl: photoDataUrl, body: captionEl.value })
       .then((result) => {
         dialog.close();
         // "Late" comes from the database, not from this page's clock.
-        announce(`Moment shared with ${parent()}${result.late ? " (marked Late)" : ""}.`);
+        announce(`Moment shared${result.late ? " (marked Late)" : ""}. It's in the family photo album and today's Care Log.`);
       })
       .catch((err) => {
-        showError(shift.errorMessage(err));
+        // Keep the photo and caption; the button becomes "Try again".
+        const detail = shift.errorMessage(err);
+        showError(detail && !/try again/i.test(detail) ? `${SHARE_FAILED} ${detail}` : SHARE_FAILED, true);
+        postBtn.textContent = "Try again";
         postBtn.disabled = !shift.state.active;
-      })
-      .finally(() => {
-        postBtn.textContent = `Post to ${parent()}`;
+        dialog.querySelector(".moment-dialog-body").scrollTop = 0;
       });
   });
 
   shift.subscribe(tick);
   if (window.CareNestFamily && window.CareNestFamily.subscribe) {
     window.CareNestFamily.subscribe(() => {
-      banner.querySelector("#moment-heading").textContent = `Time to share a moment with ${parent()}!`;
-      if (postBtn.textContent !== "Posting…") postBtn.textContent = `Post to ${parent()}`; // not mid-post
+      setBannerText();
     });
   }
   tick();

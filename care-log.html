@@ -18,18 +18,58 @@
       <nav class="primary-nav" aria-label="Primary navigation"></nav>
 
       <main class="secondary-main session-log-main" id="care-log-content">
-        <!-- The current session's log (SI-65), laid out as Figma 303:634 / 421:920: Top Nav, the
-             child and session card with Log Activity, filter chips, and the Shift Timeline. -->
-        <section class="session-log-view" id="session-log-view" aria-labelledby="care-log-title">
+        <!-- The Care Log home (Figma 2065:977 "Care Log · Current sit"): the family in your care,
+             one row per child that opens their care log, and the family photo album. -->
+        <section class="care-hub-view" id="care-hub-view" aria-labelledby="care-hub-title" hidden>
+          <header class="session-log-header top-nav care-hub-top">
+            <h1 id="care-hub-title">Care Log</h1>
+          </header>
+
+          <div class="care-hub">
+            <div class="care-hub-intro">
+              <h2 class="care-hub-heading" id="care-hub-heading">Your current sit</h2>
+              <p class="care-hub-copy">The Schedule is the plan for the day. The Care Log is what actually happened: meals, naps, moods and photos, one log per child.</p>
+              <p class="care-hub-copy" id="care-hub-copy">Choose a child to open their log, or browse family photos.</p>
+            </div>
+
+            <p class="session-log-status care-hub-status" id="care-hub-status" role="status" hidden></p>
+
+            <article class="care-hub-card" aria-labelledby="care-hub-family">
+              <p class="care-hub-meta">
+                <span class="care-hub-tag" id="care-hub-tag" hidden>
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9Z" /></svg>
+                  <span id="care-hub-tag-text">Active sit</span>
+                </span>
+                <span class="care-hub-when" id="care-hub-when"></span>
+              </p>
+              <div class="care-hub-family-row">
+                <h3 class="care-hub-family" id="care-hub-family">Your family</h3>
+                <p class="care-hub-count" id="care-hub-count"></p>
+              </div>
+              <ul class="care-hub-kids" id="care-hub-kids" aria-label="Children: open a care log"></ul>
+              <a class="photo-source-btn care-hub-album" id="care-hub-album" href="gallery.html">View photo album</a>
+            </article>
+
+            <aside class="care-hub-note" id="care-hub-note">
+              <h3>Focused on the family in your care</h3>
+              <p>Only the family you’re currently babysitting is shown here.</p>
+            </aside>
+          </div>
+        </section>
+
+        <!-- One child's care log (Figma 303:634 / 2066:1064): Top Nav, the child and session card
+             with Log Activity, activity filter chips, and the Shift Timeline (entries about this
+             child, the shift's task details, and shared photos). -->
+        <section class="session-log-view" id="session-log-view" aria-labelledby="care-log-title" hidden>
           <header class="session-log-header top-nav">
-            <a class="back-btn" id="session-log-back" href="index.html" aria-label="Back to Home">
+            <a class="back-btn" id="session-log-back" href="care-log.html" aria-label="Back to Care Log">
               <img src="assets/top-nav-back.svg" alt="" width="28" height="28" />
             </a>
             <h1 id="care-log-title"><span class="visually-hidden">Care Log, </span><span id="session-log-family">Care Log</span></h1>
           </header>
 
           <div class="session-log-hero">
-            <ul class="session-log-kids" id="session-log-kids" aria-label="Children in this family space"></ul>
+            <ul class="session-log-kids is-single" id="session-log-kids" aria-label="Child"></ul>
             <p class="session-log-sub" id="session-log-sub">
               <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7-.8 1.3Z" /></svg>
               <span id="session-log-sub-text">Current session</span>
@@ -54,62 +94,167 @@
               <p class="session-log-empty-title" id="session-log-empty-title">No Entries Logged Yet</p>
               <p class="session-log-empty-copy" id="session-log-empty-copy"></p>
             </div>
+
+            <!-- Shift Handover Readiness (Figma 303:634): the shift's handoff note. Parents read it
+                 (hidden when empty); the sitter also adds, edits, or clears it while the shift's
+                 date is in the window (js/care-log-page.js renderHandover). -->
+            <section class="session-log-handover" id="session-log-handover" aria-labelledby="session-log-handover-title" hidden>
+              <div class="session-log-handover-head">
+                <h3 class="session-log-handover-title" id="session-log-handover-title" tabindex="-1">Shift Handover Readiness</h3>
+                <button type="button" class="session-log-handover-edit" id="session-log-handover-edit" aria-describedby="session-log-handover-title" hidden>Edit</button>
+              </div>
+              <p class="session-log-handover-text" id="session-log-handover-text"></p>
+              <p class="session-log-handover-empty" id="session-log-handover-empty" hidden>No handover note yet. Leave one for the parents before you go.</p>
+              <button type="button" class="primary-btn session-log-handover-add" id="session-log-handover-add" hidden>Add handover note</button>
+              <form class="session-log-handover-form" id="session-log-handover-form" novalidate hidden>
+                <label class="entry-heading" for="session-log-handover-input">Handover note</label>
+                <p class="session-log-handover-hint" id="session-log-handover-hint">This note covers the whole shift and shows on every child's log for this shift.</p>
+                <textarea
+                  class="complete-note session-log-handover-input"
+                  id="session-log-handover-input"
+                  name="handoff_note"
+                  rows="5"
+                  maxlength="3000"
+                  placeholder="Pickup time, how the evening went, anything the parents should know"
+                  aria-describedby="session-log-handover-hint session-log-handover-count session-log-handover-error"
+                ></textarea>
+                <p class="session-entry-count" id="session-log-handover-count">0 / 3000</p>
+                <p class="form-error" id="session-log-handover-error" role="alert" hidden></p>
+                <div class="session-log-handover-actions">
+                  <button type="submit" class="primary-btn session-log-handover-save" id="session-log-handover-save">Save</button>
+                  <button type="button" class="session-entry-cancel session-log-handover-cancel" id="session-log-handover-cancel">Cancel</button>
+                </div>
+              </form>
+            </section>
           </div>
         </section>
 
-        <!-- A new entry (SI-64), laid out as Figma 421:1058 / 421:1282. Opened with #new so the
-             phone's back button closes it; what was typed stays in the form until it is saved. -->
+        <!-- Log Care (Figma 421:1058) and Edit Care (2139:1669 / 2139:1818) for one child. Opened
+             with #new or #edit=<id> so the phone's back button closes it; what was typed stays in
+             the form until it is saved or cancelled. -->
         <section class="session-entry-view" id="session-entry-view" aria-labelledby="entry-title" hidden>
           <div class="session-entry-top top-nav">
             <button type="button" class="back-btn session-entry-close" id="entry-back" aria-label="Close and keep what you typed">
               <img src="assets/icon-cancel.svg" alt="" width="28" height="28" />
             </button>
             <h1 id="entry-title">Log Care</h1>
-            <button type="submit" form="session-entry-form" class="care-log-head-save" id="entry-head-save">Save</button>
           </div>
 
           <form class="session-entry-form care-log-form" id="session-entry-form" novalidate>
-            <fieldset class="tag-picker" id="entry-child-picker" hidden>
-              <legend class="care-log-legend"><span class="complete-note-label">Which child is this about?</span><span class="care-log-hint care-log-hint--required">Required</span></legend>
-              <div class="tag-options care-log-tiles session-entry-children" id="entry-children"></div>
+            <!-- Activity Category (Figma 421:1292): six tiles, a native radio group (arrow keys move
+                 and select). Tiles are filled by js/care-log-page.js from CareNestCareLog.ACTIVITIES. -->
+            <fieldset class="entry-category">
+              <legend class="entry-category-title">Activity Category</legend>
+              <div class="care-log-tiles entry-tiles" id="entry-activity"></div>
             </fieldset>
 
-            <div class="care-log-panel">
-              <p class="session-entry-child" id="entry-one-child" hidden></p>
+            <div class="care-log-panel entry-panel">
+              <div class="entry-field">
+                <label class="entry-label" for="entry-name">Entry Title</label>
+                <input class="text-input entry-input" id="entry-name" name="title" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Afternoon snack" aria-describedby="entry-error" />
+              </div>
 
-              <div class="care-log-field session-entry-time">
-                <p class="complete-note-label">Time of Activity</p>
-                <p class="session-entry-clock">
-                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2ZM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8Zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7Z" /></svg>
-                  <span class="session-entry-now" id="entry-when"></span>
-                  <span class="session-entry-pill">Today (Current)</span>
+              <div class="entry-field">
+                <label class="entry-heading" for="entry-time">Time of Activity</label>
+                <p class="session-entry-clock entry-clock">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2ZM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8Zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7Z" /></svg>
+                  <input class="entry-time-input" id="entry-time" name="time" type="time" required aria-describedby="entry-day" />
+                  <span class="session-entry-pill" id="entry-day">Today (Current)</span>
                 </p>
               </div>
 
-              <div class="care-log-field">
+              <!-- Feeding only (Figma 303:1264): one choice, care_logs.intake_type. -->
+              <fieldset class="entry-field entry-intake entry-sep" id="entry-intake-field" hidden>
+                <legend class="entry-heading">Intake Type</legend>
+                <div class="entry-intake-options" id="entry-intake"></div>
+              </fieldset>
+
+              <!-- Feeding (Figma 303:1275): steppers over a fixed list of portions (js/care-log.js
+                   portionScale). Each value is a spinbutton (Up/Down/Home/End); the - and + buttons
+                   announce the new value through #entry-stepper-live. -->
+              <div class="entry-row entry-steppers entry-sep" id="entry-portions" hidden>
+                <div class="entry-stepper" data-portion="offered">
+                  <span class="entry-stepper-label" id="entry-offered-label">Offered Portion</span>
+                  <div class="entry-stepper-row">
+                    <button type="button" class="entry-stepper-btn" data-step="-1" aria-label="Decrease Offered Portion" aria-controls="entry-offered">-</button>
+                    <div class="entry-stepper-value" id="entry-offered" role="spinbutton" tabindex="0" aria-labelledby="entry-offered-label">
+                      <span class="entry-stepper-text"></span>
+                    </div>
+                    <button type="button" class="entry-stepper-btn" data-step="1" aria-label="Increase Offered Portion" aria-controls="entry-offered">+</button>
+                  </div>
+                </div>
+                <div class="entry-stepper" data-portion="eaten">
+                  <span class="entry-stepper-label" id="entry-eaten-label">Portion Eaten</span>
+                  <div class="entry-stepper-row">
+                    <button type="button" class="entry-stepper-btn" data-step="-1" aria-label="Decrease Portion Eaten" aria-controls="entry-eaten">-</button>
+                    <div class="entry-stepper-value" id="entry-eaten" role="spinbutton" tabindex="0" aria-labelledby="entry-eaten-label">
+                      <span class="entry-stepper-text"></span>
+                    </div>
+                    <button type="button" class="entry-stepper-btn" data-step="1" aria-label="Increase Portion Eaten" aria-controls="entry-eaten">+</button>
+                  </div>
+                </div>
+                <p class="visually-hidden" id="entry-stepper-live" aria-live="polite"></p>
+              </div>
+
+              <div class="entry-field" id="entry-location-field" hidden>
+                <label class="entry-label" for="entry-location">Location</label>
+                <input class="text-input entry-input" id="entry-location" name="location" type="text" maxlength="200" autocomplete="off" />
+              </div>
+
+              <div class="entry-field" id="entry-detail-field" hidden>
+                <label class="entry-label" for="entry-detail">Logged Detail</label>
+                <input class="text-input entry-input" id="entry-detail" name="detail" type="text" maxlength="200" autocomplete="off" />
+              </div>
+
+              <div class="entry-field entry-sep">
                 <div class="care-log-label-row">
-                  <label class="complete-note-label" for="entry-note">Caregiver Notes &amp; Details</label>
-                  <span class="care-log-hint care-log-hint--required">Required</span>
+                  <label class="entry-heading" for="entry-note">Caregiver Notes &amp; Details</label>
+                  <span class="care-log-hint">Optional</span>
                 </div>
                 <textarea
                   class="complete-note session-entry-note"
                   id="entry-note"
-                  rows="5"
+                  name="note"
+                  rows="4"
                   maxlength="1000"
-                  placeholder="Meals, naps, moods, milestones, anything the parents should know."
+                  placeholder="Enter care details to log"
                   aria-describedby="entry-count entry-error"
                 ></textarea>
                 <p class="session-entry-count" id="entry-count">0 / 1000</p>
+              </div>
+
+              <!-- Photo Verification (Figma 303:1325): optional. Posted with the Gallery's "Share a
+                   moment" pipeline as a photo message, then linked (care_logs.photo_message_id). -->
+              <div class="entry-field entry-photo">
+                <div class="care-log-label-row">
+                  <span class="entry-heading" id="entry-photo-title" tabindex="-1">Photo Verification</span>
+                  <span class="care-log-hint">Optional</span>
+                </div>
+                <button type="button" class="entry-photo-add" id="entry-photo-add" aria-describedby="entry-photo-sub entry-photo-note">
+                  <span class="entry-photo-icon" aria-hidden="true"><img src="assets/icon-add-photo.svg" alt="" width="18.3333" height="16.6667" /></span>
+                  <span class="entry-photo-cta">Add Photo of Meal or Activity</span>
+                  <span class="entry-photo-sub" id="entry-photo-sub">Parents love seeing happy snack time moments</span>
+                </button>
+                <input type="file" accept="image/*" id="entry-photo-file" hidden />
+                <div class="entry-photo-chosen" id="entry-photo-chosen" hidden>
+                  <img class="entry-photo-preview" id="entry-photo-preview" alt="The photo attached to this entry" />
+                  <div class="entry-photo-actions">
+                    <button type="button" class="photo-source-btn" id="entry-photo-change">Change photo</button>
+                    <button type="button" class="photo-source-btn" id="entry-photo-remove">Remove photo</button>
+                  </div>
+                  <p class="entry-photo-note" id="entry-photo-shared" hidden>Changing or removing it here only takes it off this entry. It stays in the family album, where a parent can remove it.</p>
+                </div>
+                <p class="entry-photo-note" id="entry-photo-note" tabindex="-1" hidden></p>
               </div>
             </div>
 
             <p class="form-error" id="entry-error" role="alert" hidden></p>
 
             <button type="submit" class="primary-btn care-log-submit" id="entry-save">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" /></svg>
               <span id="entry-save-text">Log Activity</span>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" /></svg>
             </button>
-            <p class="care-log-foot">Saved entries appear directly in the family’s shared Care Log timeline.</p>
+            <p class="care-log-foot" id="entry-foot">Saved entries appear directly in the family’s shared Care Log timeline.</p>
             <button type="button" class="session-entry-cancel" id="entry-cancel">Cancel</button>
           </form>
         </section>
@@ -127,12 +272,13 @@
     <script src="js/supabase.js"></script>
     <script src="js/active-family.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/children.js"></script>
+    <script src="js/children.js"></script><script src="js/child-photo.js"></script>
     <script src="js/data.js"></script>
     <script src="js/family-data.js"></script>
     <script src="js/care-log.js"></script>
     <script src="js/store.js"></script>
     <script src="js/shift-data.js"></script>
+    <script src="js/shift-day.js"></script>
     <script src="js/app.js"></script>
     <script src="js/care-log-page.js"></script>
   </body>

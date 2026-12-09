@@ -35,7 +35,7 @@
   const family = window.CareNestFamily;
   const careLog = window.CareNestCareLog;
   const page = document.body.dataset.page;
-  if (!store || !["home", "carelog", "parent", "gallery", "schedule"].includes(page)) return;
+  if (!store || !["home", "carelog", "parent", "gallery"].includes(page)) return;
 
   const MOMENT_WINDOW_MS = 2 * 60 * 1000;
   const THREAD_LIMIT = 300;
@@ -47,6 +47,13 @@
 
   // Server error codes (raise exception '<code>') -> what to tell the person.
   const ERRORS = {
+    // Before message_not_found, which it contains: the first code found in the message wins.
+    // A Care Log entry's photo (20261203200000_carenest_care_log_intake_photo.sql).
+    photo_message_not_found: "That photo can't be attached to this entry. Remove it and add it again.",
+    care_logs_photo_message_key: "That photo is already attached to another entry.",
+    care_logs_photo_message_id_fkey: "That photo is no longer available. Remove it and add it again.",
+    care_logs_intake_type_check: "Choose Bottle / Formula, Snack, or Full Meal.",
+    care_logs_intake_feeding: "Intake Type is only for Feeding entries.",
     visit_already_ended: "This shift has already ended.",
     visit_not_ended: "This shift is already open.",
     visit_not_found: "We couldn't find this shift. Reload the page and try again.",
@@ -80,6 +87,12 @@
     // (23503) before stamp_care_log's own child_not_found check can see it.
     care_logs_child_fkey: "That child is no longer in this family space. Reload the page and pick again.",
     child_required: "Choose which child this entry is about.",
+    // Editing a Care Log entry (20261203000000_carenest_care_log_edits.sql).
+    entry_not_editable: "This entry can't be changed.",
+    care_logs_activity_at: "Pick a time within a day of when the entry was logged.",
+    care_logs_title_check: "Keep the title to 120 characters or fewer.",
+    care_logs_location_check: "Keep the location to 200 characters or fewer.",
+    care_logs_detail_check: "Keep the logged detail to 200 characters or fewer.",
   };
 
   function friendly(message) {
@@ -189,11 +202,81 @@
     return Object.assign({ taskId: input.taskId }, result.entry);
   }
 
-  function checkEntry(input, childIds) {
+  function checkEntry(input, childIds, now) {
     if (!careLog) throw friendly("Something went wrong. Please reload the page.");
-    const result = careLog.validateEntry(input, childIds);
+    const result = careLog.validateEntry(input, childIds, now);
     if (result.error) throw friendly(result.error);
     return result.entry;
+  }
+
+  // The handover note to save (js/care-log.js checkHandover): trimmed, at most 3000 characters.
+  // Only the sitter writes it (a product choice; the database would also let a parent), and only
+  // while the shift's date is in the window.
+  function checkHandoverWrite(role, visit, canLog, text) {
+    if (!careLog || !careLog.checkHandover) throw friendly("Something went wrong. Please reload the page.");
+    if (role === "parent") throw friendly("Only the sitter writes the handover note.");
+    if (!visit) throw friendly("Start your shift on Home before writing a handover note.");
+    if (!canLog || !careLog.handoverEditable(visit)) throw friendly(ERRORS.visit_too_old);
+    const result = careLog.checkHandover(text);
+    if (result.error) throw friendly(result.error);
+    return result.note;
+  }
+
+  // The editable columns of a Care Log entry (care_logs, 20261203000000 and 20261203200000).
+  // photoMessageId: the attached photo message's id, or null for none.
+  function entryColumns(entry, photoMessageId) {
+    return {
+      intake_type: entry.activity === "feeding" ? entry.intakeType || null : null,
+      photo_message_id: photoMessageId || null,
+      note: entry.note || "",
+      activity: entry.activity || null,
+      title: entry.title || "",
+      activity_at: entry.activityAt ? new Date(entry.activityAt).toISOString() : null,
+      offered_portion: entry.offered || "",
+      eaten_portion: entry.eaten || "",
+      location: entry.location || "",
+      detail: entry.detail || "",
+    };
+  }
+
+  // The photo of a Care Log entry (20261203200000): a new one (input.photoFile) goes through the
+  // Gallery's "Share a moment" pipeline, backend.postPhoto() (downscaled and re-encoded, which drops
+  // EXIF such as GPS, uploaded to the shift's folder, posted as a photo message; 20 per shift),
+  // and the entry links to that message. Otherwise the photo already attached
+  // (input.photoMessageId), or none.
+  async function entryPhotoId(backend, input) {
+    if (input && input.photoFile) {
+      let posted;
+      try {
+        posted = await backend.postPhoto({ file: input.photoFile, body: "" }, { reload: false });
+      } catch (err) {
+        // The photo, not the entry, failed: the page says so (SI-85).
+        const e = err && typeof err === "object" ? err : new Error(String(err || ""));
+        e.photoUploadFailed = true;
+        throw e;
+      }
+      return posted.id;
+    }
+    return (input && input.photoMessageId) || null;
+  }
+
+  // After a Care Log entry is written, refresh the page's state. The row is already saved, so a
+  // failed refresh must not read as a failed save (a retry would add the entry and its photo twice).
+  async function refreshAfterSave(load) {
+    try {
+      await load();
+      return { refreshed: true };
+    } catch (e) {
+      return { refreshed: false };
+    }
+  }
+
+  // The entry failed after its new photo was posted: the error carries the message id so the form
+  // retries with it (input.photoMessageId) instead of posting the same photo twice. The photo
+  // message itself stays (a shared photo, like one from the Gallery).
+  function keepPostedPhoto(err, input, photoId) {
+    if (err && typeof err === "object" && input && input.photoFile && photoId) err.postedPhotoId = photoId;
+    return err;
   }
 
   // A photo for the gallery: task update (proof), photo message (chat with a photo), or moment.
@@ -238,7 +321,8 @@
     const blobReady = new Map(); // Storage path -> Blob, once downloaded (for a synchronous share)
     const wantParent = page === "parent" && ctx.role === "parent";
     const wantThread = wantParent;
-    const wantGallery = page === "gallery";
+    // The Care Log page shows this shift's shared photos (SI-99) from the same list.
+    const wantGallery = page === "gallery" || page === "carelog";
     let state = emptyState();
     let loadSeq = 0;
     let reloadTimer = null;
@@ -285,7 +369,7 @@
       if (planId) {
         const res = await client
           .from("visits")
-          .select("id, visit_date, started_at, started_by, ended_at, ended_by, moment_at")
+          .select("id, visit_date, started_at, started_by, ended_at, ended_by, moment_at, handoff_note")
           .eq("plan_id", planId)
           .order("visit_date", { ascending: false })
           .order("started_at", { ascending: false })
@@ -348,7 +432,9 @@
         visit && (page === "home" || page === "parent" || page === "carelog")
           ? client
               .from("care_logs")
-              .select("id, task_id, child_id, child_name, category, note, meal_amount, bottle_oz, author_id, author_role, created_at")
+              .select(
+                "id, task_id, child_id, child_name, category, note, meal_amount, bottle_oz, author_id, author_role, created_at, activity, title, activity_at, offered_portion, eaten_portion, location, detail, edited_at, intake_type, photo_message_id"
+              )
               .eq("visit_id", visit.id)
               .order("created_at", { ascending: true })
           : none,
@@ -434,6 +520,7 @@
               endedAt: visit.ended_at ? Date.parse(visit.ended_at) : null,
               endedByName: visit.ended_at ? nameOf(visit.ended_by) : null,
               momentAt: Date.parse(visit.moment_at),
+              handoffNote: visit.handoff_note || "",
             }
           : null,
         active: inWindow && !ended,
@@ -471,6 +558,16 @@
           authorRole: r.author_role,
           mine: r.author_id === me,
           createdAt: Date.parse(r.created_at),
+          activity: r.activity || null,
+          title: r.title || "",
+          activityAt: r.activity_at ? Date.parse(r.activity_at) : null,
+          offered: r.offered_portion || "",
+          eaten: r.eaten_portion || "",
+          intakeType: r.intake_type || null,
+          photoMessageId: r.photo_message_id || null,
+          location: r.location || "",
+          detail: r.detail || "",
+          editedAt: r.edited_at ? Date.parse(r.edited_at) : null,
         })),
         canLog: inWindow,
         gallery: galleryRows.map((r) => {
@@ -546,7 +643,7 @@
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "shift_events" }, onChange)
         .on(
           "postgres_changes",
-          { event: "INSERT", schema: "public", table: "care_logs", filter: `household_id=eq.${householdId}` },
+          { event: "*", schema: "public", table: "care_logs", filter: `household_id=eq.${householdId}` },
           onChange
         )
         .subscribe();
@@ -745,18 +842,46 @@
       },
       // A Care Log page entry (SI-63): about one child of the family, not tied to a task. Same
       // window as a task log (open or ended, while the shift's date is in the window).
+      // input.photoFile: a new photo to attach (posted first as a photo message, see
+      // entryPhotoId()); input.photoMessageId: an already posted one to keep.
       async addSessionEntry(input, childIds) {
         if (!state.visit) throw friendly("Start your shift on Home before adding entries.");
         if (state.tooOld) throw friendly(ERRORS.visit_too_old);
         const entry = checkEntry(input, childIds);
-        const { error } = await client.from("care_logs").insert({
-          visit_id: state.visit.id,
-          child_id: entry.childId,
-          category: entry.category,
-          note: entry.note,
-        });
+        const photoId = await entryPhotoId(backend, input);
+        const { error } = await client.from("care_logs").insert(
+          Object.assign({ visit_id: state.visit.id, child_id: entry.childId, category: entry.category }, entryColumns(entry, photoId))
+        );
+        if (error) throw keepPostedPhoto(error, input, photoId);
+        return refreshAfterSave(load);
+      },
+      // Edit a Care Log entry: only its author, only the fields the form shows (the database
+      // allows nothing else, and checks the shift window again: visit_too_old).
+      async updateSessionEntry(id, input, childIds) {
+        const log = (state.logs || []).find((l) => l.id === id);
+        if (!log || log.taskId) throw friendly("This entry is no longer available. Reload the page.");
+        if (!log.mine) throw friendly(ERRORS.entry_not_editable);
+        if (state.tooOld) throw friendly(ERRORS.visit_too_old);
+        const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
+        const photoId = await entryPhotoId(backend, input);
+        const { data: rows, error } = await client.from("care_logs").update(entryColumns(entry, photoId)).eq("id", id).select("id");
+        if (error) throw keepPostedPhoto(error, input, photoId);
+        if (!rows || !rows.length) throw keepPostedPhoto(friendly("This entry couldn't be changed. Reload the page."), input, photoId);
+        return refreshAfterSave(load);
+      },
+      // The shift's handover note (visits.handoff_note). Only that column is granted; the database
+      // checks the window again and stamps who wrote it and when (stamp_handoff). Realtime on
+      // visits refreshes the note on the family's other devices.
+      async saveHandoverNote(text) {
+        const note = checkHandoverWrite(ctx.role, state.visit, state.canLog, text);
+        const { data: rows, error } = await client
+          .from("visits")
+          .update({ handoff_note: note })
+          .eq("id", state.visit.id)
+          .select("id");
         if (error) throw error;
-        await load();
+        if (!rows || !rows.length) throw friendly("The handover note can't be changed now. Reload the page.");
+        return refreshAfterSave(load);
       },
       async uncheckTask(taskId) {
         requireActive();
@@ -793,22 +918,29 @@
       },
       // A photo message (gallery "+"): a chat row with a photo in this shift's folder. The
       // database allows it only for the sitter, in an open in-window shift; the caption may be empty.
-      async postPhoto({ file, body }) {
+      // Resolves { id } of the new message. opts.reload false skips the reload (the Care Log form
+      // reloads once after the entry is saved).
+      async postPhoto({ file, body }, opts) {
         requireActive();
         const blob = await store.downscaleImageBlob(file);
         const path = await uploadPhoto(blob);
-        const { error } = await client.from("messages").insert({
-          household_id: householdId,
-          visit_id: state.visit.id,
-          kind: "chat",
-          body: String(body || "").trim(),
-          photo_path: path,
-        });
+        const { data: row, error } = await client
+          .from("messages")
+          .insert({
+            household_id: householdId,
+            visit_id: state.visit.id,
+            kind: "chat",
+            body: String(body || "").trim(),
+            photo_path: path,
+          })
+          .select("id")
+          .single();
         if (error) {
           await discardUpload(path);
           throw error;
         }
-        await load();
+        if (!opts || opts.reload !== false) await load();
+        return { id: row.id };
       },
       // Parents only (the database refuses sitters): moves the prompt to 1-5 minutes from now.
       async triggerMomentNow() {
@@ -1017,6 +1149,7 @@
           endedAt: shift.endedAt,
           endedByName: ended ? sitter : null,
           momentAt: shift.momentAt,
+          handoffNote: shift.handoffNote || "",
         },
         active: !ended,
         ended,
@@ -1053,6 +1186,16 @@
             note: l.note || "",
             mealAmount: l.mealAmount || null,
             bottleOz: l.bottleOz == null ? null : l.bottleOz,
+            activity: l.activity || null,
+            title: l.title || "",
+            activityAt: l.activityAt || null,
+            offered: l.offered || "",
+            eaten: l.eaten || "",
+            intakeType: l.activity === "feeding" ? l.intakeType || null : null,
+            photoMessageId: l.photoMessageId || null,
+            location: l.location || "",
+            detail: l.detail || "",
+            editedAt: l.editedAt || null,
             authorName: l.author === "parent" ? parentName() : sitter,
             authorRole: l.author === "parent" ? "parent" : "caretaker",
             mine: (l.author === "parent") === (role === "parent"),
@@ -1079,7 +1222,7 @@
 
     store.subscribe(rebuild);
 
-    return {
+    const backend = {
       demo: true,
       role,
       MOMENT_WINDOW_MS,
@@ -1120,9 +1263,34 @@
       async addSessionEntry(input, childIds) {
         const entry = checkEntry(input, childIds);
         const child = (data.children || []).find((c) => c.id === entry.childId);
-        store.addSessionEntry(
-          Object.assign({}, entry, { childName: child ? child.name : "", author: role === "parent" ? "parent" : "sitter" })
-        );
+        const photoMessageId = await entryPhotoId(backend, input);
+        try {
+          store.addSessionEntry(
+            Object.assign({}, entry, {
+              photoMessageId,
+              childName: child ? child.name : "",
+              author: role === "parent" ? "parent" : "sitter",
+            })
+          );
+        } catch (err) {
+          throw keepPostedPhoto(err, input, photoMessageId);
+        }
+      },
+      async updateSessionEntry(id, input, childIds) {
+        const log = store.getLogs().find((l) => l.id === id);
+        if (!log || log.taskId) throw friendly("This entry is no longer available. Reload the page.");
+        if ((log.author === "parent") !== (role === "parent")) throw friendly(ERRORS.entry_not_editable);
+        const entry = checkEntry(Object.assign({}, input, { childId: log.childId }), log.childId ? [log.childId] : childIds, log.createdAt);
+        const photoMessageId = await entryPhotoId(backend, input);
+        try {
+          store.updateSessionEntry(id, Object.assign({}, entry, { photoMessageId }));
+        } catch (err) {
+          throw keepPostedPhoto(err, input, photoMessageId);
+        }
+      },
+      async saveHandoverNote(text) {
+        store.setHandoffNote(checkHandoverWrite(role, state.visit, state.canLog, text));
+        return { refreshed: true };
       },
       async uncheckTask(taskId) {
         const task = data.schedule.find((s) => s.id === taskId);
@@ -1134,7 +1302,8 @@
       },
       async postPhoto({ file, body }) {
         const photoDataUrl = await store.downscaleImage(file, DEMO_PHOTO_SIDE, 0.7);
-        store.postPhoto({ photoDataUrl, body });
+        const message = store.postPhoto({ photoDataUrl, body });
+        return { id: message.id };
       },
       async triggerMomentNow() {
         if (!store.isShiftActive()) store.resetShift();
@@ -1173,6 +1342,7 @@
         throw friendly("Checking off without a photo needs a signed-in parent (not available in the demo).");
       },
     };
+    return backend;
   }
 
   // ---------------------------------------------------------------- pick one
@@ -1180,10 +1350,6 @@
   const readySource = window.CareNestFamily || window.CareNestAuth;
   const ready = (readySource ? readySource.ready : Promise.resolve(null)).then(async (ctx) => {
     const data = window.CareNestData;
-    // The Schedule page needs the shift only for the sitter's checklist (SI-71).
-    const asParentHere =
-      (ctx && ctx.role === "parent") || new URLSearchParams(window.location.search).get("as") === "parent";
-    if (page === "schedule" && asParentHere) return null;
     let backend;
     if (ctx && !ctx.demo && ctx.household && ctx.client && !demoMode()) {
       backend = createSupabaseBackend(ctx, data);

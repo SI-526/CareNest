@@ -102,13 +102,13 @@
     const parts = [];
     if (isParentAnywhere(list)) {
       parts.push(
-        "If you are the only parent, every photo of your family space is deleted from storage, then the family space and everything in it (care info, schedule, shifts, task checks, notes, messages, and invites) is permanently deleted, and your sitters lose access."
+        "If you are the only parent, every photo of your family space is deleted from storage, then the family space and everything in it (care info, schedule, shifts, task checks, notes, photo captions, moments, and invites) is permanently deleted, and your sitters lose access."
       );
     }
     if (sitterCount) {
       const where = sitterCount > 1 ? "every family space where you are a sitter" : "the family space where you are a sitter";
       parts.push(
-        `You leave ${where}. Task checks, notes, photos, and messages you sent stay in the family's history without your name.`
+        `You leave ${where}. Task checks, notes, photos and their captions, and moments you sent stay in the family's history without your name.`
       );
     }
     if (!parts.length) parts.push("Your account is permanently deleted.");

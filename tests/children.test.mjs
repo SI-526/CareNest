@@ -157,3 +157,95 @@ test("nextSit: an overnight sit (end before start) counts until it ends the next
   // Yesterday's same-day sit never carries over.
   assert.equal(kids.nextSit([sit("2026-11-06", "3:00 PM", "7:00 PM")], new Date(2026, 10, 7, 0, 30)), null);
 });
+
+test("allergyTag: Severe and Mild as in Figma 2117:1549; Moderate keeps its own word", () => {
+  assert.deepEqual(kids.allergyTag("Severe"), { label: "Severe", tone: "severe", icon: true });
+  assert.deepEqual(kids.allergyTag("Mild"), { label: "Mild", tone: "mild", icon: false });
+  // The database also allows Moderate; it is neither shown as Mild nor as Severe.
+  assert.deepEqual(kids.allergyTag("Moderate"), { label: "Moderate", tone: "moderate", icon: false });
+  assert.deepEqual(kids.allergyTag(" severe "), { label: "Severe", tone: "severe", icon: true });
+  assert.deepEqual(kids.allergyTag("Life-threatening"), { label: "Life-threatening", tone: "neutral", icon: false });
+  assert.equal(kids.allergyTag(""), null);
+  assert.equal(kids.allergyTag(null), null);
+  assert.equal(kids.allergyTag(undefined), null);
+});
+
+test("orderFamilies: the current family first, then the others by next sit, none last (Figma 210:155)", () => {
+  const fam = (id, name, appointments) => ({ id, name, appointments });
+  const thomas = fam("t", "Thomas family", [sit("2026-11-13", "3:00 PM", "7:00 PM")]);
+  const rivera = fam("r", "Rivera family", [sit("2026-11-07", "3:15 PM", "6:00 PM")]);
+  const kim = fam("k", "Kim family", []);
+  const adams = fam("a", "Adams family", [sit("2026-11-01", "3:00 PM", "4:00 PM")]); // only past sits
+  const mcd = fam("m", "McDonald family", [sit("2026-11-07", "9:00 AM", "10:00 AM")]);
+  const order = (list, active, now) => kids.orderFamilies(list, active, now || NOW).map((f) => f.id);
+  // The current family leads even with no sit; the rest by their next sit, then by name.
+  assert.deepEqual(order([kim, thomas, rivera, mcd, adams], "k"), ["k", "m", "r", "t", "a"]);
+  assert.deepEqual(order([kim, thomas, rivera, mcd, adams], "t"), ["t", "m", "r", "a", "k"]);
+  // A sit under way overnight (yesterday's date) counts as the soonest.
+  const night = fam("n", "Night family", [sit("2026-11-06", "7:00 PM", "1:00 AM")]);
+  assert.deepEqual(order([rivera, night], "x", new Date(2026, 10, 7, 0, 30)), ["n", "r"]);
+  // An unknown current id, an empty list, and no list at all.
+  assert.deepEqual(order([kim, rivera], "nope"), ["r", "k"]);
+  assert.deepEqual(kids.orderFamilies([], "t"), []);
+  assert.deepEqual(kids.orderFamilies(undefined, "t"), []);
+  // A copy: the input order is untouched.
+  const input = [kim, rivera];
+  kids.orderFamilies(input, "r", NOW);
+  assert.deepEqual(input.map((f) => f.id), ["k", "r"]);
+});
+
+// SI-92 to SI-96: meals in the schedule show the children's allergies.
+const jack = {
+  id: "jack",
+  name: "Jack Thomas",
+  food: [
+    { name: "Dairy-free", severity: "Mild" },
+    { name: "Gluten-free", severity: "Severe" },
+    { name: "Sesame", severity: "" },
+    { name: "Egg", severity: "Moderate" },
+  ],
+  preferences: [{ title: "Favorite foods", detail: "Apples" }],
+};
+const kylie = { id: "kylie", name: "Kylie Thomas", food: [], preferences: [] };
+const sofia = { id: "sofia", name: "Sofia", food: [], preferences: [{ title: "Reading", detail: "" }] };
+
+test("isMealTitle: the meal words as whole words, any case, plurals included", () => {
+  for (const title of ["Breakfast", "brunch", "LUNCH", "Dinner", "Supper", "After-school snack", "Snack time", "Pack snacks", "Meal prep", "Bottle", "Feeding", "Feed the baby", "Lunch/nap"]) {
+    assert.equal(kids.isMealTitle(title), true, title);
+  }
+  for (const title of ["Snackbar visit", "Feedback call", "Playground", "Wind down", "Bottleneck", "", null, undefined, "Lunchbox"]) {
+    assert.equal(kids.isMealTitle(title), false, String(title));
+  }
+  assert.ok(kids.MEAL_WORDS.includes("supper"));
+});
+
+test("childrenForActivity: the named children, else the whole family", () => {
+  const all = [jack, kylie];
+  assert.deepEqual(kids.childrenForActivity({ childIds: ["kylie"] }, all), [kylie]);
+  assert.deepEqual(kids.childrenForActivity({ childIds: [] }, all), all);
+  assert.deepEqual(kids.childrenForActivity({}, all), all, "home tasks have no child scope");
+  assert.deepEqual(kids.childrenForActivity({ childIds: ["gone"] }, all), all, "an unknown id falls back to everyone");
+  assert.deepEqual(kids.childrenForActivity({ childIds: ["jack"] }, undefined), []);
+});
+
+test("childAllergyInfo: allergies most serious first, preferences, and none", () => {
+  const info = kids.childAllergyInfo(jack);
+  assert.deepEqual(info.allergies.map((item) => item.name), ["Gluten-free", "Egg", "Dairy-free", "Sesame"]);
+  assert.equal(info.preferences.length, 1);
+  assert.equal(info.none, false);
+  assert.equal(kids.childAllergyInfo(kylie).none, true);
+  assert.equal(kids.childAllergyInfo(sofia).none, false, "preferences only is not none");
+  assert.equal(kids.childAllergyInfo(undefined).none, true);
+  assert.equal(jack.food[0].name, "Dairy-free", "the child's own list is not reordered");
+});
+
+test("allergySummary: the meal tag's words and tone", () => {
+  assert.equal(kids.allergySummary([kylie]), null, "no allergies, no tag");
+  assert.equal(kids.allergySummary([]), null);
+  const mixed = kids.allergySummary([jack, kylie]);
+  assert.deepEqual(mixed, { total: 4, severe: 1, label: "4 allergies, 1 Severe", tone: "severe", icon: true });
+  const mild = kids.allergySummary([{ food: [{ name: "Dairy", severity: "Mild" }] }]);
+  assert.deepEqual(mild, { total: 1, severe: 0, label: "1 allergy", tone: "mild", icon: false });
+  assert.equal(kids.allergySummary([{ food: [{ name: "Nuts", severity: "Severe" }, { name: "Gluten", severity: "Severe" }] }]).label, "2 Severe allergies");
+  assert.equal(kids.allergySummary([{ food: [{ name: "Corn", severity: "" }] }]).tone, "neutral");
+});

@@ -23,7 +23,7 @@
     });
   }
 
-  // Two letters for the avatar circle; the app shows initials, never a child's photo.
+  // Two letters for the avatar circle: the fallback under a photo, or alone when there is none.
   function initials(name) {
     const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return "?";
@@ -95,6 +95,81 @@
     return ((child && child.food) || []).filter((item) => item.severity === "Severe").map((item) => item.name);
   }
 
+  // The tag on one allergy row of a child's page (Figma 2117:1549): Figma draws two, Severe (red,
+  // with the error icon) and Mild (yellow). The database also allows Moderate
+  // (care_items.severity in Mild, Moderate, Severe); it keeps its own word and an orange tag
+  // rather than being shown as Mild (understates a reaction) or Severe (overstates it). Any other
+  // stored text is shown as typed in a neutral tag; no severity means no tag (null).
+  const ALLERGY_TONES = { severe: "severe", moderate: "moderate", mild: "mild" };
+  function allergyTag(severity) {
+    const label = String(severity == null ? "" : severity).trim();
+    if (!label) return null;
+    const tone = ALLERGY_TONES[label.toLowerCase()] || "neutral";
+    const word = tone === "neutral" ? label : tone.charAt(0).toUpperCase() + tone.slice(1);
+    return { label: word, tone, icon: tone === "severe" };
+  }
+
+  // Meals in the schedule (SI-92, SI-93, SI-95): an activity or task whose title has one of these
+  // words, as a whole word and in any case ("After-school snack", "Bottle", "DINNER"). A trailing
+  // "s" counts too ("Pack snacks"), so a plural never hides an allergy. One list, easy to change.
+  const MEAL_WORDS = ["breakfast", "brunch", "lunch", "dinner", "supper", "snack", "meal", "bottle", "feeding", "feed"];
+  const MEAL_PATTERN = new RegExp(`(^|[^a-z0-9])(${MEAL_WORDS.join("|")})s?(?![a-z0-9])`, "i");
+  function isMealTitle(title) {
+    return MEAL_PATTERN.test(String(title == null ? "" : title));
+  }
+
+  // The children an activity is for: the ones it names (an appointment activity's childIds), else
+  // every child in the family. Home tasks have no childIds, so they are for everyone.
+  function childrenForActivity(activity, children) {
+    const all = (children || []).filter(Boolean);
+    const ids = activity && Array.isArray(activity.childIds) ? activity.childIds : [];
+    const picked = all.filter((child) => ids.includes(child.id));
+    return picked.length ? picked : all;
+  }
+
+  // Most serious first: Severe, Moderate, Mild, then anything else or no severity. Stable.
+  const SEVERITY_RANK = { severe: 0, moderate: 1, mild: 2 };
+  const rankOf = (item) => {
+    const key = String((item && item.severity) || "").trim().toLowerCase();
+    return key in SEVERITY_RANK ? SEVERITY_RANK[key] : 3;
+  };
+  function sortBySeverity(items) {
+    return (items || []).map((item, index) => ({ item, index }))
+      .sort((a, b) => rankOf(a.item) - rankOf(b.item) || a.index - b.index)
+      .map((entry) => entry.item);
+  }
+
+  // One child's allergies (food items, most serious first) and preferences, and whether they
+  // have neither ("No allergies or preferences").
+  function childAllergyInfo(child) {
+    const allergies = sortBySeverity((child && child.food) || []);
+    const preferences = ((child && child.preferences) || []).slice();
+    return { allergies, preferences, none: !allergies.length && !preferences.length };
+  }
+
+  // The tag on a meal row (seen without tapping): "1 allergy", "3 allergies, 2 Severe", "2 Severe
+  // allergies". Tone is
+  // the most serious severity, so Severe reads in words and in red. null when nobody the meal is
+  // for has an allergy (the row then shows no tag).
+  function allergySummary(children) {
+    const items = (children || []).flatMap((child) => (child && child.food) || []);
+    if (!items.length) return null;
+    const severe = items.filter((item) => rankOf(item) === 0).length;
+    const top = sortBySeverity(items)[0];
+    const tag = allergyTag(top.severity);
+    const noun = items.length === 1 ? "allergy" : "allergies";
+    let label = `${items.length} ${noun}`;
+    if (severe === items.length) label = `${items.length} Severe ${noun}`;
+    else if (severe) label = `${label}, ${severe} Severe`;
+    return {
+      total: items.length,
+      severe,
+      label,
+      tone: tag ? tag.tone : "neutral",
+      icon: severe > 0,
+    };
+  }
+
   function hasAnyInfo(child) {
     return PER_CHILD.some((key) => ((child && child[key]) || []).length) || Boolean(child && child.careNote);
   }
@@ -124,9 +199,8 @@
     return new Date(y, m - 1, d);
   }
 
-  // The family's next sit, for the tag on the family card. A sit still under way today counts.
-  // Returns { text, soon } (soon: today or tomorrow, shown highlighted), or null for none.
-  function nextSit(appointments, now) {
+  // Every sit still to come or under way, earliest first, as { date, start, end } (minutes).
+  function upcomingSits(appointments, now) {
     const current = now || new Date();
     const today = localKey(current);
     const nowMinutes = current.getHours() * 60 + current.getMinutes();
@@ -134,13 +208,22 @@
     // An end before the start ends the next day (SI-80): yesterday's 7:00 PM - 1:00 AM sit is
     // still under way at 12:30 AM, and today's is until 1:00 AM tomorrow.
     const overnight = (item) => item.end !== null && item.end < item.start;
-    const upcoming = (appointments || [])
+    return (appointments || [])
       .map((item) => ({ date: item.date, start: minutesOf(item.start_time), end: minutesOf(item.end_time) }))
       .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date || "") && item.start !== null)
       .filter((item) => item.date > today
         || (item.date === today && (overnight(item) || (item.end === null ? item.start : item.end) > nowMinutes))
         || (item.date === yesterday && overnight(item) && item.end > nowMinutes))
       .sort((a, b) => (a.date === b.date ? a.start - b.start : a.date < b.date ? -1 : 1));
+  }
+
+  // The family's next sit, for the tag on the family card. A sit still under way today counts.
+  // Returns { text, soon } (soon: under way, today, or tomorrow, shown Teal), or null for none.
+  function nextSit(appointments, now) {
+    const current = now || new Date();
+    const today = localKey(current);
+    const yesterday = localKey(new Date(current.getFullYear(), current.getMonth(), current.getDate() - 1));
+    const upcoming = upcomingSits(appointments, current);
     const next = upcoming[0];
     if (!next) return null;
     if (next.date === yesterday) return { text: `Now until ${clock(next.end)}`, soon: true };
@@ -150,6 +233,26 @@
     if (next.date === tomorrow) return { text: `Tomorrow ${time}`, soon: true };
     const day = fromKey(next.date).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
     return { text: `${day} at ${time}`, soon: false };
+  }
+
+  // The Children tab's family cards (Figma 210:155), in order: the family the app is on (the
+  // family bar's choice) first, then the others by their next sit, soonest first, and families
+  // with no sit to come last, by name. families: [{ id, name, appointments }]. Returns a copy.
+  function orderFamilies(families, activeId, now) {
+    const current = now || new Date();
+    const keyed = (families || []).map((family) => {
+      const next = upcomingSits(family.appointments, current)[0];
+      return { family, key: next ? `${next.date} ${String(next.start).padStart(4, "0")}` : null };
+    });
+    const rank = (entry) => (entry.family.id === activeId ? 0 : entry.key ? 1 : 2);
+    return keyed
+      .sort((a, b) => {
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        if (a.key !== b.key && a.key && b.key) return a.key < b.key ? -1 : 1;
+        const byName = String(a.family.name || "").localeCompare(String(b.family.name || ""));
+        return byName || String(a.family.id).localeCompare(String(b.family.id));
+      })
+      .map((entry) => entry.family);
   }
 
   function foodItem(row) {
@@ -176,6 +279,8 @@
         position: row.position || 0,
         createdAt: row.created_at || "",
         avatar: null,
+        // Storage path of the optional photo (js/child-photo.js), or null: initials.
+        photoPath: row.photo_path || null,
         careNote: "",
         food: [],
         preferences: [],
@@ -250,8 +355,16 @@
     displayParts,
     familyBase,
     severeAllergies,
+    allergyTag,
+    MEAL_WORDS,
+    isMealTitle,
+    childrenForActivity,
+    sortBySeverity,
+    childAllergyInfo,
+    allergySummary,
     hasAnyInfo,
     nextSit,
+    orderFamilies,
     fromRows,
     flatten,
     findChild,

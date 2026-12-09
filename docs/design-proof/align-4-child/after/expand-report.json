@@ -1,0 +1,157 @@
+[
+  {
+    "name": "row 0 starts folded",
+    "ok": true
+  },
+  {
+    "name": "row 0 details hidden",
+    "ok": true
+  },
+  {
+    "name": "row 0 aria-expanded true after click",
+    "ok": true
+  },
+  {
+    "name": "row 0 details visible",
+    "ok": true
+  },
+  {
+    "name": "row 0 label says Hide details",
+    "ok": true,
+    "detail": "Hide details\n↑\nfor Gluten-free"
+  },
+  {
+    "name": "no console errors (sitter__child__gluten-open__402.png)",
+    "ok": true,
+    "detail": "Failed to load resource: net::ERR_FAILED"
+  },
+  {
+    "name": "row 1 starts folded",
+    "ok": true
+  },
+  {
+    "name": "row 1 details hidden",
+    "ok": true
+  },
+  {
+    "name": "row 1 aria-expanded true after click",
+    "ok": true
+  },
+  {
+    "name": "row 1 details visible",
+    "ok": true
+  },
+  {
+    "name": "row 1 label says Hide details",
+    "ok": true,
+    "detail": "Hide details\n↑\nfor Dairy-free"
+  },
+  {
+    "name": "no console errors (sitter__child__dairy-open__402.png)",
+    "ok": true,
+    "detail": "Failed to load resource: net::ERR_FAILED"
+  },
+  {
+    "name": "row 2 starts folded",
+    "ok": true
+  },
+  {
+    "name": "row 2 details hidden",
+    "ok": true
+  },
+  {
+    "name": "row 2 aria-expanded true after click",
+    "ok": true
+  },
+  {
+    "name": "row 2 details visible",
+    "ok": true
+  },
+  {
+    "name": "row 2 label says Hide details",
+    "ok": true,
+    "detail": "Hide details\n↑\nfor Nut-free"
+  },
+  {
+    "name": "no console errors (sitter__child__nut-open__402.png)",
+    "ok": true,
+    "detail": "Failed to load resource: net::ERR_FAILED"
+  },
+  {
+    "name": "toggle reachable by Tab",
+    "ok": true
+  },
+  {
+    "name": "accessible name names the row",
+    "ok": true,
+    "detail": "Show details↓ for Gluten-free"
+  },
+  {
+    "name": "visible focus outline",
+    "ok": true,
+    "detail": "solid"
+  },
+  {
+    "name": "Enter opens",
+    "ok": true
+  },
+  {
+    "name": "Space closes",
+    "ok": true
+  },
+  {
+    "name": "parent sees Edit in unfolded row",
+    "ok": true
+  },
+  {
+    "name": "Edit opens the food dialog",
+    "ok": true
+  },
+  {
+    "name": "dialog title",
+    "ok": true,
+    "detail": "Edit food or allergy for Jack"
+  },
+  {
+    "name": "edit saved and row still open after re-render",
+    "ok": true
+  },
+  {
+    "name": "edited text shown",
+    "ok": true
+  },
+  {
+    "name": "instruction edit dialog",
+    "ok": true,
+    "detail": "Edit instruction for Jack"
+  },
+  {
+    "name": "instruction add dialog",
+    "ok": true,
+    "detail": "Add instruction for Jack"
+  },
+  {
+    "name": "sitter Good to Know links",
+    "ok": true,
+    "detail": "[\"index.html#know-heading\",\"info.html?category=where\",\"info.html?category=instructions\"]"
+  },
+  {
+    "name": "no Instructions section for sitter",
+    "ok": true
+  },
+  {
+    "name": "parent Good to Know links",
+    "ok": true,
+    "detail": "[\"children.html?demo=1&as=parent#family-wide-title\",\"info.html?category=where&as=parent\",\"info.html?category=instructions&as=parent\"]"
+  },
+  {
+    "name": "sitter__kylie__402.png: Food empty state",
+    "ok": true,
+    "detail": "No information provided"
+  },
+  {
+    "name": "parent__kylie__402.png: Food empty state",
+    "ok": true,
+    "detail": "No information provided"
+  }
+]
