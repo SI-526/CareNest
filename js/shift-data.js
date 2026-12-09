@@ -587,7 +587,7 @@
         // family the caller belongs to).
         client
           .from("household_members")
-          .select("household_id, user_id, role, email, display_name, households(id, name, child_name, child_age_label)")
+          .select("household_id, user_id, role, email, display_name, households(id, name)")
           .eq("household_id", householdId)
           .order("created_at", { ascending: true })
           .then((roster) => {

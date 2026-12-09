@@ -336,6 +336,57 @@
     return `${names.slice(0, -1).join(", ")}, ${joiner} ${names[names.length - 1]}`;
   }
 
+  // Who a line about the whole family's day is about (the parent's Today page): "Maya" with one
+  // child (as before, "Child" when that child has no name yet), "Maya and Leo", "Maya, Leo, and
+  // Sam" with several. Several children fall back to "the children" when one has no name yet, two
+  // share a first name, or the names would run past maxLength characters (default 32).
+  // Pass children in display order (sortChildren). plural tells the caller "is" from "are".
+  const PHRASE_MAX = 32;
+  function childrenPhrase(children, maxLength) {
+    const list = children || [];
+    if (list.length === 1) return { text: firstName(list[0]), plural: false };
+    const fallback = { text: "the children", plural: true };
+    if (!list.length) return fallback;
+    if (!list.every((child) => String((child && child.name) || "").trim())) return fallback;
+    const names = list.map(firstName);
+    if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) return fallback;
+    const text = namesList(list);
+    return text.length <= (maxLength || PHRASE_MAX) ? { text, plural: true } : fallback;
+  }
+
+  // "Maya's day", "Maya and Leo's day", "The children's day": the parent's Today heading.
+  // "Today" when the family has no children yet (every child was removed).
+  function dayHeading(children) {
+    if (!(children || []).length) return "Today";
+    const { text } = childrenPhrase(children);
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}'s day`;
+  }
+
+  // A short, file-name-safe word for a saved photo ("carenest-<this>-<title>-<date>.jpg"): the
+  // child's first name with one child, else the family's name ("Thomas family" -> "thomas"), else
+  // every first name ("maya-leo") when every child has one. Lowercase letters, digits, and single
+  // hyphens; at most 24 characters; "family" when nothing usable is left. Letters that NFD does not
+  // split into a base letter and a mark (ø, ł, ß, æ...) are folded by hand so "Søren" stays "soren".
+  const FOLD = { ø: "o", Ø: "o", ł: "l", Ł: "l", ß: "ss", æ: "ae", Æ: "ae", œ: "oe", Œ: "oe", đ: "d", Đ: "d", þ: "th", Þ: "th", ð: "d", Ð: "d" };
+  function photoFileLabel(children, familyName) {
+    const slug = (text) =>
+      String(text || "")
+        .replace(/[øØłŁßæÆœŒđĐþÞðÐ]/g, (letter) => FOLD[letter])
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    const cut = (text) => text.slice(0, 24).replace(/-+$/, "");
+    const list = children || [];
+    const named = list.filter((child) => String((child && child.name) || "").trim());
+    if (list.length === 1 && named.length === 1) return cut(slug(firstName(named[0]))) || "family";
+    const family = cut(slug(familyBase(familyName)));
+    if (family) return family;
+    if (!list.length || named.length !== list.length) return "family";
+    return cut(slug(named.map(firstName).join(" "))) || "family";
+  }
+
   // The Call 911 callout, naming every child when they all have names ("If Jack or Kylie is...").
   function emergencyText(children) {
     const named = (children || []).filter((child) => String(child.name || "").trim());
@@ -369,6 +420,9 @@
     flatten,
     findChild,
     namesList,
+    childrenPhrase,
+    dayHeading,
+    photoFileLabel,
     emergencyText,
   };
   root.CareNestChildren = api;

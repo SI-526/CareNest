@@ -211,7 +211,7 @@
       // RLS returns the rosters of every family space the caller belongs to.
       client
         .from("household_members")
-        .select("household_id, user_id, role, email, display_name, households(id, name, child_name, child_age_label)")
+        .select("household_id, user_id, role, email, display_name, households(id, name)")
         .order("created_at", { ascending: true }),
     ]);
 
@@ -271,13 +271,11 @@
     return ctx.role ? HOME[ctx.role] : "onboarding.html";
   }
 
-  // Replaces the sample names in js/data.js with real ones where that is trivial. Schedule,
-  // care info, contacts, and photos stay sample data until T2c/T3 move them to Supabase.
+  // Replaces the sample people's names in js/data.js with real ones. The children (and
+  // data.child) come from the children table, through js/family-data.js.
   function fillNames(ctx) {
     const data = window.CareNestData;
     if (!data || !ctx.household) return;
-    if (ctx.household.child_name) data.child.name = ctx.household.child_name;
-    if (ctx.household.child_age_label) data.child.age = ctx.household.child_age_label;
     const sitter =
       ctx.role === "caretaker" ? ctx.membership : ctx.members.find((m) => m.role === "caretaker");
     if (sitter) data.babysitter.name = firstName(sitter);
