@@ -60,7 +60,9 @@
         </p>
         <p>
           <strong>Technical basics.</strong> Signing in stores a sign-in token in your browser's
-          local storage to keep you signed in. Our hosting providers keep routine server logs (such
+          local storage to keep you signed in. While a tab is open, CareNest also keeps a copy of the
+          family information you've already loaded in that tab's session storage, so pages open faster.
+          Signing out or switching families clears it, and it's gone once you close the tab. Our hosting providers keep routine server logs (such
           as IP address, browser type, and request times) to run and secure the service. Pages load
           fonts from Google Fonts and a code library from jsDelivr, which see your IP address when
           they serve those files. CareNest has no advertising, analytics, or tracking tools.
