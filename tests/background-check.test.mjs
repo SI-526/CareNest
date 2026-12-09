@@ -91,3 +91,16 @@ test("shouldReloadStale: only the first refresh after a cached draw, only with n
   assert.equal(cache.shouldReloadStale({ ...base, listenerCount: 1 }), false);
   assert.equal(cache.shouldReloadStale({ ...base, alreadyReloaded: true }), false);
 });
+
+test("shouldReloadStale: never while someone is typing or has a dialog open", () => {
+  const base = { changed: true, initial: true, listenerCount: 0, alreadyReloaded: false };
+  assert.equal(cache.shouldReloadStale({ ...base, busy: true }), false);
+  assert.equal(cache.shouldReloadStale({ ...base, busy: false }), true);
+});
+
+test("CONFIRM_RETRY_DELAY_MS: about a second, and the worst case stays bounded", () => {
+  assert.equal(cache.CONFIRM_RETRY_DELAY_MS, 1000);
+  // Two timed-out checks plus the pause before the retry: about 17s before the error screen.
+  const worst = cache.CONFIRM_ATTEMPTS * cache.CONFIRM_TIMEOUT_MS + (cache.CONFIRM_ATTEMPTS - 1) * cache.CONFIRM_RETRY_DELAY_MS;
+  assert.equal(worst, 17000);
+});

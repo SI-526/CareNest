@@ -91,6 +91,9 @@
   // Set while this tab signs out or deletes the account itself, so the auth listener below
   // leaves the redirect to that flow.
   let endingSession = false;
+  // Set when the background sign-in check gives up on this page (sign-in, reload or error screen)
+  // and clears the cache, so a late roster load cannot write the cache back afterwards.
+  let checkAbandoned = false;
 
   function userStoreKey(userId) {
     return `${USER_STORE_PREFIX}${userId}`;
@@ -238,7 +241,10 @@
 
     const user = userResult.data.user;
     const rows = rosterResult.data || [];
-    if (pageCache) pageCache.saveRoster(pageCache.tabStorage(), user.id, rows);
+    // Not after this tab signed out or the background check gave up: forget() already ran.
+    if (pageCache && !endingSession && !checkAbandoned) {
+      pageCache.saveRoster(pageCache.tabStorage(), user.id, rows);
+    }
     return contextFrom(user, rows);
   }
 
@@ -411,7 +417,7 @@
   // active family, or a removal from the family clears the cache and reloads, and the reload
   // routes from the fresh roster the way the first page in a tab does. A server that cannot be
   // reached (network error, 5xx, 429, a roster error, or no answer within
-  // CareNestPageCache.CONFIRM_TIMEOUT_MS) gets one retry; after that the cache is cleared and the
+  // CareNestPageCache.CONFIRM_TIMEOUT_MS) gets one retry after CONFIRM_RETRY_DELAY_MS; after that the cache is cleared and the
   // page shows "We couldn't reach CareNest", as the first page in a tab does. Cached family data
   // never stays up for someone the server has not confirmed. The decisions are pure functions in
   // js/page-cache.js (classifyConfirmation, confirmAction), unit-tested.
@@ -427,20 +433,27 @@
       }
       if (endingSession) return; // this tab's own sign-out/delete redirects itself
       const action = pageCache.confirmAction(pageCache.classifyConfirmation(cached, result), attempt);
-      if (action === "retry") continue;
+      if (action === "retry") {
+        await new Promise((resolve) => setTimeout(resolve, pageCache.CONFIRM_RETRY_DELAY_MS));
+        if (endingSession) return;
+        continue;
+      }
       if (action === "signin") {
         storeKey = null; // js/store.js now refuses writes
+        checkAbandoned = true;
         pageCache.forget();
         window.location.replace("signin.html");
         return;
       }
       if (action === "reload") {
+        checkAbandoned = true;
         pageCache.forget();
         window.location.reload();
         return;
       }
       if (action === "fatal") {
         storeKey = null;
+        checkAbandoned = true;
         pageCache.forget();
         showFatal("We couldn't reach CareNest. Check your connection and try again.");
         return;

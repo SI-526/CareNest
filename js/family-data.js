@@ -562,6 +562,13 @@
   // appointments (SI-79), so those get a DELETE listener like the care info tables.
   // fromCache: the page drew from this tab's cached rows, so refresh now rather than waiting for
   // the Realtime join below.
+  // Someone is typing in a field or has a dialog open, so a reload now would lose their input.
+  function userIsBusy() {
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return true;
+    return Boolean(document.querySelector("dialog[open]"));
+  }
+
   function watch(ctx, fromCache) {
     const client = ctx.client;
     const householdId = ctx.household.id;
@@ -584,7 +591,13 @@
       // reload it once; the flag stops a reload loop if the rows keep coming back changed.
       if (
         pageCache &&
-        pageCache.shouldReloadStale({ changed, initial, listenerCount: listeners.size, alreadyReloaded: staleReloaded })
+        pageCache.shouldReloadStale({
+          changed,
+          initial,
+          listenerCount: listeners.size,
+          alreadyReloaded: staleReloaded,
+          busy: userIsBusy(),
+        })
       ) {
         try {
           sessionStorage.setItem(STALE_RELOAD_KEY, window.location.pathname);

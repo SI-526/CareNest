@@ -26,6 +26,8 @@
   // unreachable), and an unreachable server gets this many attempts before the error screen.
   const CONFIRM_TIMEOUT_MS = 8000;
   const CONFIRM_ATTEMPTS = 2;
+  // Pause before the retry, so a brief network blip has a moment to clear instead of failing twice.
+  const CONFIRM_RETRY_DELAY_MS = 1000;
 
   function rosterKey(userId) {
     return `${BASE}${ROSTER}:${userId}`;
@@ -201,8 +203,9 @@
 
   // A page with no update listeners (Profile, parts of Schedule) cannot redraw itself, so when the
   // first refresh after drawing from the cache finds changed rows, it reloads: once per page load.
-  function shouldReloadStale({ changed, initial, listenerCount, alreadyReloaded }) {
-    return Boolean(changed && initial && listenerCount === 0 && !alreadyReloaded);
+  // Not while busy (someone is typing in a field or has a dialog open): a reload would lose it.
+  function shouldReloadStale({ changed, initial, listenerCount, alreadyReloaded, busy = false }) {
+    return Boolean(changed && initial && listenerCount === 0 && !alreadyReloaded && !busy);
   }
 
   // Browser storage for this tab, or null where it is unavailable (private mode, blocked).
@@ -228,6 +231,7 @@
     shouldShowLoading,
     CONFIRM_TIMEOUT_MS,
     CONFIRM_ATTEMPTS,
+    CONFIRM_RETRY_DELAY_MS,
     sameContext,
     classifyConfirmation,
     confirmAction,
