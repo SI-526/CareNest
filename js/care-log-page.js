@@ -23,6 +23,9 @@
   const PHOTOS_OFF_TEXT = window.CareNestPhotoSettings
     ? window.CareNestPhotoSettings.PHOTOS_OFF_TEXT
     : "Photos are turned off for this family.";
+  const showAlbum = window.CareNestPhotoSettings
+    ? window.CareNestPhotoSettings.showAlbum
+    : (o) => o.role === "parent" || o.photosAllowed === true;
   if (!careLog || !ui || !shiftApi || !shiftDays || !document.getElementById("session-log-list")) return;
 
   const $ = (id) => document.getElementById(id);
@@ -316,8 +319,15 @@
     function renderHub() {
       const st = shift.state;
       const kids = children();
+      // The album link starts hidden (care-log.html) and shows for sitters only once the family's
+      // Allow photos is known to be on, so it never appears and then vanishes. Parents always
+      // have it. The shift state's photosAllowed is a placeholder true until it has loaded.
+      const album = showAlbum({ role: isParent ? "parent" : "caretaker", photosAllowed: st.loaded ? st.photosAllowed : undefined });
+      els.hubAlbum.hidden = !album;
       els.hubHeading.textContent = isParent ? "Your family’s care log" : "Your current sit";
-      els.hubCopy.textContent = "Choose a child to open their log, or browse family photos.";
+      els.hubCopy.textContent = album
+        ? "Choose a child to open their log, or browse family photos."
+        : "Choose a child to open their log.";
       els.hubNote.hidden = isParent;
       const status = st.loadError || (!isParent && !st.visit ? statusText(st) : "");
       els.hubStatus.textContent = status;
