@@ -302,3 +302,18 @@ test("childrenPhrase: the 32-character limit and is/are", () => {
   assert.equal(kids.childrenPhrase([{ name: "Maya" }, { name: "Leo" }]).plural, true, "several take \"seem\"");
   assert.deepEqual(kids.childrenPhrase([{ name: "Maya" }, null]), { text: "the children", plural: true }, "a missing entry");
 });
+
+test("albumEmptyText: the empty photo album names the children, else your child or your children", () => {
+  const kid = (name) => ({ name });
+  const text = (who) => `No photos yet. Capture a moment with ${who}!`;
+  assert.equal(kids.albumEmptyText([kid("Jack Thomas"), kid("Kylie Thomas")]), text("Jack and Kylie"));
+  assert.equal(kids.albumEmptyText([kid("Maya")]), text("Maya"));
+  assert.equal(kids.albumEmptyText([kid("A"), kid("B"), kid("C")]), text("A, B, and C"));
+  assert.equal(kids.albumEmptyText([kid("")]), text("your child"), "one child with no name yet");
+  assert.equal(kids.albumEmptyText([kid("Jack"), kid("")]), text("your children"), "a child with no name yet");
+  assert.equal(kids.albumEmptyText([kid("Sam A"), kid("Sam B")]), text("your children"), "same first name");
+  assert.equal(kids.albumEmptyText([kid("Bartholomew"), kid("Maximiliana"), kid("Constantine")]), text("your children"), "too long");
+  assert.equal(kids.albumEmptyText([]), text("your children"), "no children yet");
+  assert.equal(kids.albumEmptyText(undefined), text("your children"));
+  assert.doesNotMatch(kids.albumEmptyText([kid("Jack"), kid("Kylie")]), /—/, "no em dash");
+});

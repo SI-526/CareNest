@@ -6279,6 +6279,20 @@ body.parent-album .parent-header .parent-title {
   display: none;
 }
 
+/* An empty album (no photos at all): the chick mascot, decorative like .home-mascot, centered
+   above the copy. The filtered "No photos in this category yet." line stays left-aligned. */
+.gallery-empty--mascot {
+  text-align: center;
+}
+
+.gallery-empty-mascot {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 10px;
+  object-fit: contain;
+}
+
 /* "+ Add a photo" (Figma "Add a photo"): a Teal bar above the phone nav. */
 .gallery-fab {
   left: 50%;

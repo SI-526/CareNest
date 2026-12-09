@@ -11,7 +11,6 @@
 
   const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Photo check-in" };
   const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
-  const EMPTY_TEXT = "No photos yet. Continue capturing moments with your child!";
   const EMPTY_FILTER_TEXT = "No photos in this category yet.";
   const SHIFT_LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
   const PHOTOS_OFF_TEXT = window.CareNestPhotoSettings
@@ -100,8 +99,27 @@
     return node;
   }
 
-  function emptyState(text) {
+  // The empty album names the family's children (CareNestChildren.albumEmptyText).
+  function emptyText() {
+    const data = window.CareNestData || {};
+    const kidsApi = window.CareNestChildren;
+    if (kidsApi && kidsApi.albumEmptyText) return kidsApi.albumEmptyText(data.children);
+    return "No photos yet. Capture a moment with your children!";
+  }
+
+  // mascot: the empty album shows the chick (decorative) above the copy instead of the icon.
+  function emptyState(text, mascot) {
     const box = el("div", "empty-state gallery-empty");
+    if (mascot) {
+      box.classList.add("gallery-empty--mascot");
+      const chick = el("img", "gallery-empty-mascot");
+      chick.src = "assets/mascot-chick.png";
+      chick.alt = "";
+      chick.width = 64;
+      chick.height = 64;
+      chick.setAttribute("aria-hidden", "true");
+      box.appendChild(chick);
+    }
     box.appendChild(el("p", "", text));
     return box;
   }
@@ -201,7 +219,7 @@
     photoObserver = null;
     list.replaceChildren();
     if (st.loadError) list.appendChild(emptyState(st.loadError));
-    else if (!all.length) list.appendChild(emptyState(EMPTY_TEXT));
+    else if (!all.length) list.appendChild(emptyState(emptyText(), true));
     else if (!items.length) list.appendChild(emptyState(EMPTY_FILTER_TEXT));
     else {
       // One section per shift, in order of each shift's first photo.
