@@ -3540,7 +3540,7 @@ test("home address: a removed sitter's open Realtime subscription stops deliveri
   }
 });
 
-test("children (20261209000000): the transition is gone: no triggers, no ensure_first_child, no household child columns", () => {
+test("children (20261212000000): the transition is gone: no triggers, no ensure_first_child, no household child columns", () => {
   const [left] = localSql(`
     select
       (select count(*) from pg_trigger
@@ -3685,7 +3685,7 @@ test("children (slice C): food, preferences, and instructions must name a child"
     t.skip("psql is not on PATH; this test needs a direct database connection");
     return;
   }
-  // Nothing fills child_id (20261209000000 dropped the default-child trigger), so the check alone
+  // Nothing fills child_id (20261212000000 dropped the default-child trigger), so the check alone
   // decides. A family-wide category with no child is still fine.
   const household = uuid(randomUUID());
   const run = (category) =>
@@ -3721,7 +3721,7 @@ test("children (slice C): onboarding names the first child directly", async () =
 
 test("children: a sitter or outsider saving a care item into a family with no children makes no child", async () => {
   // Written when a default-child trigger ran before the insert policy and could create a child;
-  // 20261209000000 dropped it. Kept: a refused save must still leave the family childless.
+  // 20261212000000 dropped it. Kept: a refused save must still leave the family childless.
   const family = await familyWithChild("childless-refused");
   const stranger = await familyWithChild("childless-stranger");
   const sitter = await addSitter(family.household, "childless-refused");
