@@ -702,6 +702,8 @@ test("the child photo sweep deletes orphans over an hour old and only those, in 
     const jobsActive = (active) =>
       psqlQuery(`select cron.alter_job(jobid, active := ${active}) from cron.job where jobname like 'carenest-%photo-cleanup%'`);
     jobsActive(false);
+    // The checks may also judge the cron jobs' own runs (#107); forget the real ones so only this test's count.
+    psqlQuery("delete from cron.job_run_details where jobid in (select jobid from cron.job where jobname like 'carenest-%photo-cleanup%')");
     try {
       psqlQuery(`select vault.create_secret('${gateway}', 'carenest_project_url');
                  select vault.create_secret('sb_secret_revoked', 'carenest_photo_cleanup_key');`);
