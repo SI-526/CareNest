@@ -650,10 +650,19 @@
     const errorEl = panel && panel.querySelector("[data-account-error]");
     const button = panel && panel.querySelector("[data-delete-account]");
     const label = button ? button.textContent : "";
-    // Sign out and family switching wait too, so they can't race the deletion.
-    const others = panel ? panel.querySelectorAll("[data-sign-out], [data-switch-family]") : [];
+    // Sign out and family switching wait too, so they can't race the deletion: the panel's
+    // buttons and the family bar at the top of the page (mountFamilyBar), whose change would
+    // leave the page after the photos are removed but before the account is. Only controls that
+    // were enabled are re-enabled afterwards.
+    const others = Array.from(document.querySelectorAll("[data-sign-out], [data-switch-family], #family-bar-select")).filter((control) => !control.disabled);
     others.forEach((control) => (control.disabled = true));
     const releaseLinks = holdLinks();
+    // Back, a reload, or a typed address would stop the deletion part done: the browser asks first.
+    const stay = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", stay);
     if (button) {
       button.disabled = true;
       button.textContent = "Deleting…";
@@ -690,6 +699,7 @@
       }
       // The account no longer exists, so only the local session needs clearing.
       await client.auth.signOut({ scope: "local" }).catch(() => {});
+      window.removeEventListener("beforeunload", stay);
       window.location.replace("signin.html?deleted=1");
     } catch (e) {
       // A thrown network error (not an { error } result): the account is kept, say so.
@@ -700,11 +710,14 @@
     } finally {
       if (!deleted) {
         endingSession = false;
+        window.removeEventListener("beforeunload", stay);
         others.forEach((control) => (control.disabled = false));
         releaseLinks();
         if (button) {
           button.disabled = false;
           button.textContent = label;
+          // Back on the button that failed, so a keyboard or screen reader user can retry.
+          button.focus();
         }
       }
     }

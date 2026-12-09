@@ -10006,6 +10006,17 @@ body.parent-album #photos-fold > summary {
   transform: none;
 }
 
+/* People and invites' Remove is a text-only Delete button (no fill, no outline), with
+   a more specific rule than the one above: disabled, it keeps that form in Cool Gray. */
+.people-main .danger-btn.people-action:disabled,
+.people-main .danger-btn.people-action:disabled:hover,
+.people-main .danger-btn.people-action:disabled:focus-visible {
+  border: 0;
+  background: transparent;
+  color: var(--grey);
+  cursor: not-allowed;
+}
+
 /* Links held while the account is being deleted (js/auth.js holdLinks): faded, and a tap does
    nothing until the deletion ends or fails. */
 a[data-held] {

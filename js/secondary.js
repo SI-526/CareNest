@@ -678,8 +678,9 @@
       // 12:30 AM) keeps its own date, or the browser would refuse to save it.
       const minDate = existing && existing.date < today ? existing.date : today;
       // A new session starts with the hours of the family's most recent one (latest date, then
-      // latest start), else 3:00 to 7:00 PM. An overnight session's hours carry over as they are.
-      const usual = existing ? null : newSessionTimes(appointments, sessionTimes);
+      // latest start), else 3:00 to 7:00 PM, which is also used when those hours would clash with
+      // a session already on the day it opens for. An overnight session's hours carry over as they are.
+      const usual = existing ? null : newSessionTimes(appointments, sessionTimes, { date: date || selected });
       const startValue = existing ? inputTime(existing.start_time, "15:00") : usual.start;
       const endValue = existing ? inputTime(existing.end_time, "19:00") : usual.end;
       const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;

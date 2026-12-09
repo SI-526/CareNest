@@ -76,5 +76,36 @@ test("sessions without a usable time or date are skipped", () => {
 });
 
 test("a custom fallback is used when nothing is usable", () => {
-  assert.deepEqual(newSessionTimes([session("2026-12-19", "bad", "worse")], sessionTimes, { start: "08:00", end: "12:00" }), { start: "08:00", end: "12:00" });
+  assert.deepEqual(newSessionTimes([session("2026-12-19", "bad", "worse")], sessionTimes, { fallback: { start: "08:00", end: "12:00" } }), { start: "08:00", end: "12:00" });
+});
+
+test("hours that would clash with a session on the new session's day give the fallback", () => {
+  // Today's 9:00 AM to 1:00 PM is the latest; a new session today would overlap it exactly.
+  const items = [session("2026-12-01", "3:00pm", "7:00pm"), session("2026-12-09", "9:00am", "1:00pm")];
+  assert.deepEqual(newSessionTimes(items, sessionTimes, { date: "2026-12-09" }), { start: "15:00", end: "19:00" });
+  // On another day the same hours are free, so they are kept.
+  assert.deepEqual(newSessionTimes(items, sessionTimes, { date: "2026-12-10" }), { start: "09:00", end: "13:00" });
+});
+
+test("a partial overlap counts, but touching ends do not", () => {
+  const items = [session("2026-12-09", "9:00am", "1:00pm"), session("2026-12-09", "12:00pm", "2:00pm")];
+  // Latest start is 12:00 to 2:00 PM, which overlaps the 9:00 to 1:00 session on that day.
+  assert.deepEqual(newSessionTimes(items, sessionTimes, { date: "2026-12-09" }), { start: "15:00", end: "19:00" });
+  const touching = [session("2026-12-09", "1:00pm", "3:00pm"), session("2026-12-08", "3:00pm", "5:00pm")];
+  // The latest is 1:00 to 3:00 PM on the 9th; on the 8th it only touches the 3:00 PM start.
+  assert.deepEqual(newSessionTimes(touching, sessionTimes, { date: "2026-12-08" }), { start: "13:00", end: "15:00" });
+});
+
+test("a clash across midnight counts: last night's overnight session runs into the new one", () => {
+  // The latest is Saturday 12:30 to 2:00 AM. On Friday's date those hours are Friday 12:30 to
+  // 2:00 AM, inside Thursday's 9:00 PM to 1:00 AM session, so the fallback is used.
+  const items = [session("2026-12-10", "9:00pm", "1:00am"), session("2026-12-12", "12:30am", "2:00am")];
+  assert.deepEqual(newSessionTimes(items, sessionTimes, { date: "2026-12-11" }), { start: "15:00", end: "19:00" });
+  // An overnight session's own hours on the next free day are kept.
+  assert.deepEqual(newSessionTimes([session("2026-12-11", "9:00pm", "1:30am")], sessionTimes, { date: "2026-12-12" }), { start: "21:00", end: "01:30" });
+});
+
+test("when the fallback clashes too, it is still used (Save explains the clash)", () => {
+  const items = [session("2026-12-09", "2:00pm", "8:00pm")];
+  assert.deepEqual(newSessionTimes(items, sessionTimes, { date: "2026-12-09" }), { start: "15:00", end: "19:00" });
 });

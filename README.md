@@ -21,8 +21,9 @@ home is `parent.html`, a sitter's is `index.html`, and a page for the other role
 right one. The Profile tab (`profile.html`, both roles, Figma 316:2252 / 316:2360) shows the signed-in account: name and
 role (with no name or phone yet, the chick mascot on a teal circle and "Your profile"), Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
 (only with more than one family), Log out, Delete my account and data (with a confirmation), and Privacy / Terms. While the
-account is being deleted, Log out, the family switcher and every link on the page (the nav, Account settings, Privacy and
-Terms) wait, with disabled buttons greyed out; they come back if the deletion fails. Account
+account is being deleted, Log out, both family switchers (the "Family spaces" buttons and the "Family space" bar at the top)
+and every link on the page (the nav, Account settings, Privacy and Terms) wait, with disabled buttons greyed out, and the
+browser asks before leaving the page; they come back, with focus on Delete, if the deletion fails. Account
 settings has Profile management (a parent goes to `account.html`; a sitter opens their public profile form and Parent preview),
 Manage household (parents only: Family info, `manage.html`, which links on to People and invites, `people.html`, whose Back arrow returns to Family info), and
 Notifications. Notifications, for both roles, explains that CareNest shows alerts in the app while it is open and sends no
@@ -744,9 +745,12 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   fails every hour with `photo_cleanup_not_configured` unless you add those secrets.
 - Schedule requests (SI-50): a sitter's "Request Schedule" on `schedule.html` saves a
   `schedule_requests` row; the family's parents see it on their schedule page and on `parent.html`
-  (live, Realtime) and can dismiss it. The schedule page's notice names the sitter by the display
-  name on their sitter profile (the name they chose to show parents), else by their name in the
-  family, else "Your sitter". Adding a schedule (appointment) for that date clears it
+  (live, Realtime) and can dismiss it. Both notices name the sitter by the display name on their
+  sitter profile (the name they chose to show parents, read through `household_sitter_profiles()`),
+  else by their name in the family, else "Your sitter" (`js/request-name.js`). `sitter_profiles`
+  is not published to Realtime, so a sitter who renames their profile shows under the new name on
+  the parent's next family refresh (any family change, a return to the tab, a reconnect, or a
+  reload), not at once. Adding a schedule (appointment) for that date clears it
   automatically. Only caretakers can ask, only parents can dismiss, nobody can ask in someone
   else's name. A request can be for yesterday (UTC) up to a year ahead, and not for a day that
   already has a session. In-app only: no email or push notification is sent.

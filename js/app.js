@@ -347,7 +347,11 @@
     const client = ctx.client;
     const householdId = ctx.household.id;
 
+    // Loads can overlap (a change, a join, a tab return): only the newest one may render, so a
+    // slower earlier response never overwrites a newer one.
+    let notesSeq = 0;
     async function load() {
+      const seq = ++notesSeq;
       const dates = sessionDates();
       try {
         const { data: rows, error } = await client
@@ -356,6 +360,7 @@
           .eq("household_id", householdId)
           .in("note_date", dates)
           .order("created_at", { ascending: true });
+        if (seq !== notesSeq) return;
         if (error) throw error;
         render(
           (rows || []).map((r) => ({
@@ -370,6 +375,7 @@
           dates
         );
       } catch (error) {
+        if (seq !== notesSeq) return;
         console.warn("CareNest: day notes failed to load", error);
         showError();
       }
@@ -381,7 +387,6 @@
     }
 
     load();
-    let notesJoined = false;
     // Filtered to the active family (RLS alone would pass every family the caller is in).
     // Realtime cannot filter DELETE events by column,
     // so deletes arrive unfiltered: reload only when a note on screen was deleted.
@@ -396,12 +401,11 @@
         if (payload.old && shownIds.has(payload.old.id)) scheduleReload();
       })
       // SUBSCRIBED comes on the first join and again on every rejoin after a dropped connection.
-      // Notes changed while the socket was down arrive with no event, so a rejoin reloads (as
-      // js/family-data.js does). The first join follows the load() just above.
+      // Notes changed before a join (between the load() above and the first join, or while the
+      // socket was down) arrive with no event, so every join reloads, as js/family-data.js does.
+      // Debounced, and load()'s notesSeq drops an older result.
       .subscribe((status) => {
-        if (status !== "SUBSCRIBED") return;
-        if (notesJoined) scheduleReload();
-        notesJoined = true;
+        if (status === "SUBSCRIBED") scheduleReload();
       });
     // A shift starting or ending, or the clock passing local midnight, can change the dates.
     shift.subscribe(() => {
