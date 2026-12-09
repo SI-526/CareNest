@@ -393,14 +393,26 @@ test("delete_my_account refuses while either bucket holds a file of the family, 
 
 // The app's sequence (js/auth.js deleteAccount, removeAllPhotos, removeChildPhotos), run with the
 // parent's client while the sitter, and the parent in another tab, keep uploading.
+// The retry rule of js/auth.js (DELETE_RETRY_WINDOW_MS, DELETE_MAX_ATTEMPTS, deleteRetryPause).
+const DELETE_RETRY_WINDOW_MS = 20000;
+const DELETE_MAX_ATTEMPTS = 10;
+function deleteRetryPause(attempt, elapsedMs) {
+  if (attempt >= DELETE_MAX_ATTEMPTS) return null;
+  const pause = Math.min(3000, 1000 * attempt);
+  return elapsedMs + pause > DELETE_RETRY_WINDOW_MS ? null : pause;
+}
+
 async function appDeletionFlow(client, log) {
   const retryable = /photos_remaining/; // child_photos_remaining too, as in js/auth.js photosLeft
+  const startedAt = Date.now();
   for (let attempt = 1; ; attempt += 1) {
     let requested = new Set();
     for (let round = 0; ; round += 1) {
       const { data: paths, error } = await client.rpc("remove_all_photos");
       if (error) return { error, attempt };
       log.rounds += 1;
+      // The freeze has committed once the first remove_all_photos() call has answered.
+      log.frozenAt ??= Date.now();
       if (!paths.length) break;
       if (paths.some((p) => requested.has(p))) return { error: "a path came back", attempt };
       if (round === 5) return { error: "still sharing after 5 rounds", attempt };
@@ -416,10 +428,11 @@ async function appDeletionFlow(client, log) {
     }
     const { error } = await client.rpc("delete_my_account");
     if (!error) return { error: null, attempt };
-    // DELETE_ATTEMPTS and DELETE_RETRY_MS in js/auth.js.
-    if (attempt === 3 || !retryable.test(String(error.message))) return { error, attempt };
+    if (!retryable.test(String(error.message))) return { error, attempt };
+    const pause = deleteRetryPause(attempt, Date.now() - startedAt);
+    if (pause === null) return { error, attempt };
     log.retries += 1;
-    await new Promise((r) => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, pause));
   }
 }
 
@@ -435,10 +448,11 @@ test("end to end: the app's account deletion finishes while a sitter keeps uploa
     const results = [];
     for (let i = 0; !stop; i += 1) {
       const path = makePath();
+      const begin = Date.now();
       const tus = useTus && i % 2 === 1;
       const res = tus ? await tusUpload(user, bucket, path) : await upload(user, bucket, path);
       const ok = tus ? res.patched === 204 : !res.error;
-      results.push({ at: Date.now(), ok, frozen: FROZEN.test(tus ? res.body : String(res.error?.message)) });
+      results.push({ begin, at: Date.now(), ok, frozen: FROZEN.test(tus ? res.body : String(res.error?.message)) });
     }
     return results;
   };
@@ -461,9 +475,14 @@ test("end to end: the app's account deletion finishes while a sitter keeps uploa
   );
 
   assert.equal(outcome.error, null, `the deletion finished: ${outcome.error?.message ?? outcome.error}`);
-  assert.ok(outcome.attempt <= 2, "within the app's automatic retry");
+  assert.ok(outcome.attempt <= DELETE_MAX_ATTEMPTS, "within the app's automatic retries");
+  assert.ok(finished - started < DELETE_RETRY_WINDOW_MS + 10000, "and within the app's retry window");
   assert.ok(all.some((r) => r.ok && r.at < started), "uploads went through before the deletion");
   assert.ok(all.some((r) => r.frozen), "and were refused as frozen while it ran");
+  // The sharp check: an upload that starts after the freeze has committed is never stored. Only
+  // one already on its way can still land (and the retry deletes it).
+  assert.ok(log.frozenAt, "the deletion started");
+  assert.deepEqual(all.filter((r) => r.ok && r.begin > log.frozenAt), [], "no upload started after the freeze was stored");
   assert.ok(!all.some((r) => r.ok && r.at > finished), "nothing was stored after the account was gone");
   assert.deepEqual((await admin.from("households").select("id").eq("id", fam.hh)).data, [], "the family space is gone");
   assert.deepEqual(objectsOf(fam.hh), [], "and no file of it is left in either bucket");

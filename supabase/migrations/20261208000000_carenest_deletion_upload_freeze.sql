@@ -25,8 +25,10 @@
 --     a 403). The check sits after the existing "could this person upload here at all" checks,
 --     so only the family's own members ever see it. Every way to create an object goes through
 --     these two functions: a plain upload, a TUS resumable upload (storage-api checks the INSERT
---     policy on the create request and again on every PATCH), and a copy; signed upload URLs
---     were already refused by both (no UPDATE policy, so no upsert or move either).
+--     policy on the create request and again on every PATCH), a copy, and the S3 protocol
+--     endpoint with a user's session (PutObject, multipart uploads, CopyObject; each answers
+--     AccessDenied: household_being_deleted). Signed upload URLs were already refused by both
+--     (no UPDATE policy, so no upsert or move either).
 --
 -- The freeze lasts 10 minutes from the last remove_all_photos() call, so a deletion that is
 -- abandoned (tab closed, network lost) releases the family on its own. It goes away earlier with
@@ -40,8 +42,9 @@
 -- storage.objects row as a superuser without RLS. A row lock taken by the policy would therefore
 -- be released before the object exists and could not serialize anything. An upload whose request
 -- passed its check before the freeze committed can still land a moment later; the app's
--- delete_my_account() retry (js/auth.js) and its existing Storage guard absorb that: the guard
--- refuses, the next remove round lists the late object, and no new one can follow. What is left
+-- delete_my_account() retry (js/auth.js, for up to about 20 seconds) and its existing Storage
+-- guard absorb that: the guard refuses, the next remove round lists the late object, and no new
+-- one can follow. What is left
 -- is an upload that lands after delete_my_account() has committed: the family's rows are gone,
 -- so the hourly photo sweep (photo_orphans(), 20261023000000) deletes it, and a child photo is
 -- deleted by the child photo sweep once 20261207000000 (PR #100) is applied. See the README.
@@ -49,6 +52,17 @@
 -- delete_my_account() is unchanged: its Storage guard (#34) already counts both buckets.
 -- No new callable function: household_deletion_started() is called only by the security definer
 -- upload checks and stays ungranted, so the pinned list in tests/rls.test.mjs does not change.
+--
+-- Lock order: the table's two foreign keys lock public.households and then auth.users (share
+-- row exclusive). An account deletion through GoTrue's admin API can take them in the other
+-- order, so every lock wait is capped at 2 seconds. If the push meets one, it fails cleanly with
+-- 55P03 (lock timeout) or 40P01 (deadlock) and nothing has changed: rerun it.
+
+do $$
+begin
+  set local lock_timeout = '2s';
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- The freeze marker

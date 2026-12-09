@@ -682,13 +682,18 @@
       // The first remove_all_photos() also freezes uploads into those family spaces (issue #26),
       // so only an upload that was already on its way can land after it. delete_my_account()
       // then refuses with photos_remaining or child_photos_remaining (issue #34), and the steps
-      // repeat by themselves a couple of times before the parent is asked to try again.
+      // repeat by themselves for up to about 20 seconds (deleteRetryPause) before the parent is
+      // asked to try again. Any other error stops at once, and a success is never repeated.
       let error = null;
+      const startedAt = Date.now();
       for (let attempt = 1; ; attempt += 1) {
         error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
         if (!error) ({ error } = await client.rpc("delete_my_account"));
-        if (!error || attempt === DELETE_ATTEMPTS || !photosLeft(error)) break;
-        await new Promise((resolve) => setTimeout(resolve, DELETE_RETRY_MS));
+        if (!error || !photosLeft(error)) break;
+        const pause = deleteRetryPause(attempt, Date.now() - startedAt);
+        if (pause === null) break;
+        if (button) button.textContent = "Still deleting…";
+        await new Promise((resolve) => setTimeout(resolve, pause));
       }
       if (error) {
         if (errorEl) {
@@ -734,9 +739,18 @@
   }
 
   // Account deletion repeats its photo steps while delete_my_account() reports a photo left in
-  // Storage (an upload that was in flight when the freeze started), with a pause for it to land.
-  const DELETE_ATTEMPTS = 3;
-  const DELETE_RETRY_MS = 1000;
+  // Storage: an upload that was already on its way when the freeze started. How long such an
+  // upload can take depends on the connection and on whether the gateway buffers the body, so the
+  // retries run on time, not on a count: pauses of 1, 2, then 3 seconds, while the next attempt
+  // still starts within DELETE_RETRY_WINDOW_MS. DELETE_MAX_ATTEMPTS is only a backstop.
+  const DELETE_RETRY_WINDOW_MS = 20000;
+  const DELETE_MAX_ATTEMPTS = 10;
+  // The pause before attempt `attempt + 1`, or null when it is time to stop and show the error.
+  function deleteRetryPause(attempt, elapsedMs) {
+    if (attempt >= DELETE_MAX_ATTEMPTS) return null;
+    const pause = Math.min(3000, 1000 * attempt);
+    return elapsedMs + pause > DELETE_RETRY_WINDOW_MS ? null : pause;
+  }
   function photosLeft(error) {
     // Matches child_photos_remaining too.
     return typeof error === "object" && /photos_remaining/.test(String(error.message || ""));
