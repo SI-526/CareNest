@@ -16,7 +16,8 @@
 //   ended / tooOld / canReopen / canStart / noPlan, lock explanation inputs
 //   events    shift history [{ kind: ended|reopened|unchecked, at, actorName, taskTitle }]
 //   checks    taskId -> { checkedAt, checkedByName, afterReopen, snapshot, proof }
-//   moment    this shift's moment message, or null
+//   moment    this shift's moment (photo check-in) message, or null
+//   momentPrompts / photosAllowed  the family's photo settings (js/photo-settings.js), live
 //   thread    the household's messages, oldest first (parent page: photo replies and banners)
 //   feed      this shift's proofs and moments, newest first (parent page)
 //   reads     Set of message ids this person has seen (message_reads)
@@ -37,7 +38,8 @@
   const page = document.body.dataset.page;
   if (!store || !["home", "carelog", "parent", "gallery"].includes(page)) return;
 
-  const MOMENT_WINDOW_MS = 2 * 60 * 1000;
+  const photoSettings = window.CareNestPhotoSettings;
+  const PHOTOS_OFF_TEXT = photoSettings ? photoSettings.PHOTOS_OFF_TEXT : "Photos are turned off for this family.";
   const THREAD_LIMIT = 300;
   // ponytail: the gallery shows the newest 500 photos; past that, paginate (load older on scroll).
   const GALLERY_LIMIT = 500;
@@ -65,10 +67,14 @@
     moment_not_due: "It isn't time for a moment yet.",
     moment_already_posted: "A moment has already been shared for this shift.",
     photo_required: "Please add a photo before sending.",
+    // "Allow photos" is off for this family (20261210000000_carenest_photo_settings.sql).
+    photos_off: PHOTOS_OFF_TEXT,
     photo_not_found: "The photo didn't finish uploading. Please try again.",
     photo_already_removed: "That photo was already removed.",
     photo_removed: "That photo was removed by a parent.",
     photo_limit_reached: "Photo limit reached for this shift.",
+    // The family's sole parent is deleting their account (issue #26): uploads are frozen.
+    household_being_deleted: "A parent is deleting this family space, so photos can't be added.",
     moment_photo_too_early: "That photo was taken before the moment prompt. Take a new one now.",
     message_not_found: "That photo is no longer available. Reload the page.",
     reply_not_found: "That photo is no longer available.",
@@ -158,14 +164,23 @@
     return new Blob([bytes], { type });
   }
 
-  // Shared by both backends: is the BeReal-style prompt due for this shift?
+  // Shared by both backends: is the photo check-in card due for this shift? No deadline, and
+  // never while the family has Photo check-in or Allow photos off (js/photo-settings.js).
   function momentStatus(state, now) {
-    if (!state.active || !state.visit) return { state: "none" };
-    if (state.moment) return { state: "posted" };
-    const momentAt = state.visit.momentAt;
-    if (!momentAt || now < momentAt) return { state: "waiting", momentAt };
-    const deadline = momentAt + MOMENT_WINDOW_MS;
-    return { state: "due", momentAt, deadline, late: now > deadline };
+    return photoSettings ? photoSettings.promptStatus(state, now) : { state: "none" };
+  }
+
+  // The family's photo settings as shift state fields. Signed in: from js/family-data.js
+  // (data.photoSettings, refreshed live); demo: from the demo store.
+  function settingsState(source) {
+    const s = photoSettings ? photoSettings.fromRow(source) : { momentPrompts: true, photosAllowed: true };
+    return { momentPrompts: s.momentPrompts, photosAllowed: s.photosAllowed };
+  }
+
+  // New photos (uploads, check-in photos, photo messages) need Allow photos on. The database
+  // refuses them too; this says why before anything is uploaded.
+  function requirePhotos(state) {
+    if (state && state.photosAllowed === false) throw friendly(PHOTOS_OFF_TEXT);
   }
 
   function emptyState() {
@@ -191,6 +206,8 @@
       logs: [],
       canLog: false,
       gallery: [],
+      momentPrompts: true,
+      photosAllowed: true,
     };
   }
 
@@ -509,6 +526,7 @@
       const tooOld = Boolean(visit && visit.visit_date < utcDay(-1));
       const inWindow = Boolean(visit && !tooOld && visit.visit_date <= utcDay(1));
       state = {
+        ...settingsState(data.photoSettings),
         loaded: true,
         loadError: null,
         visit: visit
@@ -750,7 +768,6 @@
     const backend = {
       demo: false,
       role: ctx.role,
-      MOMENT_WINDOW_MS,
       errorMessage,
       get state() {
         return state;
@@ -770,6 +787,12 @@
             if (data.planId !== planId) {
               planId = data.planId;
               scheduleReload();
+            }
+            // Photo check-in / Allow photos changed in Family info: pass it on at once.
+            const next = settingsState(data.photoSettings);
+            if (next.momentPrompts !== state.momentPrompts || next.photosAllowed !== state.photosAllowed) {
+              state = Object.assign({}, state, next);
+              notify();
             }
           });
         }
@@ -903,6 +926,7 @@
       },
       async postMoment({ dataUrl, body }) {
         requireActive();
+        requirePhotos(state);
         const path = await uploadPhoto(dataUrlToBlob(dataUrl));
         const { data: row, error } = await client
           .from("messages")
@@ -913,14 +937,14 @@
             body: String(body || "").trim(),
             photo_path: path,
           })
-          .select("id, late")
+          .select("id")
           .single();
         if (error) {
           await discardUpload(path);
           throw error;
         }
         await load();
-        return { late: Boolean(row && row.late) };
+        return { id: row && row.id };
       },
       // A photo message (gallery "+"): a chat row with a photo in this shift's folder. The
       // database allows it only for the sitter, in an open in-window shift; the caption may be empty.
@@ -928,6 +952,7 @@
       // reloads once after the entry is saved).
       async postPhoto({ file, body }, opts) {
         requireActive();
+        requirePhotos(state);
         const blob = await store.downscaleImageBlob(file);
         const path = await uploadPhoto(blob);
         const { data: row, error } = await client
@@ -1145,6 +1170,7 @@
 
       const ended = Boolean(shift.endedAt);
       state = {
+        ...settingsState(store.getPhotoSettings()),
         loaded: true,
         loadError: null,
         visit: {
@@ -1231,7 +1257,6 @@
     const backend = {
       demo: true,
       role,
-      MOMENT_WINDOW_MS,
       errorMessage,
       get state() {
         return state;
@@ -1303,10 +1328,12 @@
         store.uncheckTask(taskId, task ? task.title : null);
       },
       async postMoment({ dataUrl, body }) {
+        requirePhotos(state);
         const message = store.postMoment({ photoDataUrl: dataUrl, body });
-        return { late: Boolean(message.late) };
+        return { id: message.id };
       },
       async postPhoto({ file, body }) {
+        requirePhotos(state);
         const photoDataUrl = await store.downscaleImage(file, DEMO_PHOTO_SIDE, 0.7);
         const message = store.postPhoto({ photoDataUrl, body });
         return { id: message.id };

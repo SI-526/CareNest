@@ -567,7 +567,7 @@ test("chat senders, roles, and times are stamped by the server", async () => {
   assertPermissionDenied(await parent.client.from("messages").delete().eq("id", chatId).select(), "delete");
 });
 
-test("one moment per shift, from the sitter, on time or labelled late by the server", async () => {
+test("one moment per shift, from the sitter, any time after the prompt, never late", async () => {
   const early = await uploadOk(caretaker, householdA, visitId);
   assertRpcError(await postMoment(caretaker, householdA, visitId, early), "moment_not_due");
   // The parent brings the prompt forward; it fires (moment_at = the database's now, after the
@@ -597,10 +597,12 @@ test("one moment per shift, from the sitter, on time or labelled late by the ser
     "moment_already_posted",
   );
 
-  localSql(`update public.visits set moment_at = now() - interval '3 minutes' where id = '${uuid(tomorrowVisitId)}'`);
-  const late = await postMoment(caretaker, householdA, tomorrowVisitId, await uploadOk(caretaker, householdA, tomorrowVisitId));
-  assert.ifError(late.error);
-  assert.equal(late.data.late, true, "posted more than 2 minutes after the prompt");
+  // 20261210000000: the photo check-in has no time limit. Hours after the prompt, while the shift
+  // is open, a check-in photo is still accepted and never marked late.
+  localSql(`update public.visits set moment_at = now() - interval '3 hours' where id = '${uuid(tomorrowVisitId)}'`);
+  const later = await postMoment(caretaker, householdA, tomorrowVisitId, await uploadOk(caretaker, householdA, tomorrowVisitId));
+  assert.ifError(later.error);
+  assert.equal(later.data.late, false, "posted hours after the prompt, not late");
 });
 
 test("replies point only at a photo in the same household", async () => {
@@ -1319,10 +1321,16 @@ test("account deletion leaves no photo behind: returned paths are dead, a late u
   const erased = await mom.client.storage.from(BUCKET).remove(bulk.data);
   assert.ifError(erased.error);
   assert.equal(erased.data.length, 2, "the parent deletes every returned object, the orphan included");
-  assert.ok((await upload(sitter, unused)).error, "a returned path cannot be uploaded to again");
+  const reused = await upload(sitter, unused);
+  assert.ok(reused.error, "a returned path cannot be uploaded to again");
+  assert.doesNotMatch(String(reused.error.message), /household_being_deleted/, "refused as removed, before the freeze check");
 
-  // The sitter uploads before the account goes: deletion is refused, and the retry clears it.
-  const late = await uploadOk(sitter, hh, visit.id);
+  // Issue #26: remove_all_photos() froze new uploads into the family space.
+  assertRpcError({ error: (await upload(sitter, photoPath(hh, visit.id))).error }, "household_being_deleted");
+  // An upload whose policy check passed just before the freeze still lands: storage-api writes the
+  // row later as a superuser, as the service role does here. Deletion is refused; the retry clears it.
+  const late = photoPath(hh, visit.id);
+  assert.ifError((await admin.storage.from(BUCKET).upload(late, JPEG, { contentType: "image/jpeg" })).error);
   assertRpcError(await mom.client.rpc("delete_my_account"), "photos_remaining");
   const again = await mom.client.rpc("remove_all_photos");
   assert.deepEqual(again.data, [late]);
@@ -1394,9 +1402,11 @@ test("a parent cannot move a plan to another household or rename it; the schedul
 // file (test:rls runs files one at a time); earlier tests' orphans go too.
 
 // The local cron jobs would also run at :17 and :47 while a test holds the secrets; pause them.
+// The child photo sweep (:32, :02) shares those secrets, so it is paused too.
 function setCleanupJobsActive(active) {
   psqlQuery(`select cron.alter_job(jobid, active := ${active ? "true" : "false"}) from cron.job
-              where jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check')`);
+              where jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check',
+                                'carenest-child-photo-cleanup', 'carenest-child-photo-cleanup-check')`);
 }
 
 test("the photo cleanup removes every kind of orphan and keeps live photos", async (t) => {
@@ -1466,6 +1476,7 @@ test("the photo cleanup removes every kind of orphan and keeps live photos", asy
   assert.match(gateway, /^http:\/\/[a-z0-9_-]+:8000$/);
   assert.match(serviceKey, /^[A-Za-z0-9._-]+$/);
   setCleanupJobsActive(false);
+  forgetCleanupRuns(); // the check also judges the cron runs; only this test's manual runs count
   try {
     psqlQuery(`select vault.create_secret('${gateway}', 'carenest_project_url');
                select vault.create_secret('${serviceKey}', 'carenest_photo_cleanup_key');`);
@@ -1539,6 +1550,7 @@ test("a rejected photo sweep fails the check job and backs off its paths; newer 
   assert.match(gateway, /^http:\/\/[a-z0-9_-]+:8000$/);
   assert.match(serviceKey, /^[A-Za-z0-9._-]+$/);
   setCleanupJobsActive(false);
+  forgetCleanupRuns(); // the check also judges the cron runs; only this test's manual runs count
   try {
     psqlQuery(`select vault.create_secret('${gateway}', 'carenest_project_url');
                select vault.create_secret('sb_secret_revoked', 'carenest_photo_cleanup_key');`);
@@ -1595,3 +1607,208 @@ test("a rejected photo sweep fails the check job and backs off its paths; newer 
     setCleanupJobsActive(true);
   }
 });
+
+// Issue #27 follow-up: the check job also fails when the sweep job's own run fails. A sweep that
+// raises before it queues a request (photo_cleanup_not_configured while the Vault secrets are
+// missing, or any other error) leaves no Storage response, so the check used to pass while every
+// sweep run failed. These tests drive both jobs through pg_cron itself, as production does, so
+// they read the real cron.job_run_details rows. They run for the child photo pair too where
+// 20261207000000_carenest_child_photo_cleanup.sql is applied.
+
+// Every cleanup job of this stack, the child photo pair included when it exists.
+const CLEANUP_JOBS = "jobname like 'carenest-%photo-cleanup%'";
+
+function setAllCleanupJobsActive(active) {
+  psqlQuery(`select cron.alter_job(jobid, active := ${active ? "true" : "false"}) from cron.job where ${CLEANUP_JOBS}`);
+}
+
+// The local jobs run on their real schedules too (the sweeps fail there: no secrets). Forget
+// those runs, so a check only judges the runs its test made.
+function forgetCleanupRuns() {
+  psqlQuery(`delete from cron.job_run_details where jobid in (select jobid from cron.job where ${CLEANUP_JOBS})`);
+}
+
+function cronJob(jobname) {
+  const [jobid, schedule] = psqlQuery(`select jobid || '|' || schedule from cron.job where jobname = '${jobname}'`).split("|");
+  assert.match(jobid, /^\d+$/);
+  assert.match(schedule, /^[0-9* ]+$/);
+  return { jobid, schedule };
+}
+
+// Runs a paused cron job through pg_cron (a 1 second schedule until a run has finished), then
+// restores its schedule, still paused. Returns its latest finished run. `standby` names a paused
+// job to keep active meanwhile on a schedule that never fires (February 31): a check job fails
+// while its sweep job is paused, and its sweep must not run on its real schedule here.
+async function runCronJobOnce(jobname, { standby } = {}) {
+  const { jobid, schedule } = cronJob(jobname);
+  const other = standby && cronJob(standby);
+  const lastRun = psqlQuery(`select coalesce(max(runid), 0) from cron.job_run_details where jobid = ${jobid}`);
+  const finished = "status in ('succeeded', 'failed')";
+  try {
+    if (other) psqlQuery(`select cron.alter_job(${other.jobid}, schedule := '0 0 31 2 *', active := true)`);
+    psqlQuery(`select cron.alter_job(${jobid}, schedule := '1 seconds', active := true)`);
+    await waitFor(
+      () => psqlQuery(`select count(*) from cron.job_run_details where jobid = ${jobid} and runid > ${lastRun} and ${finished}`) !== "0",
+      20000,
+    );
+  } finally {
+    psqlQuery(`select cron.alter_job(${jobid}, schedule := '${schedule}', active := false)`);
+    if (other) psqlQuery(`select cron.alter_job(${other.jobid}, schedule := '${other.schedule}', active := false)`);
+  }
+  // A second run may have started before the pause took effect; let it finish.
+  await waitFor(() => psqlQuery(`select count(*) from cron.job_run_details where jobid = ${jobid} and not (${finished})`) === "0", 20000);
+  return JSON.parse(psqlQuery(`select row_to_json(d) from (select runid, status, return_message from cron.job_run_details
+                                where jobid = ${jobid} order by runid desc limit 1) d`));
+}
+
+const sweepPairs = [
+  {
+    name: "photos",
+    sweepJob: "carenest-photo-cleanup",
+    checkJob: "carenest-photo-cleanup-check",
+    check: "public.check_photo_sweep()",
+    tables: ["public.photo_sweep_requests", "public.photo_sweep_failures"],
+    notConfigured: "photo_cleanup_not_configured",
+    failed: "photo_cleanup_failed",
+  },
+  {
+    name: "child photos",
+    sweepJob: "carenest-child-photo-cleanup",
+    checkJob: "carenest-child-photo-cleanup-check",
+    check: "public.check_child_photo_sweep()",
+    tables: ["public.child_photo_sweep_requests", "public.child_photo_sweep_failures"],
+    notConfigured: "child_photo_cleanup_not_configured",
+    failed: "child_photo_cleanup_failed",
+  },
+];
+
+for (const pair of sweepPairs) {
+  test(`the ${pair.name} check job fails while the sweep's latest run failed, and passes once a newer run succeeds`, async (t) => {
+    if (!psqlAvailable()) {
+      t.skip("psql is not on PATH; this test needs a direct database connection");
+      return;
+    }
+    if (psqlQuery(`select to_regprocedure('${pair.check}') is null`) === "t") {
+      t.skip(`${pair.check} does not exist here (20261207000000_carenest_child_photo_cleanup.sql is not applied)`);
+      return;
+    }
+    const secretNames = "('carenest_project_url', 'carenest_photo_cleanup_key')";
+    if (psqlQuery(`select count(*) from vault.secrets where name in ${secretNames}`) !== "0") {
+      t.skip("this stack has photo cleanup secrets configured; the test would replace them");
+      return;
+    }
+    const [requests, failures] = pair.tables;
+    const jobs = () => localSql(`select jobname, schedule, command, active from cron.job where ${CLEANUP_JOBS} order by jobname`);
+    const check = () => psqlQuery(`select ${pair.check}`);
+    // The check with the sweep job active, in a transaction that is rolled back, so pg_cron never
+    // sees the job active (it would run on its real schedule).
+    const checkWhileActive = () =>
+      psqlQuery(`begin;
+                 select cron.alter_job(jobid, active := true) from cron.job where jobname = '${pair.sweepJob}';
+                 select ${pair.check};
+                 rollback;`);
+    const pairRuns = `jobid in (select jobid from cron.job where jobname in ('${pair.sweepJob}', '${pair.checkJob}'))`;
+    // The time is in the database's time zone (UTC on Supabase); accept any offset.
+    const at = "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d[+-]\\d\\d(:?\\d\\d)?";
+    const runFailed = (runid) => new RegExp(`${pair.failed}: sweep run failed: ${pair.notConfigured} \\(run ${runid} at ${at}\\)`);
+    // The check job runs through pg_cron with its sweep job active (on a schedule that never fires).
+    const runCheckJob = () => runCronJobOnce(pair.checkJob, { standby: pair.sweepJob });
+    const gateway = `http://supabase_kong_${process.env.SUPABASE_PROJECT_ID ?? "carenest"}:8000`;
+    assert.match(gateway, /^http:\/\/[a-z0-9_-]+:8000$/);
+    assert.match(serviceKey, /^[A-Za-z0-9._-]+$/);
+
+    // Same schedules, commands and grants as before (create or replace kept them).
+    const jobsBefore = jobs();
+    assert.equal(psqlQuery(`select proacl::text from pg_proc where oid = to_regprocedure('${pair.check}')`), "{postgres=X/postgres}");
+
+    setAllCleanupJobsActive(false);
+    forgetCleanupRuns();
+    try {
+      // A fresh deploy: no run yet, so nothing to judge.
+      check();
+      checkWhileActive();
+
+      // 0. A check job that is active while its sweep job is missing (unscheduled) or paused
+      //    fails. Both paused, or both unscheduled (then nothing runs), stays quiet. Each case
+      //    runs in a transaction that is rolled back.
+      const checkAfter = (sql) => psqlQuery(`begin; ${sql}; select ${pair.check}; rollback;`).split("\n").pop();
+      const activate = (job) => `select cron.alter_job(jobid, active := true) from cron.job where jobname = '${job}'`;
+      const unschedule = (job) => `select cron.unschedule('${job}')`;
+      const sweepGone = new RegExp(`${pair.failed}: sweep job ${pair.sweepJob} is missing or paused while its check is active`);
+      assert.throws(() => checkAfter(`${activate(pair.checkJob)}; ${unschedule(pair.sweepJob)}`), sweepGone, "sweep unscheduled, check active");
+      assert.throws(() => checkAfter(activate(pair.checkJob)), sweepGone, "sweep paused, check active");
+      check(); // both paused
+      checkAfter(`${activate(pair.checkJob)}; ${activate(pair.sweepJob)}`); // both active
+      // Both unscheduled: no job is left to run the check, and run by hand it passes.
+      const bothGone = `${unschedule(pair.sweepJob)}; ${unschedule(pair.checkJob)}`;
+      assert.equal(
+        psqlQuery(`begin; ${bothGone};
+                   select count(*) from cron.job where jobname in ('${pair.sweepJob}', '${pair.checkJob}'); rollback;`).split("\n").pop(),
+        "0",
+      );
+      checkAfter(bothGone);
+
+      // 1. Not configured: the sweep run fails before it queues any request, and the check fails
+      //    with the sweep's own error, also when pg_cron runs it (as postgres, as in production).
+      const failedRun = await runCronJobOnce(pair.sweepJob);
+      assert.equal(failedRun.status, "failed");
+      assert.match(failedRun.return_message, new RegExp(`^ERROR:  ${pair.notConfigured}\\n`));
+      assert.equal(psqlQuery(`select count(*) from ${requests}`), "0", "nothing was queued, so no response to judge");
+      assert.throws(check, runFailed(failedRun.runid));
+      const failedCheck = await runCheckJob();
+      assert.equal(failedCheck.status, "failed", "the check job fails loudly");
+      assert.match(failedCheck.return_message, runFailed(failedRun.runid));
+
+      // 2. Configured: a newer successful run clears the older failure.
+      psqlQuery(`select vault.create_secret('${gateway}', 'carenest_project_url');
+                 select vault.create_secret('${serviceKey}', 'carenest_photo_cleanup_key');`);
+      const okRun = await runCronJobOnce(pair.sweepJob);
+      assert.equal(okRun.status, "succeeded", okRun.return_message);
+      // Any delete it queued has its answer (200) before the check judges it.
+      await waitFor(
+        () =>
+          psqlQuery(`select count(*) from ${requests} q
+                      where not exists (select 1 from net._http_response r where r.id = q.request_id and r.created >= q.created_at)`) === "0",
+        10000,
+      );
+      check();
+      const okCheck = await runCheckJob();
+      assert.equal(okCheck.status, "succeeded", okCheck.return_message);
+
+      // 3. A newer failure fails the check again: the latest finished run decides.
+      psqlQuery(`delete from vault.secrets where name in ${secretNames}`);
+      const failedAgain = await runCronJobOnce(pair.sweepJob);
+      assert.equal(failedAgain.status, "failed");
+      assert.throws(check, runFailed(failedAgain.runid));
+
+      // 4. Runs over 2 hours old do not count. An active sweep that finished no run in 2 hours
+      //    fails the check, naming its last run; a paused one does not.
+      const ageRuns = () =>
+        psqlQuery(`update cron.job_run_details set start_time = start_time - interval '3 hours',
+                          end_time = end_time - interval '3 hours' where ${pairRuns}`);
+      ageRuns();
+      check();
+      assert.throws(checkWhileActive, new RegExp(`${pair.failed}: sweep has not finished a run since ${at}`));
+
+      // 5. A sweep that never finished a run, while its check job has run for over 2 hours. While
+      //    the check job is younger than that, it passes (the grace of a fresh deploy).
+      forgetCleanupRuns();
+      assert.equal((await runCheckJob()).status, "succeeded", "no sweep run yet: nothing to judge");
+      checkWhileActive();
+      ageRuns();
+      assert.throws(checkWhileActive, new RegExp(`${pair.failed}: sweep has not finished a run since it was scheduled`));
+      check();
+    } finally {
+      psqlQuery(`delete from vault.secrets where name in ${secretNames}`);
+      psqlQuery(`delete from ${requests}; delete from ${failures};`);
+      forgetCleanupRuns();
+      // Back to the schedules and states from before, even if a step stopped mid-run.
+      for (const job of jobsBefore) {
+        assert.match(job.schedule, /^[0-9* ]+$/);
+        psqlQuery(`select cron.alter_job(jobid, schedule := '${job.schedule}', active := ${job.active ? "true" : "false"})
+                     from cron.job where jobname = '${job.jobname}'`);
+      }
+    }
+    assert.deepEqual(jobs(), jobsBefore, "every cleanup job is back on its schedule, active");
+  });
+}

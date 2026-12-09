@@ -1,0 +1,62 @@
+// The family's photo settings (Family info, parents only; 20261210000000_carenest_photo_settings.sql):
+//   * Photo check-in (households.moment_prompts): once a shift's prompt time (visits.moment_at)
+//     has passed, the sitter's Home shows a gentle card inviting a few photos. No time limit.
+//   * Allow photos (households.photos_allowed): when off, sitters can't take or share photos of
+//     the children in CareNest. The database refuses their uploads; the pages hide every photo
+//     button and say why (PHOTOS_OFF_TEXT).
+// Both are on unless a parent turned them off. Pure helpers with no DOM: tests/photo-check-in.test.mjs
+// requires this file under Node. Load it before js/family-data.js and js/shift-data.js.
+(function (root) {
+  const PHOTOS_OFF_TEXT = "Photos are turned off for this family.";
+
+  // A households row (or the demo store's settings) -> { momentPrompts, photosAllowed }. Anything
+  // but an explicit false is on, so a row read before the migration (no columns) keeps both on.
+  function fromRow(row) {
+    return {
+      momentPrompts: !(row && (row.moment_prompts === false || row.momentPrompts === false)),
+      photosAllowed: !(row && (row.photos_allowed === false || row.photosAllowed === false)),
+    };
+  }
+
+  function firstName(name) {
+    const text = String(name == null ? "" : name).trim();
+    return text ? text.split(/\s+/)[0] : "";
+  }
+
+  // "Jack", "Jack and Kylie", "Ava, Ben and Cal". Blank names are skipped.
+  function joinNames(names) {
+    const list = (Array.isArray(names) ? names : [])
+      .map((n) => String(n == null ? "" : n).trim())
+      .filter(Boolean);
+    if (list.length <= 1) return list[0] || "";
+    return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  }
+
+  // The check-in card's words, with first names filled in:
+  // "Mary would be grateful to receive a few photos of your day with Jack and Kylie and welcomes
+  // you to share them here." Without a parent's name it reads "The family ...", and without
+  // children's names it leaves out "with ...".
+  function checkInText(parentName, childNames) {
+    const who = firstName(parentName) || "The family";
+    const kids = joinNames((Array.isArray(childNames) ? childNames : []).map(firstName));
+    return `${who} would be grateful to receive a few photos of your day${kids ? ` with ${kids}` : ""} and welcomes you to share them here.`;
+  }
+
+  // Is the check-in card due for this shift? state is the shift state (js/shift-data.js): active,
+  // visit.momentAt (epoch ms), moment (the shift's check-in photo, if shared), momentPrompts and
+  // photosAllowed. Returns { state: "none" | "off" | "posted" | "waiting" | "due", momentAt }.
+  // There is no deadline: once due it stays due until a photo is shared, the sitter dismisses it,
+  // or the shift ends.
+  function promptStatus(state, now) {
+    if (!state || !state.active || !state.visit) return { state: "none" };
+    if (state.momentPrompts === false || state.photosAllowed === false) return { state: "off" };
+    if (state.moment) return { state: "posted" };
+    const momentAt = state.visit.momentAt;
+    if (!Number.isFinite(momentAt) || now < momentAt) return { state: "waiting", momentAt };
+    return { state: "due", momentAt };
+  }
+
+  const api = { PHOTOS_OFF_TEXT, fromRow, firstName, joinNames, checkInText, promptStatus };
+  if (root) root.CareNestPhotoSettings = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : null);

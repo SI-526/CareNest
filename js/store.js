@@ -9,8 +9,8 @@
     const auth = window.CareNestAuth;
     return auth ? auth.storeKey : "carenest:demo:v1";
   }
-  const MOMENT_WINDOW_MS = 2 * 60 * 1000;
   const listeners = new Set();
+  const PHOTOS_OFF_TEXT = "Photos are turned off for this family.";
 
   class StoreError extends Error {
     constructor(code, message) {
@@ -23,7 +23,17 @@
     // reads/saves/insights are keyed by message id; each value is shaped like a future row
     // (message_reads, saved_photos, photo_insights).
     // logs mirror care_logs rows (append-only; SI-28).
-    return { completions: {}, messages: [], shift: null, reads: {}, saves: {}, insights: {}, logs: [] };
+    // settings mirror households.moment_prompts / photos_allowed (Family info; both on).
+    return {
+      completions: {},
+      messages: [],
+      shift: null,
+      reads: {},
+      saves: {},
+      insights: {},
+      logs: [],
+      settings: { momentPrompts: true, photosAllowed: true },
+    };
   }
 
   // Demo data ("carenest:demo:*") lives in sessionStorage: it lasts while the tab is open and is
@@ -106,7 +116,7 @@
   }
 
   function newShift(now) {
-    // BeReal-style prompt lands at a random 1–5 minutes after the shift starts (demo timing).
+    // The photo check-in prompt lands at a random 1–5 minutes after the shift starts (demo timing).
     const delay = (60 + Math.floor(Math.random() * 241)) * 1000;
     return { id: newId(), startedAt: now, endedAt: null, momentAt: now + delay, events: [] };
   }
@@ -117,6 +127,13 @@
         "shift_ended",
         "This shift has ended. Photos can't be added after a shift."
       );
+    }
+  }
+
+  // Demo mirror of the database's photos_off refusal (Allow photos off in Family info).
+  function requirePhotosAllowed(state) {
+    if (state.settings && state.settings.photosAllowed === false) {
+      throw new StoreError("photos_off", PHOTOS_OFF_TEXT);
     }
   }
 
@@ -132,8 +149,24 @@
 
   const api = {
     StoreError,
-    MOMENT_WINDOW_MS,
     isPhotoDataUrl,
+
+    // The family's photo settings (demo mirror of households.moment_prompts / photos_allowed):
+    // { momentPrompts, photosAllowed }, both on unless the demo parent turned one off.
+    getPhotoSettings() {
+      const settings = read().settings || {};
+      return { momentPrompts: settings.momentPrompts !== false, photosAllowed: settings.photosAllowed !== false };
+    },
+
+    setPhotoSettings(values) {
+      const state = read();
+      const next = Object.assign({}, api.getPhotoSettings(), state.settings);
+      if (values && typeof values.momentPrompts === "boolean") next.momentPrompts = values.momentPrompts;
+      if (values && typeof values.photosAllowed === "boolean") next.photosAllowed = values.photosAllowed;
+      state.settings = next;
+      write(state);
+      return api.getPhotoSettings();
+    },
 
     subscribe(fn) {
       listeners.add(fn);
@@ -212,6 +245,7 @@
     completeTask({ taskId, photoDataUrl, note, tag }) {
       const state = read();
       requireActiveShift(state);
+      requirePhotosAllowed(state);
       if (!isPhotoDataUrl(photoDataUrl)) throw new Error("A photo is required.");
       const sentAt = Date.now();
       const completion = {
@@ -299,24 +333,12 @@
     },
 
 
-    // Moment = BeReal-style prompt. Pending while the shift is active, the prompt time
-    // has passed, and nothing has been posted for this shift yet.
-    getMomentStatus(now = Date.now()) {
-      const state = read();
-      const shift = state.shift;
-      if (!shift || shift.endedAt) return { state: "none" };
-      const posted = state.messages.some(
-        (m) => m.kind === "moment" && m.shiftId === shift.id
-      );
-      if (posted) return { state: "posted" };
-      if (now < shift.momentAt) return { state: "waiting", momentAt: shift.momentAt };
-      const deadline = shift.momentAt + MOMENT_WINDOW_MS;
-      return { state: "due", momentAt: shift.momentAt, deadline, late: now > deadline };
-    },
-
+    // The photo check-in photo (a "moment"): one per shift, any time after the prompt while the
+    // shift is open. Whether the card shows is js/photo-settings.js promptStatus().
     postMoment({ photoDataUrl, body }) {
       const state = read();
       requireActiveShift(state);
+      requirePhotosAllowed(state);
       if (!isPhotoDataUrl(photoDataUrl)) throw new Error("A photo is required.");
       const sentAt = Date.now();
       const message = {
@@ -325,7 +347,6 @@
         body: String(body || "").trim(),
         photo: photoDataUrl,
         shiftId: state.shift.id,
-        late: sentAt > state.shift.momentAt + MOMENT_WINDOW_MS,
         sender: "sitter",
         sentAt,
       };
@@ -338,6 +359,7 @@
     postPhoto({ photoDataUrl, body }) {
       const state = read();
       requireActiveShift(state);
+      requirePhotosAllowed(state);
       if (!isPhotoDataUrl(photoDataUrl)) throw new Error("A photo is required.");
       const message = {
         id: newId(),
@@ -422,7 +444,10 @@
     },
 
     resetShift() {
+      // A new shift keeps the family's photo settings (they belong to the family, not the shift).
+      const settings = api.getPhotoSettings();
       const state = emptyState();
+      state.settings = settings;
       state.shift = newShift(Date.now());
       write(state);
     },
