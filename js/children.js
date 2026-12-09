@@ -354,6 +354,18 @@
     return text.length <= (maxLength || PHRASE_MAX) ? { text, plural: true } : fallback;
   }
 
+  // The empty photo album (gallery.html): "No photos yet. Capture a moment with Jack and Kylie!"
+  // Names come from childrenPhrase; when it can't name them (a child with no name yet, two
+  // first names the same, too long, no children) it says "your child" for one, else "your children".
+  function albumEmptyText(children) {
+    const list = children || [];
+    const named = list.length > 0 && list.every((child) => String((child && child.name) || "").trim());
+    const phrase = named ? childrenPhrase(list) : null;
+    const canName = phrase && (list.length === 1 || phrase.text !== "the children");
+    const who = canName ? phrase.text : list.length === 1 ? "your child" : "your children";
+    return `No photos yet. Capture a moment with ${who}!`;
+  }
+
   // "Maya's day", "Maya and Leo's day", "The children's day": the parent's Today heading.
   // "Today" when the family has no children yet (every child was removed).
   function dayHeading(children) {
@@ -421,6 +433,7 @@
     findChild,
     namesList,
     childrenPhrase,
+    albumEmptyText,
     dayHeading,
     photoFileLabel,
     emergencyText,
