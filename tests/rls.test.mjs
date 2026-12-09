@@ -158,8 +158,18 @@ const tables = [
 ];
 
 // Internal tables: RLS on, and no anon or authenticated privilege at all (only SECURITY DEFINER
-// functions use them). T3a: removed_photos. Issue #27: the photo sweep's bookkeeping.
-const internalTables = ["removed_photos", "photo_sweep_requests", "photo_sweep_failures"];
+// functions use them). T3a: removed_photos. Issue #27: the photo sweep's bookkeeping. Issue #93:
+// the child photo sweep's bookkeeping.
+const internalTables = [
+  "removed_photos",
+  "photo_sweep_requests",
+  "photo_sweep_failures",
+  "child_photo_sweep_requests",
+  "child_photo_sweep_failures",
+];
+
+// Issue #26: the account deletion upload freeze (20261208000000; tested in deletion-freeze.test.mjs).
+internalTables.push("household_deletions");
 
 const rpcs = [
   ["create_household", { household_name: "X", acknowledged: true }],
@@ -3082,6 +3092,10 @@ test("authenticated can execute only the pinned public functions; Realtime publi
       "create_invite(uuid,text)",
       "delete_my_account()",
       "end_visit(uuid)",
+      // Granted by 20261210000000_carenest_photo_settings.sql: the photos bucket's restrictive
+      // insert policy calls it ("Allow photos" off refuses sitters' uploads; photo-settings.test.mjs).
+      // Its helper photos_allowed_for(uuid) runs only inside security definer code and stays ungranted.
+      "family_allows_photo(text)",
       // Granted by 20261112000000_carenest_parent_profiles.sql: the only way members read a
       // parent's shared phone (security definer, is_member gate; see the "parent profiles" test).
       "household_parent_phones(uuid)",

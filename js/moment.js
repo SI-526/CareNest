@@ -1,6 +1,9 @@
-// BeReal-style "moment": at a time the database picked for this shift (visits.moment_at), prompt
-// the sitter to share a back-camera + front-camera photo within 2:00. The database decides
-// whether a post is late; the countdown here is only a guide.
+// Photo check-in (a "moment"): after a time the database picked for this shift (visits.moment_at),
+// the sitter's Home shows a gentle card: "Mary would be grateful to receive a few photos of your
+// day with Jack and Kylie and welcomes you to share them here." There is no time limit and no
+// countdown; the sitter can share a photo (back camera, then an optional selfie inset, or an
+// upload) or say "Not now". The card shows only while the family has Photo check-in and Allow
+// photos on (Family info; js/photo-settings.js promptStatus), and follows a parent's change live.
 // Waits for the shift backend (js/shift-data.js), which waits for the auth guard and family data.
 //
 // Upload fallback: a picked photo is refused if its own capture time (EXIF) is before the prompt,
@@ -137,16 +140,19 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   const data = window.CareNestData;
   const page = document.body.dataset.page;
   if (!shift || !store || !data || page !== "home") return;
-  if (document.body.dataset.role === "parent") return; // moments are the sitter's prompt
+  if (document.body.dataset.role === "parent") return; // the check-in is the sitter's card
   if (!document.createElement("dialog").showModal) return;
+  const settings = window.CareNestPhotoSettings;
+  if (!settings) return;
 
-  // Read live: js/family-data.js replaces the contacts when a parent's edits arrive (issue #11).
-  const parent = () => (data.parentName && data.parentName.split(/\s+/)[0]) || (data.contacts && data.contacts[0] && data.contacts[0].firstName) || "the parent";
+  // Read live: js/family-data.js replaces the contacts and children when a parent's edits arrive.
+  const parent = () => data.parentName || (data.contacts && data.contacts[0] && data.contacts[0].name) || "";
+  const childNames = () => (Array.isArray(data.children) ? data.children.map((c) => c && c.name) : []);
   const LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
   const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
-  // Timed moments are optional: the sitter can dismiss one, and this device remembers that for
-  // that moment (keyed by its prompt time, which is unique per shift). Storage can be blocked;
-  // then a dismissal lasts until the page reloads.
+  // The check-in is optional: "Not now" hides it, and this device remembers that for that shift's
+  // check-in (keyed by its prompt time, which is unique per shift). Storage can be blocked; then
+  // it lasts until the page reloads.
   const DISMISS_KEY = "carenest:moment-dismissed";
   let dismissedMemory = null;
   function dismissedFor() {
@@ -164,7 +170,6 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
       /* kept in memory only */
     }
   }
-  const headingText = () => `Time to share a moment with ${parent()}`;
   const CAMERA_ICON =
     '<svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>';
 
@@ -174,22 +179,20 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   banner.id = "moment-banner";
   banner.hidden = true;
   banner.setAttribute("aria-labelledby", "moment-heading");
-  // Same card as the album's "Share a moment" (Figma 2065:978), plus the countdown.
+  // Same card as the album's "Share a moment" (Figma 2065:978), with the family's invitation.
   banner.innerHTML = `
     <div class="share-card-head">
       <span class="share-card-icon" aria-hidden="true">${CAMERA_ICON}</span>
-      <h2 class="share-card-title" id="moment-heading"></h2>
+      <h2 class="share-card-title" id="moment-heading">Photo check-in</h2>
       <span class="share-card-optional">Optional</span>
     </div>
     <p class="share-card-copy" id="moment-copy"></p>
-    <p class="moment-timer" data-timer></p>
-    <div class="moment-progress" aria-hidden="true"><span data-bar></span></div>
-    <button type="button" class="primary-btn" data-open aria-describedby="moment-copy">Take Photo</button>
-    <button type="button" class="share-dismiss" data-dismiss>Dismiss</button>`;
+    <p class="share-card-copy moment-note">Photos appear in the family photo album and today’s Care Log.</p>
+    <button type="button" class="primary-btn" data-open aria-describedby="moment-copy">Share a photo</button>
+    <button type="button" class="share-dismiss" data-dismiss>Not now</button>`;
+  const copyText = () => settings.checkInText(parent(), childNames());
   function setBannerText() {
-    banner.querySelector("#moment-heading").textContent = headingText();
-    banner.querySelector("#moment-copy").textContent =
-      `Snap a quick photo so ${parent()} can see your time together. It appears in the family photo album and today’s Care Log. Not a good time? Dismiss it.`;
+    banner.querySelector("#moment-copy").textContent = copyText();
   }
   setBannerText();
 
@@ -216,7 +219,6 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
         <p data-error></p>
       </div>
       <p class="share-sub">Your photo will appear in the family photo album and the current session’s Care Log.</p>
-      <p class="moment-timer" data-timer></p>
       <p class="moment-step" data-step></p>
       <div class="moment-stage">
         <video class="share-preview" data-video autoplay playsinline muted hidden></video>
@@ -263,14 +265,8 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   let photoDataUrl = null;
   let photoFromUpload = false;
   let announcedFor = null;
-  let announced = new Set();
   let pickSeq = 0; // only the latest picked file may set the photo or the error
   let ticked = false; // first tick = page load: show an already-due banner at once, no fade
-
-  function formatLeft(ms) {
-    const s = Math.max(0, Math.ceil(ms / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  }
 
   function announce(text) {
     status.textContent = "";
@@ -289,37 +285,18 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     if (dialog.open && !shift.state.active) {
       showError(LOCKED_TEXT);
       postBtn.disabled = true;
+    } else if (dialog.open && shift.state.photosAllowed === false) {
+      // A parent turned Allow photos off while the share screen was open.
+      showError(settings.PHOTOS_OFF_TEXT);
+      postBtn.disabled = true;
     }
     if (!due) return;
 
-    const left = m.deadline - Date.now();
-    const timerText = m.late
-      ? "Time's up. You can still share, but it will be marked Late."
-      : `${formatLeft(left)} left`;
-    banner.querySelector("[data-timer]").textContent = timerText;
-    q("[data-timer]").textContent = timerText;
-    banner.classList.toggle("is-late", m.late);
-    const pct = Math.max(0, Math.min(100, (left / shift.MOMENT_WINDOW_MS) * 100));
-    banner.querySelector("[data-bar]").style.width = `${pct}%`;
-
-    // Polite announcements at a few checkpoints, not every second.
+    // One polite announcement when the card appears; no countdown, no reminders.
     if (announcedFor !== m.momentAt) {
       announcedFor = m.momentAt;
-      announced = new Set();
-      if (!m.late) announce(`Time to share a moment with ${parent()}! You have ${formatLeft(left)}.`);
-      announced.add("start");
+      announce(`Photo check-in. ${copyText()}`);
     }
-    const checkpoints = [
-      ["60", left <= 60000 && left > 50000, "1 minute left to share a moment."],
-      ["10", left <= 10000 && left > 0, "10 seconds left to share a moment."],
-      ["late", m.late, "Time's up. A moment shared now will be marked Late."],
-    ];
-    checkpoints.forEach(([key, hit, text]) => {
-      if (hit && !announced.has(key)) {
-        announced.add(key);
-        announce(text);
-      }
-    });
   }
 
   // uploadFailed: the share itself failed (Figma 2143:1891 "Upload failed"); otherwise a camera
@@ -352,7 +329,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
       review: "Looks good? Share it, or change the photo.",
       upload: "Camera isn't available. Upload a photo instead.",
     }[next];
-    postBtn.disabled = next !== "review" || !shift.state.active;
+    postBtn.disabled = next !== "review" || !shift.state.active || shift.state.photosAllowed === false;
   }
 
   function startCamera(facing) {
@@ -430,7 +407,7 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
   }
 
   function openDialog() {
-    if (!shift.state.active) return;
+    if (!shift.state.active || shift.state.photosAllowed === false) return;
     showError("");
     captionEl.value = "";
     postBtn.textContent = "Share";
@@ -465,12 +442,12 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     captionEl.value = "";
     captionEl.focus();
   });
-  // Dismiss: the moment is optional. It stays dismissed for this shift's moment on this device.
+  // Not now: the check-in is optional. It stays hidden for this shift's check-in on this device.
   banner.querySelector("[data-dismiss]").addEventListener("click", () => {
     const m = shift.getMomentStatus();
     if (m.momentAt) rememberDismissed(m.momentAt);
     banner.hidden = true;
-    announce("Moment dismissed. You can still share photos from the family photo album.");
+    announce("Photo check-in hidden. You can still share photos from the family photo album.");
     const main = document.querySelector("main, .app");
     if (main) {
       if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
@@ -517,17 +494,16 @@ if (typeof window !== "undefined") (window.CareNestShift ? window.CareNestShift.
     postBtn.textContent = "Sharing…";
     shift
       .postMoment({ dataUrl: photoDataUrl, body: captionEl.value })
-      .then((result) => {
+      .then(() => {
         dialog.close();
-        // "Late" comes from the database, not from this page's clock.
-        announce(`Moment shared${result.late ? " (marked Late)" : ""}. It's in the family photo album and today's Care Log.`);
+        announce("Photo shared. It's in the family photo album and today's Care Log. You can add more there.");
       })
       .catch((err) => {
         // Keep the photo and caption; the button becomes "Try again".
         const detail = shift.errorMessage(err);
         showError(detail && !/try again/i.test(detail) ? `${SHARE_FAILED} ${detail}` : SHARE_FAILED, true);
         postBtn.textContent = "Try again";
-        postBtn.disabled = !shift.state.active;
+        postBtn.disabled = !shift.state.active || shift.state.photosAllowed === false;
         dialog.querySelector(".moment-dialog-body").scrollTop = 0;
       });
   });

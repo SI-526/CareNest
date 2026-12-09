@@ -1,5 +1,7 @@
 // Authorization tests for child photos (round 2, PR 2 of 4): the `child-photos` Storage bucket,
-// its policies, and children.photo_path (supabase/migrations/20261206000000_carenest_child_photos.sql).
+// its policies, and children.photo_path (supabase/migrations/20261206000000_carenest_child_photos.sql),
+// plus issue #93 (20261207000000_carenest_child_photo_cleanup.sql): sitters read only the current
+// photo, and the hourly sweep of objects no child points at.
 // Runs against the LOCAL Supabase stack only, in the same style as photos.test.mjs:
 //
 //   cd tests && npm run db:reset && npm run test:rls
@@ -12,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
+import { createRequire } from "node:module";
 import { createClient } from "@supabase/supabase-js";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -31,10 +34,14 @@ function supabaseStatus() {
 }
 const status = JSON.parse(supabaseStatus());
 const apiUrl = status.API_URL;
+const dbUrl = status.DB_URL;
 const publicKey = status.PUBLISHABLE_KEY ?? status.ANON_KEY;
 const serviceKey = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY;
 if (!["127.0.0.1", "localhost"].includes(new URL(apiUrl).hostname)) {
   throw new Error(`Refusing to run against non-local Supabase at ${apiUrl}`);
+}
+if (dbUrl && !["127.0.0.1", "localhost"].includes(new URL(dbUrl).hostname)) {
+  throw new Error("Refusing to use a non-local database URL");
 }
 
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -80,6 +87,36 @@ function localSql(sql) {
   return Array.isArray(parsed) ? parsed : (parsed.rows ?? parsed.data ?? parsed.result);
 }
 
+// The sweep tests talk to the local database directly with psql (as photos.test.mjs does).
+function psqlAvailable() {
+  try {
+    execFileSync("psql", ["--version"], { stdio: "ignore" });
+    return Boolean(dbUrl);
+  } catch {
+    return false;
+  }
+}
+
+function psqlQuery(sql) {
+  return execFileSync("psql", [dbUrl, "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", sql], { encoding: "utf8" }).trim();
+}
+
+async function waitFor(condition, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    assert.ok(Date.now() < deadline, "timed out waiting");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+function assertPermissionDenied(result, message) {
+  assert.ok(result.error, message);
+  assert.ok(
+    result.error.code === "42501" || /permission denied/i.test(result.error.message),
+    `${message}: expected permission denied, got ${result.error.code} ${result.error.message}`,
+  );
+}
+
 const childPath = (householdId, childId) => `${householdId}/${childId}/${randomUUID()}.jpg`;
 
 function upload(user, path, body = TINY_JPEG, options = {}) {
@@ -96,6 +133,18 @@ async function uploadOk(user, householdId, childId) {
 async function exists(path) {
   const { data } = await admin.storage.from(BUCKET).download(path);
   return Boolean(data);
+}
+
+async function setPhoto(user, childId, path) {
+  const set = await user.client.from("children").update({ photo_path: path }).eq("id", childId).select("photo_path");
+  assert.ifError(set.error);
+  assert.deepEqual(set.data, [{ photo_path: path }]);
+}
+
+async function canList(user, path) {
+  const folder = path.split("/").slice(0, 2).join("/");
+  const { data } = await user.client.storage.from(BUCKET).list(folder, { limit: 100 });
+  return (data ?? []).some((f) => `${folder}/${f.name}` === path);
 }
 
 async function canDownload(user, path) {
@@ -263,6 +312,7 @@ test("photo_path must be this child's own path (CHECK)", async () => {
 test("a removed sitter loses read at once", async () => {
   const fam = await family("removed");
   const path = await uploadOk(fam.mom, fam.hh, fam.x);
+  await setPhoto(fam.mom, fam.x, path);
   assert.ok(await canDownload(fam.sitter, path));
   const gone = await fam.mom.client.from("household_members").delete().eq("household_id", fam.hh).eq("user_id", fam.sitter.id).select();
   assert.ifError(gone.error);
@@ -358,6 +408,9 @@ test("no signed upload URL, so the 10 per child cap holds", async () => {
 
 test("a sitter or another family cannot copy or move a child photo", async () => {
   const path = await uploadOk(A.mom, A.hh, A.x);
+  // The row points at it, so the sitter can read the source: only the INSERT policy refuses them.
+  await setPhoto(A.mom, A.x, path);
+  assert.ok(await canDownload(A.sitter, path), "the sitter can read the source");
   const attempts = [
     [A.sitter, childPath(A.hh, A.x), "sitter, same folder"],
     [A.sitter, childPath(A.hh, A.y), "sitter, sibling's folder"],
@@ -486,5 +539,210 @@ test("TUS resumable upload: refused for the family's sitter and another family's
   const done = await tusUpload(fam.mom, ok);
   assert.deepEqual([done.created, done.patched], [201, 204], `parent: stored (${done.body})`);
   assert.ok(await exists(ok), "the parent's TUS upload is there");
-  assert.ok(await canDownload(fam.sitter, ok), "and the family's sitter reads it");
+  await setPhoto(fam.mom, fam.x, ok);
+  assert.ok(await canDownload(fam.sitter, ok), "and the family's sitter reads it once it is the child's photo");
+});
+
+// Issue #93: "remove means removed". A replaced or removed photo whose Storage delete failed is
+// readable only by the family's parents, the app's next save deletes it, and the hourly sweep
+// deletes whatever is left.
+
+const age = (path, interval, bucket = BUCKET) =>
+  localSql(`update storage.objects set created_at = now() - interval '${interval}'
+             where bucket_id = '${bucket}' and name = '${path.replace(/'/g, "")}'`);
+
+test("a sitter reads only the child's current photo; parents read every object in the folder", async () => {
+  const fam = await family("current");
+  // Photo 1, then photo 2 whose save "failed" to delete photo 1.
+  const one = await uploadOk(fam.mom, fam.hh, fam.x);
+  await setPhoto(fam.mom, fam.x, one);
+  const two = await uploadOk(fam.mom, fam.hh, fam.x);
+  await setPhoto(fam.mom, fam.x, two);
+  const co = await addCoParent(fam, "current");
+
+  assert.ok(await canDownload(fam.sitter, two), "sitter: downloads the current photo");
+  assert.ok(await canList(fam.sitter, two), "sitter: lists the current photo");
+  assert.equal(await canDownload(fam.sitter, one), false, "sitter: the replaced photo does not download");
+  assert.equal(await canList(fam.sitter, one), false, "sitter: the replaced photo is not listed");
+  for (const parent of [fam.mom, co]) {
+    for (const path of [one, two]) {
+      assert.ok(await canDownload(parent, path), "a parent downloads every object in the folder");
+      assert.ok(await canList(parent, path), "a parent lists every object in the folder");
+    }
+  }
+  // A sibling's photo never set on the row: parents only.
+  const sibling = await uploadOk(fam.mom, fam.hh, fam.y);
+  assert.equal(await canDownload(fam.sitter, sibling), false);
+  assert.ok(await canDownload(fam.mom, sibling));
+  // The current photo still never gets a signed URL.
+  const signed = await fam.sitter.client.storage.from(BUCKET).createSignedUrl(two, 60);
+  assert.ok(signed.error || !signed.data?.signedUrl, "sign refused");
+
+  // Remove (photo_path null): the sitter loses the old object at once; the parent still lists it.
+  await setPhoto(fam.mom, fam.x, null);
+  assert.equal(await canDownload(fam.sitter, two), false, "sitter: the removed photo does not download");
+  assert.equal(await canList(fam.sitter, two), false, "sitter: the removed photo is not listed");
+  assert.ok(await canDownload(fam.mom, two), "the parent still reads it (to clean it up)");
+
+  // create or replace kept the function's grants: authenticated only.
+  const [grants] = localSql(`select has_function_privilege('authenticated', 'public.can_read_child_photo(text)', 'execute') as auth,
+                                    has_function_privilege('anon', 'public.can_read_child_photo(text)', 'execute') as anon`);
+  assert.deepEqual(grants, { auth: true, anon: false });
+});
+
+test("the app's save deletes stale objects in the child's folder and keeps the new photo and young uploads", async () => {
+  const fam = await family("selfheal");
+  const photos = createRequire(import.meta.url)("../js/child-photo.js");
+  const old = await uploadOk(fam.mom, fam.hh, fam.x);
+  await setPhoto(fam.mom, fam.x, old);
+  const leftover = await uploadOk(fam.mom, fam.hh, fam.x); // an earlier failed delete
+  age(leftover, "2 hours");
+  const inFlight = await uploadOk(fam.mom, fam.hh, fam.x); // another parent's upload, row not yet set
+  age(inFlight, "5 minutes");
+
+  globalThis.CareNestStore = { downscaleImageBlob: async () => TINY_JPEG };
+  try {
+    await photos.save({ client: fam.mom.client, householdId: fam.hh, child: { id: fam.x, photoPath: old }, change: TINY_JPEG });
+  } finally {
+    delete globalThis.CareNestStore;
+  }
+  const { data: row } = await admin.from("children").select("photo_path").eq("id", fam.x).single();
+  assert.ok(photos.isStoragePath(row.photo_path, fam.hh, fam.x));
+  const outcome = {
+    current: await exists(row.photo_path),
+    old: await exists(old),
+    leftover: await exists(leftover),
+    inFlight: await exists(inFlight),
+  };
+  assert.deepEqual(outcome, { current: true, old: false, leftover: false, inFlight: true });
+
+  // Remove: the photo goes; the young upload still stays (the server sweep takes it if unused).
+  await photos.save({ client: fam.mom.client, householdId: fam.hh, child: { id: fam.x, photoPath: row.photo_path }, change: "remove" });
+  assert.equal(await exists(row.photo_path), false);
+  assert.ok(await exists(inFlight));
+});
+
+// The sweep covers the whole child-photos bucket, so this stays the last test of this file
+// (test:rls runs files one at a time). Earlier tests' objects are under an hour old and stay.
+test("the child photo sweep deletes orphans over an hour old and only those, in its own bucket", async (t) => {
+  const fam = await family("sweep");
+  const current = await uploadOk(fam.mom, fam.hh, fam.x);
+  await setPhoto(fam.mom, fam.x, current);
+  age(current, "30 days"); // a child's current photo stays, however old
+  const oldOrphan = await uploadOk(fam.mom, fam.hh, fam.x); // a failed replace delete
+  age(oldOrphan, "61 minutes");
+  const youngOrphan = await uploadOk(fam.mom, fam.hh, fam.x); // under an hour: kept
+  age(youngOrphan, "50 minutes");
+  const goneChild = await uploadOk(fam.mom, fam.hh, fam.y); // child deleted, folder removal failed
+  assert.ifError((await fam.mom.client.from("children").delete().eq("id", fam.y)).error);
+  age(goneChild, "2 hours");
+  const oddName = `${fam.hh}/${fam.x}/notes.jpg`; // a name the app never makes
+  assert.ifError((await upload({ client: admin }, oddName)).error);
+  age(oddName, "2 hours");
+  // An old object in the photos bucket: never this sweep's business.
+  const photosObject = `${randomUUID()}/${randomUUID()}/${randomUUID()}.jpg`;
+  assert.ifError((await admin.storage.from("photos").upload(photosObject, TINY_JPEG, { contentType: "image/jpeg" })).error);
+  age(photosObject, "30 days", "photos");
+
+  try {
+    // The selector, as postgres.
+    const orphans = new Set(localSql("select o as name from public.child_photo_orphans() o").map((r) => r.name));
+    const selected = Object.fromEntries(
+      Object.entries({ current, oldOrphan, youngOrphan, goneChild, oddName, photosObject }).map(([k, p]) => [k, orphans.has(p)]),
+    );
+    assert.deepEqual(selected, { current: false, oldOrphan: true, youngOrphan: false, goneChild: true, oddName: true, photosObject: false });
+    const photoOrphans = new Set(localSql("select o as name from public.photo_orphans() o").map((r) => r.name));
+    assert.ok(photoOrphans.has(photosObject), "the photos sweep would take its own orphan");
+    for (const p of [oldOrphan, goneChild, oddName]) assert.equal(photoOrphans.has(p), false, "the photos sweep never selects a child photo");
+    const def = (fn) => localSql(`select pg_get_functiondef('${fn}'::regprocedure) as def`)[0].def;
+    assert.match(def("public.child_photo_orphans()"), /bucket_id = 'child-photos'/);
+    assert.doesNotMatch(def("public.child_photo_orphans()"), /'photos'/);
+    assert.match(def("public.sweep_orphan_child_photos()"), /\/storage\/v1\/object\/child-photos'/);
+    assert.doesNotMatch(def("public.sweep_orphan_child_photos()"), /object\/photos'|bucket_id = 'photos'/);
+
+    // Only postgres (pg_cron) runs them.
+    for (const fn of ["child_photo_orphans", "sweep_orphan_child_photos", "check_child_photo_sweep"]) {
+      assertPermissionDenied(await fam.mom.client.rpc(fn), `a parent cannot call ${fn}`);
+      assertPermissionDenied(await fam.sitter.client.rpc(fn), `a sitter cannot call ${fn}`);
+      assertPermissionDenied(await anon.rpc(fn), `anon cannot call ${fn}`);
+      const [priv] = localSql(`select has_function_privilege('anon', 'public.${fn}()', 'execute') as anon,
+                                      has_function_privilege('authenticated', 'public.${fn}()', 'execute') as auth,
+                                      has_function_privilege('service_role', 'public.${fn}()', 'execute') as service,
+                                      has_function_privilege('postgres', 'public.${fn}()', 'execute') as postgres`);
+      assert.deepEqual(priv, { anon: false, auth: false, service: false, postgres: true }, fn);
+    }
+    const jobs = localSql(`select jobname, schedule, command from cron.job where jobname like 'carenest-%photo-cleanup%' order by jobname`);
+    assert.deepEqual(jobs, [
+      { jobname: "carenest-child-photo-cleanup", schedule: "32 * * * *", command: "select public.sweep_orphan_child_photos()" },
+      { jobname: "carenest-child-photo-cleanup-check", schedule: "2 * * * *", command: "select public.check_child_photo_sweep()" },
+      { jobname: "carenest-photo-cleanup", schedule: "17 * * * *", command: "select public.sweep_orphan_photos()" },
+      { jobname: "carenest-photo-cleanup-check", schedule: "47 * * * *", command: "select public.check_photo_sweep()" },
+    ]);
+
+    // End to end through the Storage API, as photos.test.mjs does for the photos sweep.
+    if (!psqlAvailable()) {
+      t.skip("psql is not on PATH; the end-to-end sweep needs a direct database connection");
+      return;
+    }
+    const secretNames = "('carenest_project_url', 'carenest_photo_cleanup_key')";
+    if (psqlQuery(`select count(*) from vault.secrets where name in ${secretNames}`) !== "0") {
+      t.skip("this stack has photo cleanup secrets configured; the test would replace them");
+      return;
+    }
+    assert.throws(() => psqlQuery("select public.sweep_orphan_child_photos()"), /child_photo_cleanup_not_configured/);
+    const gateway = `http://supabase_kong_${process.env.SUPABASE_PROJECT_ID ?? "carenest"}:8000`;
+    assert.match(gateway, /^http:\/\/[a-z0-9_-]+:8000$/);
+    assert.match(serviceKey, /^[A-Za-z0-9._-]+$/);
+    const sweep = () => psqlQuery("select public.sweep_orphan_child_photos()");
+    const response = async (id) => {
+      assert.match(id, /^\d+$/);
+      await waitFor(() => psqlQuery(`select count(*) from net._http_response where id = ${id}`) === "1");
+      return psqlQuery(`select coalesce(status_code::text, error_msg) from net._http_response where id = ${id}`);
+    };
+    const jobsActive = (active) =>
+      psqlQuery(`select cron.alter_job(jobid, active := ${active}) from cron.job where jobname like 'carenest-%photo-cleanup%'`);
+    jobsActive(false);
+    // The checks may also judge the cron jobs' own runs (#107); forget the real ones so only this test's count.
+    psqlQuery("delete from cron.job_run_details where jobid in (select jobid from cron.job where jobname like 'carenest-%photo-cleanup%')");
+    try {
+      psqlQuery(`select vault.create_secret('${gateway}', 'carenest_project_url');
+                 select vault.create_secret('sb_secret_revoked', 'carenest_photo_cleanup_key');`);
+      // A wrong key: Storage refuses, the sweep still succeeds, the check job fails loudly.
+      const rejected = sweep();
+      const status = await response(rejected);
+      assert.ok(/^\d+$/.test(status) && !/^2/.test(status), `the wrong key is refused (${status})`);
+      assert.throws(() => psqlQuery("select public.check_child_photo_sweep()"), new RegExp(`child_photo_cleanup_failed: request ${rejected}: ${status}`));
+      psqlQuery("select public.check_photo_sweep()"); // the photos sweep's check is not affected
+
+      // The right key: the refused paths back off, then go once their retry time has come.
+      psqlQuery(`select vault.update_secret(id, '${serviceKey}') from vault.secrets where name = 'carenest_photo_cleanup_key'`);
+      assert.equal(sweep(), "", "the refused paths back off, nothing else to send");
+      assert.equal(psqlQuery("select count(*) from public.child_photo_sweep_requests"), "0", "the refused request is settled");
+      assert.ok(Number(psqlQuery("select count(*) from public.child_photo_sweep_failures")) >= 3);
+      psqlQuery("update public.child_photo_sweep_failures set retry_at = now() - interval '1 second'");
+      for (let pass = 0; pass < 5; pass++) {
+        const id = sweep();
+        if (!id) break;
+        assert.equal(await response(id), "200");
+      }
+      psqlQuery("select public.check_child_photo_sweep()"); // passes after successful runs
+      assert.equal(psqlQuery("select count(*) from public.child_photo_sweep_requests"), "0");
+      assert.equal(psqlQuery("select count(*) from public.child_photo_sweep_failures"), "0");
+      assert.equal(psqlQuery("select count(*) from public.photo_sweep_requests"), "0", "the photos sweep's bookkeeping is untouched");
+    } finally {
+      psqlQuery(`delete from vault.secrets where name in ${secretNames}`);
+      psqlQuery("delete from public.child_photo_sweep_requests; delete from public.child_photo_sweep_failures;");
+      jobsActive(true);
+    }
+
+    const outcome = {};
+    for (const [k, p] of Object.entries({ current, oldOrphan, youngOrphan, goneChild, oddName })) outcome[k] = await exists(p);
+    const { data: photosLeft } = await admin.storage.from("photos").download(photosObject);
+    outcome.photosObject = Boolean(photosLeft);
+    assert.deepEqual(outcome, { current: true, oldOrphan: false, youngOrphan: true, goneChild: false, oddName: false, photosObject: true });
+    assert.ok(await canDownload(fam.sitter, current), "the current photo still downloads for the sitter");
+  } finally {
+    await admin.storage.from("photos").remove([photosObject]);
+    await admin.storage.from(BUCKET).remove([oddName]);
+  }
 });

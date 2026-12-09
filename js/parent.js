@@ -370,7 +370,6 @@
         item.photoRemovedByName,
         item.tag,
         item.body,
-        item.late,
         item.afterReopen,
         item.createdAt,
         item.senderName,
@@ -393,9 +392,10 @@
 
     function bodyHtml(item, state) {
       const id = escapeHtml(item.id);
+      // A check-in photo has no time limit, so it is never shown as late (20261210000000).
       const kicker =
         item.kind === "moment"
-          ? `Live moment${item.late ? ` <span class="late-badge">Late</span>` : ""}`
+          ? "Photo check-in"
           : `<img src="assets/check.svg" alt="" width="16" height="16" /> Task completed`;
       const newBadge = state.isNew ? `<span class="new-badge">New</span>` : "";
       const reopenBadge = item.afterReopen ? `<span class="reopen-badge">Added after reopen</span>` : "";
