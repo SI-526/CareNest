@@ -1,8 +1,10 @@
 // CareNestPageCache: what the last page in this tab already fetched, so the next page can draw at
 // once and refresh in the background (stale-while-revalidate).
 //
-// Two kinds of entry, both in sessionStorage only (this tab, gone when it closes; never
-// localStorage), and neither holds a token (supabase-js keeps its own session):
+// Two kinds of entry, both in sessionStorage only (this tab; never localStorage), and neither
+// holds a token (supabase-js keeps its own session). Closing the tab drops them, but the
+// browser's tab restore and tab duplication carry them over; they stay keyed to the signed-in
+// user and are dropped on read when another account is signed in:
 //   carenest:cache:v1:roster:<user id>              the household_members rows js/auth.js read
 //   carenest:cache:v1:<user id>:<household id>      the family rows js/family-data.js read
 // There is one roster and one family snapshot per tab: saving a family snapshot drops any other.
@@ -20,6 +22,10 @@
   // Nielsen's 0.1s / 1s response-time limits: under about half a second a page that fills in
   // reads as a quick load, so no "Loading…" layer flashes up and away.
   const LOADING_DELAY_MS = 500;
+  // The background sign-in check: each attempt gets this long (a stalled server counts as
+  // unreachable), and an unreachable server gets this many attempts before the error screen.
+  const CONFIRM_TIMEOUT_MS = 8000;
+  const CONFIRM_ATTEMPTS = 2;
 
   function rosterKey(userId) {
     return `${BASE}${ROSTER}:${userId}`;
@@ -146,6 +152,59 @@
     return elapsedMs >= LOADING_DELAY_MS;
   }
 
+  // ---- the background sign-in check (js/auth.js confirmInBackground) ----
+
+  // Whether the context the server confirmed is the one the cached page drew: same person, same
+  // role, same active family. Anything missing is a change, never a match.
+  function sameContext(cached, fresh) {
+    if (!cached || !fresh || !cached.user || !fresh.user || !cached.user.id) return false;
+    const familyOf = (ctx) => (ctx.household && ctx.household.id) || null;
+    return (
+      fresh.user.id === cached.user.id &&
+      (fresh.role || null) === (cached.role || null) &&
+      familyOf(fresh) === familyOf(cached)
+    );
+  }
+
+  // One attempt's outcome. result is { context } when loadContext() settled (null context: signed
+  // out, revoked or deleted, 401/403/404) or { failed: true } for a network error, 5xx, 429, a
+  // roster error or a timeout.
+  //   "same"         the cached page is right
+  //   "changed"      another role or family, or removed from the family
+  //   "revoked"      no longer signed in
+  //   "unreachable"  the server could not say
+  function classifyConfirmation(cached, result) {
+    if (!result || result.failed || !("context" in result)) return "unreachable";
+    if (!result.context) return "revoked";
+    return sameContext(cached, result.context) ? "same" : "changed";
+  }
+
+  // What to do with an outcome on the given attempt (1-based). An unreachable server gets one
+  // retry, then the "We couldn't reach CareNest" screen, as a page without a cache shows: cached
+  // family data is never kept on screen for someone the server has not confirmed.
+  function confirmAction(outcome, attempt) {
+    if (outcome === "same") return "keep";
+    if (outcome === "changed") return "reload";
+    if (outcome === "revoked") return "signin";
+    if (outcome === "unreachable" && attempt < CONFIRM_ATTEMPTS) return "retry";
+    return "fatal";
+  }
+
+  // promise, or a rejection once ms pass without it settling.
+  function withTimeout(promise, ms) {
+    let timer;
+    const timeout = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  }
+
+  // A page with no update listeners (Profile, parts of Schedule) cannot redraw itself, so when the
+  // first refresh after drawing from the cache finds changed rows, it reloads: once per page load.
+  function shouldReloadStale({ changed, initial, listenerCount, alreadyReloaded }) {
+    return Boolean(changed && initial && listenerCount === 0 && !alreadyReloaded);
+  }
+
   // Browser storage for this tab, or null where it is unavailable (private mode, blocked).
   function tabStorage() {
     try {
@@ -167,6 +226,13 @@
     readSnapshot,
     clearAll,
     shouldShowLoading,
+    CONFIRM_TIMEOUT_MS,
+    CONFIRM_ATTEMPTS,
+    sameContext,
+    classifyConfirmation,
+    confirmAction,
+    withTimeout,
+    shouldReloadStale,
     tabStorage,
     // Clears this tab's cache (sign-out, account deletion, family change). Safe without storage.
     forget() {

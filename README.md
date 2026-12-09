@@ -339,12 +339,19 @@ signed-in or signed-out from the session supabase-js stored on the device (`getS
 network), draws from the cache at once, then checks in the background: `getUser()` with a fresh
 roster, and a fresh read of the family's rows. A revoked or deleted account is sent to sign-in;
 a changed role or family, or removal from the family, reloads the page and routes as usual;
-changed rows re-render the page. The first page in a new tab has nothing cached and loads as
-before, with the "Loading…" layer only if loading takes over half a second. The cache is gone
-when the tab closes and is cleared on sign-out, account deletion, switching family, accepting
-an invite, and creating a family space (`CareNestFamilies.remember` / `forgetAll`), and when it
-belongs to another account. It changes only what is drawn first: Row Level Security still
-decides what each request returns.
+changed rows re-render the page (a page with no update listeners, such as Profile, reloads once
+instead). If the server cannot be reached (network error, 5xx, 429, or no answer within 8
+seconds), the check retries once; if that fails too, the cache is cleared and the page shows
+"We couldn't reach CareNest", as the first page in a tab does. The first page in a new tab has
+nothing cached and loads as before, with the "Loading…" layer only if loading takes over half a
+second. Closing the tab drops the cache, but the browser's tab restore and tab duplication carry
+it over; it stays tied to the same signed-in person and is dropped on read when another account
+is signed in. It is cleared on sign-out (in this tab or another), account deletion, switching
+family, accepting an invite, and creating a family space (`CareNestFamilies.remember` /
+`forgetAll`). It changes only what is drawn first. Row Level Security still decides what each
+request returns: a removed member or a deleted account gets nothing new, but a revoked session's
+access token stays valid until it expires, so for that case it is the background check that
+sends the person away.
 
 Security headers (CSP with Google Identity Services' documented sources, `frame-ancestors
 'none'`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`) are set for every route in

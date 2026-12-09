@@ -536,6 +536,18 @@
   }
 
   const listeners = new Set();
+
+  // Set just before this page reloads itself for stale rows (watch() below), and read and cleared
+  // as the next load starts, so that load never reloads again. Outside the carenest:cache: prefix,
+  // which js/page-cache.js prunes; it holds only a path.
+  const STALE_RELOAD_KEY = "carenest:stale-reload";
+  let staleReloaded = false;
+  try {
+    staleReloaded = sessionStorage.getItem(STALE_RELOAD_KEY) === window.location.pathname;
+    sessionStorage.removeItem(STALE_RELOAD_KEY);
+  } catch (e) {
+    staleReloaded = true; // no storage, no guard: never reload
+  }
   function subscribe(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
@@ -557,7 +569,8 @@
     let channelPlanId;
     let timer = null;
 
-    async function reload() {
+    // initial: the first refresh after drawing from this tab's cache.
+    async function reload(initial) {
       let changed;
       try {
         changed = await refresh(ctx);
@@ -567,6 +580,20 @@
         return;
       }
       if (!changed) return;
+      // A page with no listeners (Profile, parts of Schedule) cannot redraw the changed rows, so
+      // reload it once; the flag stops a reload loop if the rows keep coming back changed.
+      if (
+        pageCache &&
+        pageCache.shouldReloadStale({ changed, initial, listenerCount: listeners.size, alreadyReloaded: staleReloaded })
+      ) {
+        try {
+          sessionStorage.setItem(STALE_RELOAD_KEY, window.location.pathname);
+        } catch (e) {
+          return; // without the flag a reload could loop: keep the page as it is
+        }
+        window.location.reload();
+        return;
+      }
       // Re-listens only when the plan changed, so the SUBSCRIBED reload below cannot loop.
       if (data.planId !== channelPlanId) listen();
       listeners.forEach((fn) => {
@@ -580,7 +607,7 @@
 
     function scheduleReload() {
       clearTimeout(timer);
-      timer = setTimeout(reload, 250);
+      timer = setTimeout(() => reload(false), 250);
     }
 
     const onDelete = (payload) => {
@@ -618,7 +645,7 @@
     }
 
     listen();
-    if (fromCache) reload();
+    if (fromCache) reload(true);
     // Changes made while the tab slept or was offline arrive with no event.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") scheduleReload();

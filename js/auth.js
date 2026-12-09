@@ -409,30 +409,44 @@
   // The check loadContext() makes before every page, run after a cached page is already showing.
   // A revoked or deleted account goes to sign-in, with this tab's cache cleared. A changed role,
   // active family, or a removal from the family clears the cache and reloads, and the reload
-  // routes from the fresh roster the way the first page in a tab does. A network failure keeps
-  // the page as it is, like a failed background refresh of the family data.
+  // routes from the fresh roster the way the first page in a tab does. A server that cannot be
+  // reached (network error, 5xx, 429, a roster error, or no answer within
+  // CareNestPageCache.CONFIRM_TIMEOUT_MS) gets one retry; after that the cache is cleared and the
+  // page shows "We couldn't reach CareNest", as the first page in a tab does. Cached family data
+  // never stays up for someone the server has not confirmed. The decisions are pure functions in
+  // js/page-cache.js (classifyConfirmation, confirmAction), unit-tested.
   async function confirmInBackground(cached) {
-    let fresh;
-    try {
-      fresh = await loadContext();
-    } catch (e) {
-      console.warn("CareNest: background sign-in check failed", e);
-      return;
-    }
-    if (!fresh) {
-      storeKey = null; // js/store.js now refuses writes
-      if (pageCache) pageCache.forget();
-      if (!endingSession) window.location.replace("signin.html");
-      return;
-    }
-    const same =
-      fresh.user.id === cached.user.id &&
-      fresh.role === cached.role &&
-      (fresh.household && fresh.household.id) === (cached.household && cached.household.id);
-    if (!same) {
-      if (pageCache) pageCache.forget();
-      window.location.reload();
-      return;
+    let fresh = null;
+    for (let attempt = 1; ; attempt += 1) {
+      let result;
+      try {
+        result = { context: await pageCache.withTimeout(loadContext(), pageCache.CONFIRM_TIMEOUT_MS) };
+      } catch (e) {
+        console.warn(`CareNest: background sign-in check failed (attempt ${attempt})`, e);
+        result = { failed: true };
+      }
+      if (endingSession) return; // this tab's own sign-out/delete redirects itself
+      const action = pageCache.confirmAction(pageCache.classifyConfirmation(cached, result), attempt);
+      if (action === "retry") continue;
+      if (action === "signin") {
+        storeKey = null; // js/store.js now refuses writes
+        pageCache.forget();
+        window.location.replace("signin.html");
+        return;
+      }
+      if (action === "reload") {
+        pageCache.forget();
+        window.location.reload();
+        return;
+      }
+      if (action === "fatal") {
+        storeKey = null;
+        pageCache.forget();
+        showFatal("We couldn't reach CareNest. Check your connection and try again.");
+        return;
+      }
+      fresh = result.context; // "keep"
+      break;
     }
     // Same person, role and family: keep the cached context's roster in step (names, members).
     cached.user = fresh.user;
@@ -449,6 +463,8 @@
       const userId = session && session.user ? session.user.id : null;
       if (event !== "SIGNED_OUT" && userId === loadedUserId) return;
       storeKey = null; // js/store.js now refuses writes
+      // Signed out (here or in another tab) or another account: this tab's cache is not theirs.
+      if (pageCache) pageCache.forget();
       if (endingSession) return; // this tab's own sign-out/delete redirects itself
       // Navigate outside the auth callback so supabase-js finishes its own bookkeeping first.
       setTimeout(() => {
