@@ -65,7 +65,7 @@
 
   // ---------------------------------------------------------------- age
 
-  // Months from a free-text age label (households.child_age_label): "Age 3", "8 months",
+  // Months from a free-text age label (children.age_label): "Age 3", "8 months",
   // "18 mo", "1 year", "2.5 yrs", "1 year 6 months", "newborn". A number with no unit is years
   // ("Age 3"). Returns null when the label says nothing we can read.
   const UNIT_MONTHS = { y: 12, m: 1, w: 12 / 52, d: 12 / 365 };
@@ -97,6 +97,35 @@
     if (months === null) return ["meal", "bottle", "care"];
     if (months < BABY_UNDER_MONTHS) return ["bottle", "meal", "care"];
     return ["meal", "care"];
+  }
+
+  // The age label a Care Log entry's form goes by (SI-45): the child the entry is about, even when
+  // that child's age does not read (then the default order applies; a sibling's age never stands in
+  // for a known child). With no child given, the family's youngest child whose age reads. "" when
+  // there is none. Children are data.children objects ({ age }).
+  function entryAgeLabel(child, children) {
+    if (child) return String(child.age || "");
+    let youngest = null;
+    let youngestMonths = Infinity;
+    (children || []).forEach((kid) => {
+      const months = parseAgeMonths(kid && kid.age);
+      if (months !== null && months < youngestMonths) {
+        youngest = kid;
+        youngestMonths = months;
+      }
+    });
+    return youngest ? String(youngest.age) : "";
+  }
+
+  // The Intake Type choices in the order that fits the child (the Care Log form's Feeding chips):
+  // Figma's order, Bottle / Formula first, for a baby under 2 or an age that does not read; from 2,
+  // Full Meal, Snack, then Bottle / Formula. All three always stay, so an entry saved as Bottle /
+  // Formula can still be edited and a toddler's bottle can still be logged.
+  function intakeTypesFor(ageLabel) {
+    const months = parseAgeMonths(ageLabel);
+    if (months === null || months < BABY_UNDER_MONTHS) return INTAKE_TYPES.slice();
+    const byId = (id) => INTAKE_TYPES.find((t) => t.id === id);
+    return [byId("full_meal"), byId("snack"), byId("bottle_formula")];
   }
 
   // ---------------------------------------------------------------- validation
@@ -746,6 +775,8 @@
     initialsOf,
     parseAgeMonths,
     categoriesFor,
+    entryAgeLabel,
+    intakeTypesFor,
     validate,
     timeline,
     logsFor,

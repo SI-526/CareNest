@@ -249,3 +249,39 @@ test("allergySummary: the meal tag's words and tone", () => {
   assert.equal(kids.allergySummary([{ food: [{ name: "Nuts", severity: "Severe" }, { name: "Gluten", severity: "Severe" }] }]).label, "2 Severe allergies");
   assert.equal(kids.allergySummary([{ food: [{ name: "Corn", severity: "" }] }]).tone, "neutral");
 });
+
+test("childrenPhrase: one child as before, several named together, else the children", () => {
+  const kid = (name) => ({ name });
+  assert.deepEqual(kids.childrenPhrase([kid("Maya Lopez")]), { text: "Maya", plural: false });
+  assert.deepEqual(kids.childrenPhrase([kid("")]), { text: "Child", plural: false }, "one unnamed child keeps today's wording");
+  assert.deepEqual(kids.childrenPhrase([kid("Maya Lopez"), kid("Leo Lopez")]), { text: "Maya and Leo", plural: true });
+  assert.deepEqual(kids.childrenPhrase([kid("Maya"), kid("Leo"), kid("Sam")]), { text: "Maya, Leo, and Sam", plural: true });
+  const fallback = { text: "the children", plural: true };
+  assert.deepEqual(kids.childrenPhrase([]), fallback, "no children yet");
+  assert.deepEqual(kids.childrenPhrase(undefined), fallback);
+  assert.deepEqual(kids.childrenPhrase([kid("Maya"), kid("  ")]), fallback, "a child with no name yet");
+  assert.deepEqual(kids.childrenPhrase([kid("Sam A"), kid("sam B")]), fallback, "two first names the same");
+  assert.deepEqual(kids.childrenPhrase([kid("Maximiliana"), kid("Bartholomew"), kid("Constantine")]), fallback, "too long");
+  assert.deepEqual(kids.childrenPhrase([kid("Maximiliana"), kid("Bartholomew")], 40), { text: "Maximiliana and Bartholomew", plural: true });
+});
+
+test("dayHeading: the parent's Today heading names every child", () => {
+  assert.equal(kids.dayHeading([{ name: "Jack Thomas" }]), "Jack's day");
+  assert.equal(kids.dayHeading([{ name: "Jack Thomas" }, { name: "Kylie Thomas" }]), "Jack and Kylie's day");
+  assert.equal(kids.dayHeading([{ name: "Maya" }, { name: "Leo" }, { name: "Sam" }]), "Maya, Leo, and Sam's day");
+  assert.equal(kids.dayHeading([{ name: "Maya" }, { name: "" }]), "The children's day");
+  assert.equal(kids.dayHeading([]), "The children's day");
+});
+
+test("photoFileLabel: short and safe for a file name", () => {
+  assert.equal(kids.photoFileLabel([{ name: "Jack Thomas" }], "Thomas family"), "jack", "one child: the first name, as before");
+  assert.equal(kids.photoFileLabel([{ name: "Zoë" }], ""), "zoe", "accents folded");
+  assert.equal(kids.photoFileLabel([{ name: "Jack" }, { name: "Kylie" }], "Thomas family"), "thomas");
+  assert.equal(kids.photoFileLabel([{ name: "Jack" }, { name: "Kylie" }], "The O'Brien-Smith Family"), "o-brien-smith");
+  assert.equal(kids.photoFileLabel([{ name: "Maya" }, { name: "Leo" }], ""), "maya-leo", "no family name: every first name");
+  assert.equal(kids.photoFileLabel([{ name: "Maya" }, { name: "" }], "  "), "maya");
+  assert.equal(kids.photoFileLabel([{ name: "Wolfeschlegelsteinhausenbergerdorff" }], ""), "wolfeschlegelsteinhausen");
+  assert.equal(kids.photoFileLabel([{ name: "Ana" }, { name: "Bo" }], "A very long family name that goes on"), "a-very-long-family-name");
+  assert.equal(kids.photoFileLabel([{ name: "小明" }], ""), "family", "nothing usable left");
+  assert.equal(kids.photoFileLabel([], ""), "family");
+});

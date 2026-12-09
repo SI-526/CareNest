@@ -285,7 +285,7 @@
     const householdId = ctx.household.id;
     const [household, children, contacts, careItems, plans, appointments, scheduleRequests, parentPhones] = await Promise.all([
       // Re-read so a renamed family space shows live (the auth context's copy is from sign-in).
-      client.from("households").select("id, name, child_name, child_age_label, home_address").eq("id", householdId).maybeSingle(),
+      client.from("households").select("id, name, home_address").eq("id", householdId).maybeSingle(),
       client
         .from("children")
         .select("id, name, age_label, stage_label, pinned_note, position, created_at, photo_path")
