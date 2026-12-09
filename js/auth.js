@@ -211,7 +211,7 @@
       // RLS returns the rosters of every family space the caller belongs to.
       client
         .from("household_members")
-        .select("household_id, user_id, role, email, display_name, households(id, name, child_name, child_age_label)")
+        .select("household_id, user_id, role, email, display_name, households(id, name)")
         .order("created_at", { ascending: true }),
     ]);
 
@@ -271,13 +271,11 @@
     return ctx.role ? HOME[ctx.role] : "onboarding.html";
   }
 
-  // Replaces the sample names in js/data.js with real ones where that is trivial. Schedule,
-  // care info, contacts, and photos stay sample data until T2c/T3 move them to Supabase.
+  // Replaces the sample people's names in js/data.js with real ones. The children (and
+  // data.child) come from the children table, through js/family-data.js.
   function fillNames(ctx) {
     const data = window.CareNestData;
     if (!data || !ctx.household) return;
-    if (ctx.household.child_name) data.child.name = ctx.household.child_name;
-    if (ctx.household.child_age_label) data.child.age = ctx.household.child_age_label;
     const sitter =
       ctx.role === "caretaker" ? ctx.membership : ctx.members.find((m) => m.role === "caretaker");
     if (sitter) data.babysitter.name = firstName(sitter);
@@ -608,6 +606,35 @@
     return go("signin.html");
   }
 
+  // While the account is being deleted, the page's links wait too (the Profile list's Manage
+  // household and Profile management rows, the nav, Privacy and Terms): leaving mid-way stops the
+  // deletion part done. Each link gets aria-disabled and leaves the tab order, CSS stops pointer
+  // clicks (a[data-held]), and a capturing listener stops any click or Enter that still gets
+  // through. Returns the function that puts every link back as it was.
+  function holdLinks() {
+    const links = Array.from(document.querySelectorAll("a[href]")).filter((link) => !link.hasAttribute("data-held"));
+    const saved = links.map((link) => [link, link.getAttribute("aria-disabled"), link.getAttribute("tabindex")]);
+    links.forEach((link) => {
+      link.setAttribute("data-held", "");
+      link.setAttribute("aria-disabled", "true");
+      link.setAttribute("tabindex", "-1");
+    });
+    const block = (event) => {
+      const link = event.target && event.target.closest ? event.target.closest("a[data-held]") : null;
+      if (link) event.preventDefault();
+    };
+    document.addEventListener("click", block, true);
+    const restore = (link, name, value) => (value === null ? link.removeAttribute(name) : link.setAttribute(name, value));
+    return () => {
+      document.removeEventListener("click", block, true);
+      saved.forEach(([link, ariaDisabled, tabindex]) => {
+        link.removeAttribute("data-held");
+        restore(link, "aria-disabled", ariaDisabled);
+        restore(link, "tabindex", tabindex);
+      });
+    };
+  }
+
   async function deleteAccount(ctx, panel) {
     const memberships = ctx.memberships || [];
     const consequence = families.deleteConsequence(memberships);
@@ -621,9 +648,19 @@
     const errorEl = panel && panel.querySelector("[data-account-error]");
     const button = panel && panel.querySelector("[data-delete-account]");
     const label = button ? button.textContent : "";
-    // Sign out and family switching wait too, so they can't race the deletion.
-    const others = panel ? panel.querySelectorAll("[data-sign-out], [data-switch-family]") : [];
+    // Sign out and family switching wait too, so they can't race the deletion: the panel's
+    // buttons and the family bar at the top of the page (mountFamilyBar), whose change would
+    // leave the page after the photos are removed but before the account is. Only controls that
+    // were enabled are re-enabled afterwards.
+    const others = Array.from(document.querySelectorAll("[data-sign-out], [data-switch-family], #family-bar-select")).filter((control) => !control.disabled);
     others.forEach((control) => (control.disabled = true));
+    const releaseLinks = holdLinks();
+    // Back, a reload, or a typed address would stop the deletion part done: the browser asks first.
+    const stay = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", stay);
     if (button) {
       button.disabled = true;
       button.textContent = "Deleting…";
@@ -660,6 +697,7 @@
       }
       // The account no longer exists, so only the local session needs clearing.
       await client.auth.signOut({ scope: "local" }).catch(() => {});
+      window.removeEventListener("beforeunload", stay);
       window.location.replace("signin.html?deleted=1");
     } catch (e) {
       // A thrown network error (not an { error } result): the account is kept, say so.
@@ -670,10 +708,14 @@
     } finally {
       if (!deleted) {
         endingSession = false;
+        window.removeEventListener("beforeunload", stay);
         others.forEach((control) => (control.disabled = false));
+        releaseLinks();
         if (button) {
           button.disabled = false;
           button.textContent = label;
+          // Back on the button that failed, so a keyboard or screen reader user can retry.
+          button.focus();
         }
       }
     }

@@ -65,7 +65,7 @@
 
   // ---------------------------------------------------------------- age
 
-  // Months from a free-text age label (households.child_age_label): "Age 3", "8 months",
+  // Months from a free-text age label (children.age_label): "Age 3", "8 months",
   // "18 mo", "1 year", "2.5 yrs", "1 year 6 months", "newborn". A number with no unit is years
   // ("Age 3"). Returns null when the label says nothing we can read.
   const UNIT_MONTHS = { y: 12, m: 1, w: 12 / 52, d: 12 / 365 };

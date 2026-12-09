@@ -460,7 +460,7 @@
       const [household, children, contacts, careItems, plans] = await Promise.all([
         client
           .from("households")
-          .select("child_name, child_age_label, home_address, moment_prompts, photos_allowed")
+          .select("home_address, moment_prompts, photos_allowed")
           .eq("id", householdId)
           .single(),
         client

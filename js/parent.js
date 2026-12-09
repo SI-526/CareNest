@@ -15,7 +15,11 @@
     const { escapeHtml, announce, formatTime, shortTime } = ui;
     // Read live: js/family-data.js replaces these when a parent's edits arrive (issue #11).
     const sitterName = () => data.babysitter.name;
-    const childFirst = () => data.child.name.split(" ")[0];
+    // Every child in the family, named together (SI-45): "Jack", "Jack and Kylie", or "the
+    // children" when the names would not read well (js/children.js childrenPhrase).
+    const kids = window.CareNestChildren;
+    const familyChildren = () => (data.children || []).filter((child) => child && child.id);
+    const whoToday = () => kids.childrenPhrase(familyChildren());
     const parentContact = () => (data.contacts && data.contacts[0]) || {};
     const SEEN_AFTER_MS = 1500;
 
@@ -200,7 +204,7 @@
         if (link.dataset.nav === current) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       });
-      const heading = view === "album" ? "Album" : `${childFirst()}'s day`;
+      const heading = view === "album" ? "Album" : kids.dayHeading(familyChildren());
       document.body.classList.toggle("parent-album", view === "album");
       title.textContent = heading;
       document.title = `CareNest · ${heading}`;
@@ -275,7 +279,7 @@
         else detail.textContent = "You'll see it here as soon as the shift starts.";
       } else {
         titleEl.textContent =
-          phase === "ended" ? "The shift has ended" : `${st.visit.startedByName} is with ${childFirst()}`;
+          phase === "ended" ? "The shift has ended" : `${st.visit.startedByName} is with ${whoToday().text}`;
         detail.textContent = historyLine(st);
       }
 
@@ -454,7 +458,7 @@
       const pad = (n) => String(n).padStart(2, "0");
       const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
       const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
-      return `carenest-${slug(childFirst())}-${slug(item.title)}-${date}.${ext}`;
+      return `carenest-${kids.photoFileLabel(familyChildren(), data.familyName)}-${slug(item.title)}-${date}.${ext}`;
     }
 
     // An entry the list re-rendered away (a removed photo leaves the album) reports in the
@@ -775,7 +779,11 @@
           return;
         }
         run(
-          () => shift.setConceptFlag(newest.id, `${childFirst()} seems a little tired in this photo.`),
+          () => {
+            const who = whoToday();
+            const name = who.text.charAt(0).toUpperCase() + who.text.slice(1);
+            return shift.setConceptFlag(newest.id, `${name} ${who.plural ? "seem" : "seems"} a little tired in this photo.`);
+          },
           () => announce(`Concept alert added to ${newest.title}. Not real analysis.`)
         )();
       });

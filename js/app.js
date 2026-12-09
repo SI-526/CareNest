@@ -347,7 +347,11 @@
     const client = ctx.client;
     const householdId = ctx.household.id;
 
+    // Loads can overlap (a change, a join, a tab return): only the newest one may render, so a
+    // slower earlier response never overwrites a newer one.
+    let notesSeq = 0;
     async function load() {
+      const seq = ++notesSeq;
       const dates = sessionDates();
       try {
         const { data: rows, error } = await client
@@ -356,6 +360,7 @@
           .eq("household_id", householdId)
           .in("note_date", dates)
           .order("created_at", { ascending: true });
+        if (seq !== notesSeq) return;
         if (error) throw error;
         render(
           (rows || []).map((r) => ({
@@ -370,6 +375,7 @@
           dates
         );
       } catch (error) {
+        if (seq !== notesSeq) return;
         console.warn("CareNest: day notes failed to load", error);
         showError();
       }
@@ -394,7 +400,13 @@
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "day_notes" }, (payload) => {
         if (payload.old && shownIds.has(payload.old.id)) scheduleReload();
       })
-      .subscribe();
+      // SUBSCRIBED comes on the first join and again on every rejoin after a dropped connection.
+      // Notes changed before a join (between the load() above and the first join, or while the
+      // socket was down) arrive with no event, so every join reloads, as js/family-data.js does.
+      // Debounced, and load()'s notesSeq drops an older result.
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") scheduleReload();
+      });
     // A shift starting or ending, or the clock passing local midnight, can change the dates.
     shift.subscribe(() => {
       if (sessionDates().join(",") !== shownDates) scheduleReload();

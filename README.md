@@ -20,7 +20,10 @@ session: signed out goes to `signin.html`, no family space goes to `onboarding.h
 home is `parent.html`, a sitter's is `index.html`, and a page for the other role redirects to the
 right one. The Profile tab (`profile.html`, both roles, Figma 316:2252 / 316:2360) shows the signed-in account: name and
 role (with no name or phone yet, the chick mascot on a teal circle and "Your profile"), Personal information (the sign-in email address and the phone number), Account settings, then a "Family spaces" switcher
-(only with more than one family), Log out, Delete my account and data (with a confirmation), and Privacy / Terms. Account
+(only with more than one family), Log out, Delete my account and data (with a confirmation), and Privacy / Terms. While the
+account is being deleted, Log out, both family switchers (the "Family spaces" buttons and the "Family space" bar at the top)
+and every link on the page (the nav, Account settings, Privacy and Terms) wait, with disabled buttons greyed out, and the
+browser asks before leaving the page; they come back, with focus on Delete, if the deletion fails. Account
 settings has Profile management (a parent goes to `account.html`; a sitter opens their public profile form and Parent preview),
 Manage household (parents only: Family info, `manage.html`, which links on to People and invites, `people.html`, whose Back arrow returns to Family info), and
 Notifications. Notifications, for both roles, explains that CareNest shows alerts in the app while it is open and sends no
@@ -252,11 +255,12 @@ fallback), chosen over a `vercel.json` redirect because it also works with the l
 messages, task proofs, and moments are rows of it. Parents can no longer reply under a photo (no
 sitter screen showed replies once Messages was gone); replies written before stay under their
 photo in the parent's Today feed, read-only.
-The shift (start, end, reopen, history), task check-offs with photo proofs, moments, photo messages, and care logs are in Supabase (`js/shift-data.js`: Postgres, the private `photos` Storage bucket, and Realtime) for both roles; `?demo=1` keeps them in this browser (`js/store.js`). The parent's Today page (`parent.html`) has the sitter Home's card set in the same order (the Figma file has no parent Home frame): the welcome row, today's shift status (not started / active / reopened / ended) with its history and End / Reopen shift, Emergency Contacts with the same closed "If something goes wrong" fold, What's important today, Today's Schedule (the same read-only list as the sitter's Home), and the Checklist (the same to-dos as the Schedule tab, `js/checklist-tasks.js`). After those, Care log and Photos are folding sections, closed when the page opens, whose summary line gives a count ("2 tasks done, 5 details"; "4 photos, 1 new" in bold while any is unseen). Photos is a live feed of the shift's proofs and check-in photos ("Photo check-in", "Added after reopen", "Photo removed by <name>", earlier replies (read-only), "New" until seen via `message_reads`; a photo counts as seen after it has been on screen, so not while Photos is folded). New photos (proofs, moments, and the sitter's photo messages) and shift events raise an in-app banner and a polite live announcement (no push notifications); View opens the Photos fold and scrolls to a new feed photo, or opens the Gallery when only photo messages are new (they stay out of the Today feed). Save photo uses the Web Share API with files on touch devices, otherwise a JPEG download, and adds it to the parent's saved photos (`parent.html#album`, `photo_saves`). The parent nav has five tabs like the sitter's (Home, Schedule, Care Log, Children, Profile; Figma); there is no Album tab, so saved photos are reached from the Care Log's "View photo album" and then "Your saved photos" in the family album, with Care Log as the current tab. Remove photo calls `remove_photo` and then deletes the object from Storage. The concept alert (`concept_flags`) and "Bring moment forward" (`trigger_moment_now`) are demo controls shown only on localhost; the concept alert is labelled "Concept — not real analysis". The Gallery (`gallery.html`, both roles; parents at `gallery.html?as=parent`) shows every photo of the family's shifts, oldest first with the newest at the bottom, under a heading per shift date, each labelled Task update, Shared moment, or Photo check-in, with a filter (native radios styled as chips); removed photos are skipped. The sitter's "+" (Add a photo) opens the phone's camera or library (`<input type="file" accept="image/*">`), then a dialog with the preview and an optional caption, and sends a photo message; it is disabled with the reason when the shift isn't open, and
-replaced by "Photos are turned off for this family." when a parent turned Allow photos off. A shift takes up to 20 photo messages; past that the sitter sees "Photo limit reached for this shift." Parents get "Remove photo" on each photo. On `manage.html`, "Remove from schedule" archives a task (`archived_at`, stamped by the database); past shifts keep it.
+The shift (start, end, reopen, history), task check-offs with photo proofs, moments, photo messages, and care logs are in Supabase (`js/shift-data.js`: Postgres, the private `photos` Storage bucket, and Realtime) for both roles; `?demo=1` keeps them in this browser (`js/store.js`). The parent's Today page (`parent.html`) has the sitter Home's card set in the same order (the Figma file has no parent Home frame). Its heading and the active shift line name every child: "Jack's day" and "Ana is with Jack" with one child, "Jack and Kylie's day" with two, "Maya, Leo, and Sam" with three, and "The children's day" when a child has no name yet, two share a first name, or the names would run past 32 characters (`js/children.js` `childrenPhrase` and `dayHeading`). A saved photo's file name starts with the child's first name with one child and the family's name with several (`photoFileLabel`). The cards are: the welcome row, today's shift status (not started / active / reopened / ended) with its history and End / Reopen shift, Emergency Contacts with the same closed "If something goes wrong" fold, What's important today, Today's Schedule (the same read-only list as the sitter's Home), and the Checklist (the same to-dos as the Schedule tab, `js/checklist-tasks.js`). After those, Care log and Photos are folding sections, closed when the page opens, whose summary line gives a count ("2 tasks done, 5 details"; "4 photos, 1 new" in bold while any is unseen). Photos is a live feed of the shift's proofs and check-in photos ("Photo check-in", "Added after reopen", "Photo removed by <name>", earlier replies (read-only), "New" until seen via `message_reads`; a photo counts as seen after it has been on screen, so not while Photos is folded). New photos (proofs, moments, and the sitter's photo messages) and shift events raise an in-app banner and a polite live announcement (no push notifications); View opens the Photos fold and scrolls to a new feed photo, or opens the Gallery when only photo messages are new (they stay out of the Today feed). Save photo uses the Web Share API with files on touch devices, otherwise a JPEG download, and adds it to the parent's saved photos (`parent.html#album`, `photo_saves`). The parent nav has five tabs like the sitter's (Home, Schedule, Care Log, Children, Profile; Figma); there is no Album tab, so saved photos are reached from the Care Log's "View photo album" and then "Your saved photos" in the family album, with Care Log as the current tab. Remove photo calls `remove_photo` and then deletes the object from Storage. The concept alert (`concept_flags`) and "Bring moment forward" (`trigger_moment_now`) are demo controls shown only on localhost; the concept alert is labelled "Concept — not real analysis". The Gallery (`gallery.html`, both roles; parents at `gallery.html?as=parent`) shows every photo of the family's shifts, oldest first with the newest at the bottom, under a heading per shift date, each labelled Task update, Shared moment, or Photo check-in, with a filter (native radios styled as chips); removed photos are skipped. The sitter's "+" (Add a photo) opens the phone's camera or library (`<input type="file" accept="image/*">`), then a dialog with the preview and an optional caption, and sends a photo message; it is disabled with the reason when the shift isn't open, and replaced by "Photos are turned off for this family." when a parent turned Allow photos off. A shift takes up to 20 photo messages; past that the sitter sees "Photo limit reached for this shift." Parents get "Remove photo" on each photo. On `manage.html`, "Remove from schedule" archives a task (`archived_at`, stamped by the database); past shifts keep it.
 Parents book and edit sessions on the Schedule tab (`schedule.html`) in Schedule Details. Times
 are picked with hour, minute (5-minute steps), and AM/PM selects, which phones show as scroll
-wheels; a new activity starts at the session's start time. An end time earlier than the start
+wheels; a new session opens with the start and end time of the family's most recent session
+(the latest date, then the latest start that day), or 3:00 PM to 7:00 PM when there is none yet,
+and a new activity starts at the session's start time. An end time earlier than the start
 means the session ends the next day (SI-80): 7:00 PM to 1:00 AM is listed on the day it starts as
 "7:00pm – 1:00am (next day)", and the dialog shows its length under the pickers ("6 hours, ends
 1:00am the next day"). An end equal to the start is refused, so a session is always under 24
@@ -283,7 +287,8 @@ for everyone in the family.
 Outside demo mode the bundled sample family is discarded before anything renders, so a
 signed-in person never sees sample content; an empty family shows "No information provided".
 A parent's edits (schedule, care info, contacts, children) reach every open page of the
-family within a second or two, without a reload (Realtime; refetched on return to the tab too).
+family within a second or two, without a reload (Realtime; refetched on return to the tab, and
+when a dropped Realtime connection comes back, for family data, the shift, and today's notes).
 
 ### Demo for user testing
 
@@ -422,7 +427,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 
 | Table | Holds | Who can write |
 | --- | --- | --- |
-| `households` | Family space name, optional home address, the photo settings `moment_prompts` (Photo check-in) and `photos_allowed` (Allow photos), both default true, and the old single-child columns `child_name` and `child_age_label` (transitional: only tabs still open on the pre-SI-45 client write these) | Created by `create_household`, which also creates the first child; parents edit the name, the child columns, the home address, and the photo settings. Only current members read the address and the settings |
+| `households` | Family space name, optional home address, the photo settings `moment_prompts` (Photo check-in) and `photos_allowed` (Allow photos), both default true, and the old single-child columns `child_name` and `child_age_label` (transitional: the app no longer reads or writes them; only tabs still open on the pre-SI-45 client write these) | Created by `create_household`, which also creates the first child; parents edit the name, the child columns, the home address, and the photo settings. Only current members read the address and the settings |
 | `children` | One row per child: name, age label, stage label, pinned note, order | Members read; parents add, edit, and delete. Reads, adds, and edits use column grants (delete is table-level): a child's household, id, and creation time are fixed, so a child never moves to another family space |
 | `household_members` | Parent and caretaker roles. An account is a parent of at most one family space (a partial unique index) and a sitter in any number, including while a parent elsewhere | Added only by RPCs; parents remove caretakers |
 | `invites` | Email-bound invites (token hash, 7-day expiry) | Created by `create_invite`; parents revoke |
@@ -487,8 +492,11 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   name (it shows more restrictions, never fewer), and an allergy it saves goes to whichever child
   is first, so reordering children in Family info changes which one. The
   check `care_items_per_child_has_child` (validated by `20261106000100`) makes a child required
-  for food, preferences, and instructions. Once no old tab can be open, a later migration drops
-  the two triggers, then `ensure_first_child`, then the household child columns, in that order.
+  for food, preferences, and instructions. Since SI-526/CareNest#48 the client neither selects nor
+  writes `households.child_name` or `child_age_label` anywhere (sign-in roster, family loader,
+  Family info, onboarding, demo writes); every child's name and age come from `children`. Once no
+  old tab can be open, a later migration drops the two triggers, then `ensure_first_child`, then
+  the household child columns, in that order.
 - **Several families (SI-45).** `20261105000000_carenest_several_families.sql` lets a sitter
   join more than one family space by invite; `create_household` still refuses anyone already in a
   family space. RLS was already per family, so someone in two families reads both. The app shows
@@ -782,7 +790,12 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   fails every hour with `photo_cleanup_not_configured` unless you add those secrets.
 - Schedule requests (SI-50): a sitter's "Request Schedule" on `schedule.html` saves a
   `schedule_requests` row; the family's parents see it on their schedule page and on `parent.html`
-  (live, Realtime) and can dismiss it. Adding a schedule (appointment) for that date clears it
+  (live, Realtime) and can dismiss it. Both notices name the sitter by the display name on their
+  sitter profile (the name they chose to show parents, read through `household_sitter_profiles()`),
+  else by their name in the family, else "Your sitter" (`js/request-name.js`). `sitter_profiles`
+  is not published to Realtime, so a sitter who renames their profile shows under the new name on
+  the parent's next family refresh (any family change, a return to the tab, a reconnect, or a
+  reload), not at once. Adding a schedule (appointment) for that date clears it
   automatically. Only caretakers can ask, only parents can dismiss, nobody can ask in someone
   else's name. A request can be for yesterday (UTC) up to a year ahead, and not for a day that
   already has a session. In-app only: no email or push notification is sent.
