@@ -96,7 +96,29 @@
   const LONG_SESSION_MINUTES = 12 * 60;
   const isLongSession = (start, end) => sessionLength(start, end) > LONG_SESSION_MINUTES;
 
-  const api = { dateKey, parseDate, addDays, clockMinutes, endsNextDay, sessionLength, formatLength, sessionSpan, sessionsOverlap, isUnderWay, continuingSessions, LONG_SESSION_MINUTES, isLongSession };
+  // The hours a new session starts with in Schedule Details: those of the family's most recent
+  // session (the latest date, then the latest start that day), as "HH:MM" 24-hour values for the
+  // time picker. Sessions without a valid length are skipped. An overnight session's hours are
+  // kept as they are (21:00 to 01:00 is still valid). With none, the fallback (3:00 to 7:00 PM).
+  // `times` maps an item to { date, start, end }, as continuingSessions does.
+  const NEW_SESSION_FALLBACK = { start: "15:00", end: "19:00" };
+  const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  const newSessionTimes = (items, times, fallback) => {
+    const read = times || ((item) => item);
+    let best = null;
+    (items || []).forEach((item) => {
+      const session = item && read(item);
+      if (!session || !sessionLength(session.start, session.end) || !/^\d{4}-\d{2}-\d{2}$/.test(String(session.date || ""))) return;
+      const start = clockMinutes(session.start);
+      if (!best || session.date > best.date || (session.date === best.date && start > best.start)) {
+        best = { date: session.date, start, end: clockMinutes(session.end) };
+      }
+    });
+    if (!best) return { ...(fallback || NEW_SESSION_FALLBACK) };
+    return { start: hhmm(best.start), end: hhmm(best.end) };
+  };
+
+  const api = { dateKey, parseDate, addDays, clockMinutes, endsNextDay, sessionLength, formatLength, sessionSpan, sessionsOverlap, isUnderWay, continuingSessions, LONG_SESSION_MINUTES, isLongSession, NEW_SESSION_FALLBACK, newSessionTimes };
 
   if (root) root.CareNestDates = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

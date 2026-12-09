@@ -630,6 +630,7 @@
     // nothing (the reload reads only this family's shift). DELETEs go through onChange's
     // on-screen check.
     function subscribeRealtime() {
+      let joined = false;
       const visitsFilter = data.planId ? { filter: `plan_id=eq.${data.planId}` } : {};
       client
         .channel(`carenest-shift-${householdId}`)
@@ -646,7 +647,14 @@
           { event: "*", schema: "public", table: "care_logs", filter: `household_id=eq.${householdId}` },
           onChange
         )
-        .subscribe();
+        // SUBSCRIBED comes on the first join and again on every rejoin after a dropped
+        // connection. Changes made while the socket was down arrive with no event, so a rejoin
+        // reloads (as js/family-data.js does). The first join needs none: init() loads alongside it.
+        .subscribe((status) => {
+          if (status !== "SUBSCRIBED") return;
+          if (joined) scheduleReload();
+          joined = true;
+        });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") scheduleReload();
       });

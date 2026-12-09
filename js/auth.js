@@ -608,6 +608,35 @@
     return go("signin.html");
   }
 
+  // While the account is being deleted, the page's links wait too (the Profile list's Manage
+  // household and Profile management rows, the nav, Privacy and Terms): leaving mid-way stops the
+  // deletion part done. Each link gets aria-disabled and leaves the tab order, CSS stops pointer
+  // clicks (a[data-held]), and a capturing listener stops any click or Enter that still gets
+  // through. Returns the function that puts every link back as it was.
+  function holdLinks() {
+    const links = Array.from(document.querySelectorAll("a[href]")).filter((link) => !link.hasAttribute("data-held"));
+    const saved = links.map((link) => [link, link.getAttribute("aria-disabled"), link.getAttribute("tabindex")]);
+    links.forEach((link) => {
+      link.setAttribute("data-held", "");
+      link.setAttribute("aria-disabled", "true");
+      link.setAttribute("tabindex", "-1");
+    });
+    const block = (event) => {
+      const link = event.target && event.target.closest ? event.target.closest("a[data-held]") : null;
+      if (link) event.preventDefault();
+    };
+    document.addEventListener("click", block, true);
+    const restore = (link, name, value) => (value === null ? link.removeAttribute(name) : link.setAttribute(name, value));
+    return () => {
+      document.removeEventListener("click", block, true);
+      saved.forEach(([link, ariaDisabled, tabindex]) => {
+        link.removeAttribute("data-held");
+        restore(link, "aria-disabled", ariaDisabled);
+        restore(link, "tabindex", tabindex);
+      });
+    };
+  }
+
   async function deleteAccount(ctx, panel) {
     const memberships = ctx.memberships || [];
     const consequence = families.deleteConsequence(memberships);
@@ -624,6 +653,7 @@
     // Sign out and family switching wait too, so they can't race the deletion.
     const others = panel ? panel.querySelectorAll("[data-sign-out], [data-switch-family]") : [];
     others.forEach((control) => (control.disabled = true));
+    const releaseLinks = holdLinks();
     if (button) {
       button.disabled = true;
       button.textContent = "Deleting…";
@@ -671,6 +701,7 @@
       if (!deleted) {
         endingSession = false;
         others.forEach((control) => (control.disabled = false));
+        releaseLinks();
         if (button) {
           button.disabled = false;
           button.textContent = label;

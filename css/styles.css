@@ -9981,3 +9981,35 @@ body.parent-album #photos-fold > summary {
     margin: 0 auto;
   }
 }
+
+/* Disabled buttons (#34): a disabled Secondary or Delete button used to look the same as an
+   enabled one (Log out and the family switch while the account is being deleted, say). They now
+   turn Cloud with a grey outline and Cool Gray text (5.3:1 on Cloud, still readable), and hover
+   or focus no longer fills them. Last in the file, with the Profile panel's own selectors, so it
+   wins over each enabled and hover style. The Family info arrows keep their own faded look. */
+.photo-source-btn:disabled:not(.manage-icon-btn),
+.photo-source-btn:disabled:not(.manage-icon-btn):hover,
+.photo-source-btn:disabled:not(.manage-icon-btn):focus-visible,
+.danger-btn:disabled,
+.danger-btn:disabled:hover,
+.danger-btn:disabled:focus-visible,
+.profile-page .account-panel .photo-source-btn:disabled,
+.profile-page .account-panel .photo-source-btn:disabled:hover,
+.profile-page .account-panel .photo-source-btn:disabled:focus-visible,
+.profile-page .account-panel .danger-btn:disabled,
+.profile-page .account-panel .danger-btn:disabled:hover,
+.profile-page .account-panel .danger-btn:disabled:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--grey);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Links held while the account is being deleted (js/auth.js holdLinks): faded, and a tap does
+   nothing until the deletion ends or fails. */
+a[data-held] {
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.6;
+}

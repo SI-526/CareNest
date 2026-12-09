@@ -381,6 +381,7 @@
     }
 
     load();
+    let notesJoined = false;
     // Filtered to the active family (RLS alone would pass every family the caller is in).
     // Realtime cannot filter DELETE events by column,
     // so deletes arrive unfiltered: reload only when a note on screen was deleted.
@@ -394,7 +395,14 @@
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "day_notes" }, (payload) => {
         if (payload.old && shownIds.has(payload.old.id)) scheduleReload();
       })
-      .subscribe();
+      // SUBSCRIBED comes on the first join and again on every rejoin after a dropped connection.
+      // Notes changed while the socket was down arrive with no event, so a rejoin reloads (as
+      // js/family-data.js does). The first join follows the load() just above.
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        if (notesJoined) scheduleReload();
+        notesJoined = true;
+      });
     // A shift starting or ending, or the clock passing local midnight, can change the dates.
     shift.subscribe(() => {
       if (sessionDates().join(",") !== shownDates) scheduleReload();

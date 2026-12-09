@@ -208,14 +208,19 @@
     };
     data.planId = plan ? plan.id : null;
     data.appointments = (rows.appointments || []).map(toAppointment);
-    // Open "Request Schedule" reminders. The requester's name comes from the household roster.
+    // Open "Request Schedule" reminders. Parents see the sitter by the display name on their
+    // sitter profile (the name the sitter chose to show parents), else by the household roster's
+    // name; with neither, the pages say "Your sitter".
+    const sitterProfiles = rows.sitterProfiles || [];
     data.scheduleRequests = (rows.scheduleRequests || []).map((request) => {
       const requester = members.find((m) => m.user_id === request.requested_by);
+      const profile = sitterProfiles.find((p) => p.user_id === request.requested_by);
+      const profileName = ((profile && profile.display_name) || "").trim();
       return {
         id: request.id,
         date: request.request_date,
         requestedBy: request.requested_by,
-        requesterName: requester ? (requester.display_name || "").trim() || auth.firstName(requester) : "",
+        requesterName: profileName || (requester ? (requester.display_name || "").trim() || auth.firstName(requester) : ""),
         createdAt: request.created_at,
       };
     });
@@ -335,6 +340,16 @@
     // pages still work, just without them.
     if (scheduleRequests.error) console.warn("Schedule requests unavailable", scheduleRequests.error);
     if (parentPhones.error) console.warn("Parent phone numbers unavailable", parentPhones.error);
+    // The names on a parent's request notices: only read while there is an open request (sitters
+    // get nothing from this function, so they skip it). Filtered in the database to the fields
+    // each sitter chose to share. Optional like the requests: without it the roster's name shows.
+    const openRequests = (!scheduleRequests.error && scheduleRequests.data) || [];
+    let sitterProfiles = [];
+    if (ctx.role === "parent" && openRequests.length) {
+      const profiles = await client.rpc("household_sitter_profiles", { target_household_id: householdId });
+      if (profiles.error) console.warn("Sitter profiles unavailable", profiles.error);
+      else sitterProfiles = (profiles.data || []).map((row) => ({ user_id: row.user_id, display_name: row.display_name }));
+    }
     return {
       household: household.data,
       children: children.data || [],
@@ -342,7 +357,8 @@
       careItems: careItems.data || [],
       plan: (plans.data && plans.data[0]) || null,
       appointments: appointments.data || [],
-      scheduleRequests: (!scheduleRequests.error && scheduleRequests.data) || [],
+      scheduleRequests: openRequests,
+      sitterProfiles,
       parentPhones: (!parentPhones.error && parentPhones.data) || [],
     };
   }
