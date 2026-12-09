@@ -1321,10 +1321,16 @@ test("account deletion leaves no photo behind: returned paths are dead, a late u
   const erased = await mom.client.storage.from(BUCKET).remove(bulk.data);
   assert.ifError(erased.error);
   assert.equal(erased.data.length, 2, "the parent deletes every returned object, the orphan included");
-  assert.ok((await upload(sitter, unused)).error, "a returned path cannot be uploaded to again");
+  const reused = await upload(sitter, unused);
+  assert.ok(reused.error, "a returned path cannot be uploaded to again");
+  assert.doesNotMatch(String(reused.error.message), /household_being_deleted/, "refused as removed, before the freeze check");
 
-  // The sitter uploads before the account goes: deletion is refused, and the retry clears it.
-  const late = await uploadOk(sitter, hh, visit.id);
+  // Issue #26: remove_all_photos() froze new uploads into the family space.
+  assertRpcError({ error: (await upload(sitter, photoPath(hh, visit.id))).error }, "household_being_deleted");
+  // An upload whose policy check passed just before the freeze still lands: storage-api writes the
+  // row later as a superuser, as the service role does here. Deletion is refused; the retry clears it.
+  const late = photoPath(hh, visit.id);
+  assert.ifError((await admin.storage.from(BUCKET).upload(late, JPEG, { contentType: "image/jpeg" })).error);
   assertRpcError(await mom.client.rpc("delete_my_account"), "photos_remaining");
   const again = await mom.client.rpc("remove_all_photos");
   assert.deepEqual(again.data, [late]);
@@ -1396,9 +1402,11 @@ test("a parent cannot move a plan to another household or rename it; the schedul
 // file (test:rls runs files one at a time); earlier tests' orphans go too.
 
 // The local cron jobs would also run at :17 and :47 while a test holds the secrets; pause them.
+// The child photo sweep (:32, :02) shares those secrets, so it is paused too.
 function setCleanupJobsActive(active) {
   psqlQuery(`select cron.alter_job(jobid, active := ${active ? "true" : "false"}) from cron.job
-              where jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check')`);
+              where jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check',
+                                'carenest-child-photo-cleanup', 'carenest-child-photo-cleanup-check')`);
 }
 
 test("the photo cleanup removes every kind of orphan and keeps live photos", async (t) => {
