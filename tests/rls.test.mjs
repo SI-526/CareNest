@@ -158,8 +158,15 @@ const tables = [
 ];
 
 // Internal tables: RLS on, and no anon or authenticated privilege at all (only SECURITY DEFINER
-// functions use them). T3a: removed_photos. Issue #27: the photo sweep's bookkeeping.
-const internalTables = ["removed_photos", "photo_sweep_requests", "photo_sweep_failures"];
+// functions use them). T3a: removed_photos. Issue #27: the photo sweep's bookkeeping. Issue #93:
+// the child photo sweep's bookkeeping.
+const internalTables = [
+  "removed_photos",
+  "photo_sweep_requests",
+  "photo_sweep_failures",
+  "child_photo_sweep_requests",
+  "child_photo_sweep_failures",
+];
 
 // Issue #26: the account deletion upload freeze (20261208000000; tested in deletion-freeze.test.mjs).
 internalTables.push("household_deletions");
