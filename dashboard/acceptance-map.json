@@ -57,8 +57,8 @@
     "2": { "match": "correct child and session", "tests": ["care-log-entries.test.mjs > a child of another family, an unknown child, or no child is refused", "care-log-entries.test.mjs > entries are accepted only while the shift's date is in the window, open or ended"] }
   },
   "SI-64": {
-    "2": { "match": "select the relevant child", "tests": ["care-log-age.test.mjs > validateEntry needs a child of the family (skipped with one child) and a note"] },
-    "3": { "match": "information required", "tests": ["care-log-age.test.mjs > validateEntry needs a child of the family (skipped with one child) and a note"] },
+    "2": { "match": "select the relevant child", "tests": ["care-log-age.test.mjs > validateEntry needs a child of the family (skipped with one child) and a title or note"] },
+    "3": { "match": "information required", "tests": ["care-log-age.test.mjs > validateEntry needs a child of the family (skipped with one child) and a title or note"] },
     "4": { "match": "adds the new entry", "tests": ["care-log-entries.test.mjs > a sitter adds a task-less entry about each child; the database stamps author, role, household, time, and name"] }
   },
   "SI-65": {

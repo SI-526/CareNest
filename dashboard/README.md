@@ -49,13 +49,17 @@ don't have tests yet.
 From `tests/`, with the local stack running (see the main README):
 
 ```sh
-node --test --test-concurrency=1 \
-  --test-reporter=spec --test-reporter-destination=stdout \
-  --test-reporter=../dashboard/json-reporter.mjs --test-reporter-destination=../.results/all.json \
-  "*.test.mjs"
+mkdir -p ../.results
+reporters="--test-reporter=spec --test-reporter-destination=stdout --test-reporter=$PWD/../dashboard/json-reporter.mjs"
+NODE_OPTIONS="$reporters --test-reporter-destination=$PWD/../.results/unit.json" npm run test:unit
+NODE_OPTIONS="$reporters --test-reporter-destination=$PWD/../.results/rls.json" npm run test:rls
 cd ..
+jq -s '{tests: map(.tests) | add}' .results/unit.json .results/rls.json > .results/all.json
 node dashboard/build.mjs --site .results/site --results .results/all.json --branch main --sha "$(git rev-parse HEAD)"
 ```
+
+This is what CI does: the npm scripts own the list of test files, and `NODE_OPTIONS` adds the
+reporters to each run.
 
 Then open `.results/site/index.html`. `node dashboard/linear.mjs` prints the stories and criteria
 it parsed. With a key, `LINEAR_API_KEY=lin_api_... node dashboard/linear.mjs --write-snapshot`

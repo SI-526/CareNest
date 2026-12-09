@@ -43,22 +43,27 @@ jobs:
 
       - name: Start a local Supabase stack (migrations and seed)
         working-directory: tests
-        run: npx supabase start --workdir .. -x studio,logflare,vector,edge-runtime,imgproxy,postgres-meta
+        run: npm run db:start -- -x studio,logflare,vector,edge-runtime,imgproxy,postgres-meta
 
       - name: Run the unit and database tests
         id: tests
         working-directory: tests
+        # The npm scripts in tests/package.json own the file lists. NODE_OPTIONS adds the console
+        # reporter and the dashboard's JSON reporter to each run; the two JSON files are merged.
         run: |
           start=$(date +%s)
+          reporters="--test-reporter=spec --test-reporter-destination=stdout --test-reporter=$GITHUB_WORKSPACE/dashboard/json-reporter.mjs"
           set +e
-          node --test --test-concurrency=1 \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=../dashboard/json-reporter.mjs --test-reporter-destination=../results.json \
-            "*.test.mjs"
-          code=$?
+          NODE_OPTIONS="$reporters --test-reporter-destination=$RUNNER_TEMP/unit.json" npm run test:unit
+          unit=$?
+          NODE_OPTIONS="$reporters --test-reporter-destination=$RUNNER_TEMP/rls.json" npm run test:rls
+          rls=$?
+          set -e
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          test -s ../results.json || { echo "The test reporter wrote no results." >&2; exit 1; }
+          echo "code=$(( unit || rls ))" >> "$GITHUB_OUTPUT"
+          test -s "$RUNNER_TEMP/unit.json" && test -s "$RUNNER_TEMP/rls.json" \
+            || { echo "The test reporter wrote no results." >&2; exit 1; }
+          jq -s '{tests: map(.tests) | add}' "$RUNNER_TEMP/unit.json" "$RUNNER_TEMP/rls.json" > ../results.json
 
       - uses: actions/upload-artifact@v4
         with:
