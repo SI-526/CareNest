@@ -187,9 +187,7 @@ refuses the save with a plain error. To reverse: drop the `isParent` check in
 (Figma 421:1058 / 421:1282, 2139:1669 / 2139:1818): Activity Category as six icon tiles (Feeding,
 Medication, Nap & Rest, Bath Time, Potty Time, Play & Learn; a native radio group, so arrow keys
 move and select), Entry Title, Time of Activity, Intake Type (Feeding only: Bottle / Formula,
-Snack, Full Meal, one choice; in that order for a child under 2 or whose age does not read, and
-Full Meal, Snack, Bottle / Formula from age 2, by the age of the child the log is about, never a
-sibling's: `js/care-log.js` `entryAgeLabel` and `intakeTypesFor`), Offered Portion and Portion Eaten as - / + steppers (Feeding),
+Snack, Full Meal, one choice), Offered Portion and Portion Eaten as - / + steppers (Feeding),
 Location (Play & Learn), Logged Detail, optional Caregiver Notes, and an optional photo ("Add
 Photo of Meal or Activity"); an edit opens filled in with what was saved, photo included. The
 steppers (`js/care-log.js` `portionScale`) step over a fixed list and save its text in the
