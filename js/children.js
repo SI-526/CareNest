@@ -355,18 +355,23 @@
   }
 
   // "Maya's day", "Maya and Leo's day", "The children's day": the parent's Today heading.
+  // "Today" when the family has no children yet (every child was removed).
   function dayHeading(children) {
+    if (!(children || []).length) return "Today";
     const { text } = childrenPhrase(children);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}'s day`;
   }
 
   // A short, file-name-safe word for a saved photo ("carenest-<this>-<title>-<date>.jpg"): the
   // child's first name with one child, else the family's name ("Thomas family" -> "thomas"), else
-  // every first name ("maya-leo"). Lowercase letters, digits, and single hyphens; at most 24
-  // characters; "family" when nothing usable is left.
+  // every first name ("maya-leo") when every child has one. Lowercase letters, digits, and single
+  // hyphens; at most 24 characters; "family" when nothing usable is left. Letters that NFD does not
+  // split into a base letter and a mark (ø, ł, ß, æ...) are folded by hand so "Søren" stays "soren".
+  const FOLD = { ø: "o", Ø: "o", ł: "l", Ł: "l", ß: "ss", æ: "ae", Æ: "ae", œ: "oe", Œ: "oe", đ: "d", Đ: "d", þ: "th", Þ: "th", ð: "d", Ð: "d" };
   function photoFileLabel(children, familyName) {
     const slug = (text) =>
       String(text || "")
+        .replace(/[øØłŁßæÆœŒđĐþÞðÐ]/g, (letter) => FOLD[letter])
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase()
@@ -378,6 +383,7 @@
     if (list.length === 1 && named.length === 1) return cut(slug(firstName(named[0]))) || "family";
     const family = cut(slug(familyBase(familyName)));
     if (family) return family;
+    if (!list.length || named.length !== list.length) return "family";
     return cut(slug(named.map(firstName).join(" "))) || "family";
   }
 
