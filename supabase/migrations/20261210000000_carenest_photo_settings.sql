@@ -40,13 +40,23 @@
 -- Realtime publication (20261024000000), so a change reaches open sitter pages live.
 --
 -- Locks: ADD COLUMN with a constant default does not rewrite the table (existing rows read the
--- default, true), but it takes an ACCESS EXCLUSIVE lock on households for a moment, and the
--- triggers take locks on messages and care_logs. lock_timeout (2 seconds) makes the push give up
--- (55P03, nothing changed, safe to rerun) rather than queue the app's writes behind a long
--- transaction.
+-- default, true), but it takes an ACCESS EXCLUSIVE lock on households for a moment. CREATE POLICY
+-- takes an ACCESS EXCLUSIVE lock on storage.objects, and the two triggers take SHARE ROW
+-- EXCLUSIVE locks on messages and care_logs. The app takes these tables in this order: a Care
+-- Log entry holds care_logs and then checks its photo message; a message insert holds messages,
+-- then stamp_message() reads storage.objects, then its foreign key checks read households. So
+-- the block below takes every lock up front in that same order (care_logs and messages as in
+-- 20261203200000, then storage.objects, then households), each in the mode the statement below
+-- needs, so the migration never waits for a table while holding one an app transaction that
+-- holds the first may also want, and never upgrades a lock halfway. lock_timeout (2 seconds)
+-- makes the push give up (55P03, nothing changed, safe to rerun) rather than queue the app's
+-- writes behind a long transaction.
 do $$
 begin
   set local lock_timeout = '2s';
+  lock table public.care_logs, public.messages in share row exclusive mode;
+  lock table storage.objects in access exclusive mode;
+  lock table public.households in access exclusive mode;
 end;
 $$;
 
