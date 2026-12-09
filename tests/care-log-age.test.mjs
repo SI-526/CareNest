@@ -264,36 +264,3 @@ test("photoEntries keeps shared moments and moments with a photo, as Photo Updat
   assert.match(html, /data-photo-path="p1"/);
   assert.match(html, /Slide!/);
 });
-
-test("entryAgeLabel: the child the entry is about, else the youngest child", () => {
-  const maya = { id: "m", name: "Maya", age: "Age 4" };
-  const leo = { id: "l", name: "Leo", age: "10 months" };
-  const sam = { id: "s", name: "Sam", age: "" };
-  const family = [maya, leo, sam];
-  assert.equal(careLog.entryAgeLabel(leo, family), "10 months", "the younger sibling's own age, not the first child's");
-  assert.equal(careLog.entryAgeLabel(maya, family), "Age 4");
-  assert.equal(careLog.entryAgeLabel(sam, family), "", "a known child with no age: no sibling stands in");
-  assert.equal(careLog.entryAgeLabel(null, family), "10 months", "no child given: the youngest whose age reads");
-  assert.equal(careLog.entryAgeLabel(undefined, [sam, { age: "toddler" }]), "", "no readable age at all");
-  assert.equal(careLog.entryAgeLabel(null, []), "");
-  assert.equal(careLog.entryAgeLabel(null, undefined), "");
-});
-
-test("intakeTypesFor: Bottle / Formula first for a baby, last from age 2, Figma's order when unknown", () => {
-  const ids = (label) => careLog.intakeTypesFor(label).map((t) => t.id);
-  const figma = ["bottle_formula", "snack", "full_meal"];
-  assert.deepEqual(careLog.INTAKE_TYPES.map((t) => t.id), figma);
-  assert.deepEqual(ids("10 months"), figma);
-  assert.deepEqual(ids("newborn"), figma);
-  assert.deepEqual(ids("23 months"), figma);
-  assert.deepEqual(ids("24 months"), ["full_meal", "snack", "bottle_formula"]);
-  assert.deepEqual(ids("Age 4"), ["full_meal", "snack", "bottle_formula"]);
-  assert.deepEqual(ids(""), figma);
-  assert.deepEqual(ids("toddler"), figma);
-  // Every choice is always offered, so a saved Bottle / Formula entry stays editable.
-  for (const label of ["Age 4", "8 months", ""]) assert.equal(ids(label).length, 3, label);
-  // The first child is 4 and the entry is about the baby: the baby's order, not the first child's.
-  const family = [{ age: "Age 4" }, { age: "10 months" }];
-  assert.deepEqual(careLog.intakeTypesFor(careLog.entryAgeLabel(family[1], family)).map((t) => t.id), figma);
-  assert.equal(careLog.intakeTypesFor(careLog.entryAgeLabel(family[0], family))[0].id, "full_meal");
-});

@@ -150,15 +150,6 @@
     ).join("");
     const activityValue = () => (els.form.querySelector('input[name="activity"]:checked') || {}).value || "";
     const intakeValue = () => (els.form.querySelector('input[name="intake"]:checked') || {}).value || "";
-    // The Intake Type chips in the order that fits the child this entry is about: Bottle / Formula
-    // first for a baby, last from age 2 (js/care-log.js intakeTypesFor). Moves the existing labels,
-    // so a choice already made stays checked.
-    function orderIntake(kid) {
-      careLog.intakeTypesFor(careLog.entryAgeLabel(kid, children())).forEach((t) => {
-        const input = els.intake.querySelector(`input[value="${t.id}"]`);
-        if (input) els.intake.appendChild(input.closest("label"));
-      });
-    }
     function setRadio(name, value) {
       els.form.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
         input.checked = input.value === value;
@@ -575,7 +566,6 @@
       els.form.reset();
       setError("");
       const kid = currentChild();
-      orderIntake(kid);
       if (r.mode === "edit") {
         const log = editingLog(r.id);
         setRadio("activity", log.activity || "");
