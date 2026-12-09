@@ -109,6 +109,8 @@
   // ---------- Photos: Allow photos and Photo check-in (20261210000000_carenest_photo_settings.sql) ----------
   // Two switches that save as soon as they are flipped. Allow photos comes first: with it off,
   // sitters can't add photos at all, so Photo check-in has nothing to ask for and is disabled.
+  // Turning Allow photos off turns both off; turning it back on leaves Photo check-in off until
+  // the parent turns it on (owner's call).
   // save(values) resolves to the saved { momentPrompts, photosAllowed }.
   const PHOTO_SETTINGS_HTML = `
     <section class="card auth-card photo-settings" id="photo-settings" aria-labelledby="photo-settings-heading">
@@ -132,6 +134,16 @@
       <p class="form-error" id="photo-settings-error" role="alert" hidden></p>
     </section>`;
 
+  const photoHelpers = window.CareNestPhotoSettings;
+  const momentSwitch = (values) =>
+    photoHelpers
+      ? photoHelpers.momentSwitchState(values)
+      : { checked: values.photosAllowed && values.momentPrompts, disabled: !values.photosAllowed };
+  const changeFor = (key, on) =>
+    photoHelpers
+      ? photoHelpers.photoSettingsChange(key, on)
+      : key === "photosAllowed" ? { photosAllowed: on, momentPrompts: false } : { [key]: on };
+
   function mountPhotoSettings(container, initial, save) {
     container.insertAdjacentHTML("beforeend", PHOTO_SETTINGS_HTML);
     const photos = document.getElementById("setting-photos-allowed");
@@ -145,8 +157,12 @@
     function render(values) {
       current = values;
       photos.checked = values.photosAllowed;
-      prompts.checked = values.momentPrompts;
-      prompts.disabled = saving || !values.photosAllowed;
+      // Allow photos off: Photo check-in slides to off and greys out (also shown that way for an
+      // older row that still has moment_prompts on). checked is set before disabled in the same
+      // frame, so the knob uses the switch's normal slide.
+      const moment = momentSwitch(values);
+      prompts.checked = moment.checked;
+      prompts.disabled = saving || moment.disabled;
       photos.disabled = saving;
       promptsOff.hidden = values.photosAllowed;
     }
@@ -159,18 +175,22 @@
     function bind(input, key) {
       input.addEventListener("change", async () => {
         const on = input.checked;
+        const before = current;
+        // Flipping Allow photos also saves Photo check-in off, in the same update.
+        const change = changeFor(key, on);
         errorEl.hidden = true;
         status.textContent = "Saving…";
         saving = true;
-        render(Object.assign({}, current, { [key]: on }));
+        render(Object.assign({}, current, change));
         try {
-          const saved = await save({ [key]: on });
+          const saved = await save(change);
           saving = false;
           render(saved);
           status.textContent = said(key, saved[key]);
         } catch (error) {
           saving = false;
-          render(Object.assign({}, current, { [key]: !on }));
+          // Put both switches back as they were before the flip.
+          render(before);
           status.textContent = "";
           errorEl.textContent = friendly(error);
           errorEl.hidden = false;
