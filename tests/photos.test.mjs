@@ -1618,22 +1618,32 @@ function forgetCleanupRuns() {
   psqlQuery(`delete from cron.job_run_details where jobid in (select jobid from cron.job where ${CLEANUP_JOBS})`);
 }
 
-// Runs a paused cron job through pg_cron (a 1 second schedule until a run has finished), then
-// restores its schedule, still paused. Returns its latest finished run.
-async function runCronJobOnce(jobname) {
+function cronJob(jobname) {
   const [jobid, schedule] = psqlQuery(`select jobid || '|' || schedule from cron.job where jobname = '${jobname}'`).split("|");
   assert.match(jobid, /^\d+$/);
   assert.match(schedule, /^[0-9* ]+$/);
+  return { jobid, schedule };
+}
+
+// Runs a paused cron job through pg_cron (a 1 second schedule until a run has finished), then
+// restores its schedule, still paused. Returns its latest finished run. `standby` names a paused
+// job to keep active meanwhile on a schedule that never fires (February 31): a check job fails
+// while its sweep job is paused, and its sweep must not run on its real schedule here.
+async function runCronJobOnce(jobname, { standby } = {}) {
+  const { jobid, schedule } = cronJob(jobname);
+  const other = standby && cronJob(standby);
   const lastRun = psqlQuery(`select coalesce(max(runid), 0) from cron.job_run_details where jobid = ${jobid}`);
   const finished = "status in ('succeeded', 'failed')";
-  psqlQuery(`select cron.alter_job(${jobid}, schedule := '1 seconds', active := true)`);
   try {
+    if (other) psqlQuery(`select cron.alter_job(${other.jobid}, schedule := '0 0 31 2 *', active := true)`);
+    psqlQuery(`select cron.alter_job(${jobid}, schedule := '1 seconds', active := true)`);
     await waitFor(
       () => psqlQuery(`select count(*) from cron.job_run_details where jobid = ${jobid} and runid > ${lastRun} and ${finished}`) !== "0",
       20000,
     );
   } finally {
     psqlQuery(`select cron.alter_job(${jobid}, schedule := '${schedule}', active := false)`);
+    if (other) psqlQuery(`select cron.alter_job(${other.jobid}, schedule := '${other.schedule}', active := false)`);
   }
   // A second run may have started before the pause took effect; let it finish.
   await waitFor(() => psqlQuery(`select count(*) from cron.job_run_details where jobid = ${jobid} and not (${finished})`) === "0", 20000);
@@ -1688,8 +1698,11 @@ for (const pair of sweepPairs) {
                  select ${pair.check};
                  rollback;`);
     const pairRuns = `jobid in (select jobid from cron.job where jobname in ('${pair.sweepJob}', '${pair.checkJob}'))`;
-    const runFailed = (runid) =>
-      new RegExp(`${pair.failed}: sweep run failed: ${pair.notConfigured} \\(run ${runid} at \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\+00\\)`);
+    // The time is in the database's time zone (UTC on Supabase); accept any offset.
+    const at = "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d[+-]\\d\\d(:?\\d\\d)?";
+    const runFailed = (runid) => new RegExp(`${pair.failed}: sweep run failed: ${pair.notConfigured} \\(run ${runid} at ${at}\\)`);
+    // The check job runs through pg_cron with its sweep job active (on a schedule that never fires).
+    const runCheckJob = () => runCronJobOnce(pair.checkJob, { standby: pair.sweepJob });
     const gateway = `http://supabase_kong_${process.env.SUPABASE_PROJECT_ID ?? "carenest"}:8000`;
     assert.match(gateway, /^http:\/\/[a-z0-9_-]+:8000$/);
     assert.match(serviceKey, /^[A-Za-z0-9._-]+$/);
@@ -1705,6 +1718,26 @@ for (const pair of sweepPairs) {
       check();
       checkWhileActive();
 
+      // 0. A check job that is active while its sweep job is missing (unscheduled) or paused
+      //    fails. Both paused, or both unscheduled (then nothing runs), stays quiet. Each case
+      //    runs in a transaction that is rolled back.
+      const checkAfter = (sql) => psqlQuery(`begin; ${sql}; select ${pair.check}; rollback;`).split("\n").pop();
+      const activate = (job) => `select cron.alter_job(jobid, active := true) from cron.job where jobname = '${job}'`;
+      const unschedule = (job) => `select cron.unschedule('${job}')`;
+      const sweepGone = new RegExp(`${pair.failed}: sweep job ${pair.sweepJob} is missing or paused while its check is active`);
+      assert.throws(() => checkAfter(`${activate(pair.checkJob)}; ${unschedule(pair.sweepJob)}`), sweepGone, "sweep unscheduled, check active");
+      assert.throws(() => checkAfter(activate(pair.checkJob)), sweepGone, "sweep paused, check active");
+      check(); // both paused
+      checkAfter(`${activate(pair.checkJob)}; ${activate(pair.sweepJob)}`); // both active
+      // Both unscheduled: no job is left to run the check, and run by hand it passes.
+      const bothGone = `${unschedule(pair.sweepJob)}; ${unschedule(pair.checkJob)}`;
+      assert.equal(
+        psqlQuery(`begin; ${bothGone};
+                   select count(*) from cron.job where jobname in ('${pair.sweepJob}', '${pair.checkJob}'); rollback;`).split("\n").pop(),
+        "0",
+      );
+      checkAfter(bothGone);
+
       // 1. Not configured: the sweep run fails before it queues any request, and the check fails
       //    with the sweep's own error, also when pg_cron runs it (as postgres, as in production).
       const failedRun = await runCronJobOnce(pair.sweepJob);
@@ -1712,7 +1745,7 @@ for (const pair of sweepPairs) {
       assert.match(failedRun.return_message, new RegExp(`^ERROR:  ${pair.notConfigured}\\n`));
       assert.equal(psqlQuery(`select count(*) from ${requests}`), "0", "nothing was queued, so no response to judge");
       assert.throws(check, runFailed(failedRun.runid));
-      const failedCheck = await runCronJobOnce(pair.checkJob);
+      const failedCheck = await runCheckJob();
       assert.equal(failedCheck.status, "failed", "the check job fails loudly");
       assert.match(failedCheck.return_message, runFailed(failedRun.runid));
 
@@ -1729,7 +1762,7 @@ for (const pair of sweepPairs) {
         10000,
       );
       check();
-      const okCheck = await runCronJobOnce(pair.checkJob);
+      const okCheck = await runCheckJob();
       assert.equal(okCheck.status, "succeeded", okCheck.return_message);
 
       // 3. A newer failure fails the check again: the latest finished run decides.
@@ -1745,12 +1778,12 @@ for (const pair of sweepPairs) {
                           end_time = end_time - interval '3 hours' where ${pairRuns}`);
       ageRuns();
       check();
-      assert.throws(checkWhileActive, new RegExp(`${pair.failed}: sweep has not finished a run since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\+00`));
+      assert.throws(checkWhileActive, new RegExp(`${pair.failed}: sweep has not finished a run since ${at}`));
 
       // 5. A sweep that never finished a run, while its check job has run for over 2 hours. While
       //    the check job is younger than that, it passes (the grace of a fresh deploy).
       forgetCleanupRuns();
-      assert.equal((await runCronJobOnce(pair.checkJob)).status, "succeeded", "no sweep run yet: nothing to judge");
+      assert.equal((await runCheckJob()).status, "succeeded", "no sweep run yet: nothing to judge");
       checkWhileActive();
       ageRuns();
       assert.throws(checkWhileActive, new RegExp(`${pair.failed}: sweep has not finished a run since it was scheduled`));
@@ -1759,7 +1792,12 @@ for (const pair of sweepPairs) {
       psqlQuery(`delete from vault.secrets where name in ${secretNames}`);
       psqlQuery(`delete from ${requests}; delete from ${failures};`);
       forgetCleanupRuns();
-      setAllCleanupJobsActive(true);
+      // Back to the schedules and states from before, even if a step stopped mid-run.
+      for (const job of jobsBefore) {
+        assert.match(job.schedule, /^[0-9* ]+$/);
+        psqlQuery(`select cron.alter_job(jobid, schedule := '${job.schedule}', active := ${job.active ? "true" : "false"})
+                     from cron.job where jobname = '${job.jobname}'`);
+      }
     }
     assert.deepEqual(jobs(), jobsBefore, "every cleanup job is back on its schedule, active");
   });

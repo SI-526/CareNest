@@ -16,24 +16,35 @@
 --     not start it). The check runs at :47, so 2 hours spans the sweep's runs at :17 of this hour
 --     and the previous one: one missed run is tolerated, two are not. This needs evidence that
 --     the jobs have existed for over 2 hours (a run of either job that started over 2 hours ago),
---     so a fresh deploy, or jobs re-created with cron.schedule (new job ids), get 2 hours of
---     grace instead of failing before the sweep has had its first turn.
+--     so a fresh deploy, or both jobs re-created with cron.schedule (new job ids), get 2 hours
+--     of grace instead of failing before the sweep has had its first turn;
+--   * the check job is active but the sweep job is missing (unscheduled or renamed) or paused:
+--     `photo_cleanup_failed: sweep job carenest-photo-cleanup is missing or paused while its
+--     check is active`. README "Photo cleanup" pauses or unschedules both jobs together, and a
+--     check that is not active does not run, so that stays quiet.
 --
--- The response checks are unchanged and come after the run check in the message. A paused
--- (inactive) or unscheduled sweep job is not an error by itself; README "Photo cleanup" pauses
--- both jobs together.
+-- One false alarm is expected, and clears by itself after the next successful sweep: the first
+-- check can fail once with "has not finished a run since" when old runs exist but the sweep has
+-- not had its turn yet. That happens when only the sweep job gets a new id (re-created alone),
+-- after both jobs resume from a pause with cron.alter_job (same ids, old runs), or after an
+-- outage of more than about 1.5 hours that ends between :17 and :47.
+--
+-- The response checks are unchanged and come after the run checks in the message.
 --
 -- Security: pg_cron runs the check as postgres, and the function is SECURITY DEFINER owned by
--- postgres, which owns both jobs. cron.job and cron.job_run_details have row level security
--- (username = current_user), so the function sees exactly the jobs postgres scheduled.
--- `create or replace` with the same signature keeps the function's ACL (execute revoked from
--- public, anon, authenticated and service_role) and the cron command; the revoke is repeated
--- below anyway.
+-- postgres, which scheduled both jobs. Production's postgres has BYPASSRLS, so the row level
+-- security on cron.job and cron.job_run_details (username = current_user) does not filter what
+-- it reads. The job lookups therefore name the owner themselves (j.username = current_user,
+-- which is postgres inside this function), so a job of the same name scheduled by another role
+-- is never read. `create or replace` with the same signature keeps the function's ACL (execute
+-- revoked from public, anon, authenticated and service_role) and the cron command; the revoke
+-- is repeated below anyway.
 --
 -- The child photo sweep (check_child_photo_sweep(), added by 20261207000000 in a separate PR)
 -- had the same gap. When that function exists, the guarded block at the end gives it the same
--- run check. If 20261207000000 is pushed after this migration, its `create function` brings the
--- gap back: push it first.
+-- checks. If 20261207000000 is pushed after this migration, its `create function` brings the
+-- gap back (and its version is then older than one already pushed): push it first, or it must
+-- be renamed.
 
 create or replace function public.check_photo_sweep()
 returns void
@@ -42,22 +53,37 @@ security definer
 set search_path = ''
 as $$
 declare
-  sweep_job record;
+  sweep_jobid bigint;
+  sweep_active boolean;
+  check_active boolean;
   last_run record;
   problems text[] := array[]::text[];
   details text;
 begin
-  -- 1. The sweep job's own runs (pg_cron). Only finished runs count: a run still in progress
-  --    is judged by the next check.
-  select j.jobid, j.active into sweep_job
+  -- 1. The two jobs, as their owner scheduled them (current_user is postgres here).
+  select j.jobid, j.active into sweep_jobid, sweep_active
     from cron.job j
-   where j.jobname = 'carenest-photo-cleanup'
+   where j.jobname = 'carenest-photo-cleanup' and j.username = current_user
    order by j.jobid desc
    limit 1;
-  if found then
+  select j.active into check_active
+    from cron.job j
+   where j.jobname = 'carenest-photo-cleanup-check' and j.username = current_user
+   order by j.jobid desc
+   limit 1;
+
+  -- 2. A check that runs while its sweep cannot (missing or paused) watches nothing.
+  if check_active and not coalesce(sweep_active, false) then
+    problems := problems
+      || 'sweep job carenest-photo-cleanup is missing or paused while its check is active'::text;
+  end if;
+
+  -- 3. The sweep job's own runs (pg_cron). Only finished runs count: a run still in progress
+  --    is judged by the next check.
+  if sweep_jobid is not null then
     select d.runid, d.status, d.return_message, d.start_time into last_run
       from cron.job_run_details d
-     where d.jobid = sweep_job.jobid
+     where d.jobid = sweep_jobid
        and d.status in ('succeeded', 'failed')
        and d.start_time > now() - interval '2 hours'
      order by d.start_time desc, d.runid desc
@@ -71,22 +97,23 @@ begin
                    'no message'),
           last_run.runid, date_trunc('second', last_run.start_time));
       end if;
-    elsif sweep_job.active and exists (
+    elsif sweep_active and exists (
       select 1
         from cron.job_run_details d
         join cron.job j on j.jobid = d.jobid
        where j.jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check')
+         and j.username = current_user
          and d.start_time <= now() - interval '2 hours'
     ) then
       problems := problems || format('sweep has not finished a run since %s',
         coalesce((select date_trunc('second', max(d.start_time))::text
                     from cron.job_run_details d
-                   where d.jobid = sweep_job.jobid and d.status in ('succeeded', 'failed')),
+                   where d.jobid = sweep_jobid and d.status in ('succeeded', 'failed')),
                  'it was scheduled'));
     end if;
   end if;
 
-  -- 2. Storage's answers to the requests the sweep queued (unchanged from 20261023000000).
+  -- 4. Storage's answers to the requests the sweep queued (unchanged from 20261023000000).
   select string_agg(
            format('request %s: %s %s', q.request_id,
                   coalesce(r.status_code::text, r.error_msg, 'no response'),
@@ -114,7 +141,7 @@ revoke execute on function public.check_photo_sweep() from public, anon, authent
 -- The child photo check, when 20261207000000_carenest_child_photo_cleanup.sql is applied
 -- ---------------------------------------------------------------------------
 
--- The same run check for carenest-child-photo-cleanup (:32) and its check job (:02, 30 minutes
+-- The same checks for carenest-child-photo-cleanup (:32) and its check job (:02, 30 minutes
 -- later, so the 2 hour window means the same there). Its response checks are copied unchanged
 -- from 20261207000000. Skipped where that migration is not applied.
 do $guard$
@@ -131,22 +158,37 @@ security definer
 set search_path = ''
 as $$
 declare
-  sweep_job record;
+  sweep_jobid bigint;
+  sweep_active boolean;
+  check_active boolean;
   last_run record;
   problems text[] := array[]::text[];
   details text;
 begin
-  -- 1. The sweep job's own runs (pg_cron). Only finished runs count: a run still in progress
-  --    is judged by the next check.
-  select j.jobid, j.active into sweep_job
+  -- 1. The two jobs, as their owner scheduled them (current_user is postgres here).
+  select j.jobid, j.active into sweep_jobid, sweep_active
     from cron.job j
-   where j.jobname = 'carenest-child-photo-cleanup'
+   where j.jobname = 'carenest-child-photo-cleanup' and j.username = current_user
    order by j.jobid desc
    limit 1;
-  if found then
+  select j.active into check_active
+    from cron.job j
+   where j.jobname = 'carenest-child-photo-cleanup-check' and j.username = current_user
+   order by j.jobid desc
+   limit 1;
+
+  -- 2. A check that runs while its sweep cannot (missing or paused) watches nothing.
+  if check_active and not coalesce(sweep_active, false) then
+    problems := problems
+      || 'sweep job carenest-child-photo-cleanup is missing or paused while its check is active'::text;
+  end if;
+
+  -- 3. The sweep job's own runs (pg_cron). Only finished runs count: a run still in progress
+  --    is judged by the next check.
+  if sweep_jobid is not null then
     select d.runid, d.status, d.return_message, d.start_time into last_run
       from cron.job_run_details d
-     where d.jobid = sweep_job.jobid
+     where d.jobid = sweep_jobid
        and d.status in ('succeeded', 'failed')
        and d.start_time > now() - interval '2 hours'
      order by d.start_time desc, d.runid desc
@@ -160,22 +202,23 @@ begin
                    'no message'),
           last_run.runid, date_trunc('second', last_run.start_time));
       end if;
-    elsif sweep_job.active and exists (
+    elsif sweep_active and exists (
       select 1
         from cron.job_run_details d
         join cron.job j on j.jobid = d.jobid
        where j.jobname in ('carenest-child-photo-cleanup', 'carenest-child-photo-cleanup-check')
+         and j.username = current_user
          and d.start_time <= now() - interval '2 hours'
     ) then
       problems := problems || format('sweep has not finished a run since %s',
         coalesce((select date_trunc('second', max(d.start_time))::text
                     from cron.job_run_details d
-                   where d.jobid = sweep_job.jobid and d.status in ('succeeded', 'failed')),
+                   where d.jobid = sweep_jobid and d.status in ('succeeded', 'failed')),
                  'it was scheduled'));
     end if;
   end if;
 
-  -- 2. Storage's answers to the requests the sweep queued (unchanged from 20261207000000).
+  -- 4. Storage's answers to the requests the sweep queued (unchanged from 20261207000000).
   select string_agg(
            format('request %s: %s %s', q.request_id,
                   coalesce(r.status_code::text, r.error_msg, 'no response'),

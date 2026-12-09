@@ -895,9 +895,25 @@ failed, with the sweep's own error, for example
 sweep's error (that run's own `return_message` has the full text). It also fails with
 `photo_cleanup_failed: sweep has not finished a run since <time>` when the sweep job is active
 but finished no run in 2 hours (one missed run is tolerated; for the first 2 hours after the
-jobs are scheduled it waits for the first run). Several problems show in one message, joined by
-`; `, sweep runs first, then requests. Only pg_cron's runs count, so once the cause is fixed the
-check keeps failing until the next scheduled sweep (at :17) succeeds.
+jobs are scheduled it waits for the first run). And it fails with
+`photo_cleanup_failed: sweep job carenest-photo-cleanup is missing or paused while its check is active`
+when the check job runs but its sweep job was unscheduled, renamed or paused on its own; the
+pause recipe below pauses or unschedules both jobs together, so it stays quiet. Several problems
+show in one message, joined by `; `, the sweep job first, then requests. Only pg_cron's runs
+count, so once the cause is fixed the check keeps failing until the next scheduled sweep (at
+:17) succeeds.
+
+One false alarm is expected: the first check can fail once with "has not finished a run since"
+when the sweep has older runs but has not had its turn yet. That happens when only the sweep
+job is re-created (it gets a new id), after both jobs resume from a pause with
+`cron.alter_job(..., active := true)`, or after an outage of more than about 1.5 hours that ends
+between :17 and :47. It clears by itself after the next successful sweep.
+
+The child photo sweep (`carenest-child-photo-cleanup` at :32, its check
+`carenest-child-photo-cleanup-check` at :02) works the same way once its migration
+(`20261207000000`) is pushed: its check also fails with `child_photo_cleanup_failed: sweep run
+failed: ...` when a child sweep run fails. It uses the same Vault secrets, so until the setup
+above is done both checks fail every hour, by design.
 
 ```sql
 select j.jobname, d.status, d.return_message, d.start_time
