@@ -270,18 +270,35 @@ test("dayHeading: the parent's Today heading names every child", () => {
   assert.equal(kids.dayHeading([{ name: "Jack Thomas" }, { name: "Kylie Thomas" }]), "Jack and Kylie's day");
   assert.equal(kids.dayHeading([{ name: "Maya" }, { name: "Leo" }, { name: "Sam" }]), "Maya, Leo, and Sam's day");
   assert.equal(kids.dayHeading([{ name: "Maya" }, { name: "" }]), "The children's day");
-  assert.equal(kids.dayHeading([]), "The children's day");
+  assert.equal(kids.dayHeading([]), "Today", "no children yet: a neutral heading");
 });
 
 test("photoFileLabel: short and safe for a file name", () => {
   assert.equal(kids.photoFileLabel([{ name: "Jack Thomas" }], "Thomas family"), "jack", "one child: the first name, as before");
   assert.equal(kids.photoFileLabel([{ name: "Zoë" }], ""), "zoe", "accents folded");
+  assert.equal(kids.photoFileLabel([{ name: "Søren" }], ""), "soren", "letters NFD does not split are folded by hand");
+  assert.equal(kids.photoFileLabel([{ name: "Łukasz" }], ""), "lukasz");
+  assert.equal(kids.photoFileLabel([{ name: "Strauß" }], ""), "strauss");
+  assert.equal(
+    kids.photoFileLabel([{ name: "Maya" }, { name: "" }], "李家"),
+    "family",
+    "several children, one unnamed, family name unusable: never one child's name",
+  );
   assert.equal(kids.photoFileLabel([{ name: "Jack" }, { name: "Kylie" }], "Thomas family"), "thomas");
   assert.equal(kids.photoFileLabel([{ name: "Jack" }, { name: "Kylie" }], "The O'Brien-Smith Family"), "o-brien-smith");
   assert.equal(kids.photoFileLabel([{ name: "Maya" }, { name: "Leo" }], ""), "maya-leo", "no family name: every first name");
-  assert.equal(kids.photoFileLabel([{ name: "Maya" }, { name: "" }], "  "), "maya");
+  assert.equal(kids.photoFileLabel([{ name: "Maya" }, { name: "" }], "  "), "family", "one of two unnamed: not one child's name");
   assert.equal(kids.photoFileLabel([{ name: "Wolfeschlegelsteinhausenbergerdorff" }], ""), "wolfeschlegelsteinhausen");
   assert.equal(kids.photoFileLabel([{ name: "Ana" }, { name: "Bo" }], "A very long family name that goes on"), "a-very-long-family-name");
   assert.equal(kids.photoFileLabel([{ name: "小明" }], ""), "family", "nothing usable left");
   assert.equal(kids.photoFileLabel([], ""), "family");
+});
+
+test("childrenPhrase: the 32-character limit and is/are", () => {
+  const atLimit = [{ name: "Alexandria" }, { name: "Bartholomew" }]; // "Alexandria and Bartholomew" (26)
+  assert.deepEqual(kids.childrenPhrase(atLimit, 26), { text: "Alexandria and Bartholomew", plural: true });
+  assert.deepEqual(kids.childrenPhrase(atLimit, 25), { text: "the children", plural: true });
+  assert.equal(kids.childrenPhrase([{ name: "Maya" }]).plural, false, "one child takes \"seems\"");
+  assert.equal(kids.childrenPhrase([{ name: "Maya" }, { name: "Leo" }]).plural, true, "several take \"seem\"");
+  assert.deepEqual(kids.childrenPhrase([{ name: "Maya" }, null]), { text: "the children", plural: true }, "a missing entry");
 });
