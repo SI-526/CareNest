@@ -9,11 +9,14 @@
   const ui = window.CareNestUI;
   if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift) return;
 
-  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Timed moment" };
+  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Photo check-in" };
   const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
   const EMPTY_TEXT = "No photos yet. Continue capturing moments with your child!";
   const EMPTY_FILTER_TEXT = "No photos in this category yet.";
   const SHIFT_LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
+  const PHOTOS_OFF_TEXT = window.CareNestPhotoSettings
+    ? window.CareNestPhotoSettings.PHOTOS_OFF_TEXT
+    : "Photos are turned off for this family.";
 
   const list = document.getElementById("gallery-list");
   const filter = document.querySelector(".gallery-filter");
@@ -87,7 +90,7 @@
   function altText(item) {
     if (item.source === "task") return `Task update: ${item.title}`;
     if (item.source === "message") return item.body ? `Shared moment: ${item.body}` : `Shared moment from ${item.senderName}`;
-    return item.body ? `Timed moment: ${item.body}` : "Timed moment";
+    return item.body ? `Photo check-in: ${item.body}` : "Photo check-in";
   }
 
   function el(tag, className, text) {
@@ -242,6 +245,7 @@
   // ---------- sitter: add a photo message ----------
 
   function lockText(st) {
+    if (st.loaded && st.photosAllowed === false) return PHOTOS_OFF_TEXT;
     if (st.loadError || st.active) return "";
     if (st.noPlan) return "Your family hasn't set up a schedule yet.";
     if (!st.visit || st.canStart) return "Start your shift to add photos.";
@@ -252,10 +256,24 @@
 
   function renderAdd(st) {
     const reason = st.loaded ? lockText(st) : "";
+    // Allow photos off (Family info): no Add Photo at all, just the note where it would be.
+    const off = st.loaded && st.photosAllowed === false;
     locked.textContent = reason;
     locked.hidden = !reason;
+    locked.classList.toggle("photos-off-note", off);
+    fab.hidden = off;
     // aria-disabled (not disabled) keeps the button focusable, so its reason is still read out.
     fab.setAttribute("aria-disabled", String(Boolean(reason) || !st.loaded));
+    // A parent changed the setting while a photo was waiting on the share screen.
+    if (!form.hidden && !sending && pendingFile) {
+      if (off) {
+        showShareError(PHOTOS_OFF_TEXT);
+        sendBtn.disabled = true;
+      } else if (sendBtn.disabled) {
+        showShareError("");
+        sendBtn.disabled = false;
+      }
+    }
   }
 
   function initAdd() {
