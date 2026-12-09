@@ -49,6 +49,8 @@
 -- object is now an orphan only when a parent removed it, or when it is over 24 hours old and no
 -- message uses it (a family whose space was deleted loses its messages by cascade, so its
 -- photos go once they are a day old; account deletion deletes them first anyway).
+-- stamp_message() refuses to post a family upload over 23 hours old, so a message is never
+-- written for an object the sweep is about to delete (the hour is the margin).
 --
 -- Account deletion: delete_my_account()'s Storage guard (photos_remaining) counted only
 -- well-formed shift paths; it now counts family paths too, so the app's retry deletes them first.
@@ -91,7 +93,7 @@ end;
 $$;
 
 comment on function public.family_photo_path_parts(text) is
-  'Parent album photos in the photos bucket. photo_orphans() keeps objects in this format only while a message uses them or for 24 hours; change both together.';
+  'Parent album photos in the photos bucket. photo_orphans() keeps objects in this format only while a message uses them or for 24 hours, and stamp_message() refuses to post one over 23 hours old; change them together.';
 
 -- ---------------------------------------------------------------------------
 -- Messages: a parent's photo with no shift, in the family folder
@@ -192,12 +194,16 @@ begin
   new.photo_removed_at := null;
 
   -- A parent's album photo: a chat message with no shift whose photo is in this household's
-  -- family folder. Anything else with a photo follows the shift rules below.
-  family_photo := new.kind = 'chat'
-                  and new.photo_path is not null
-                  and new.visit_id is null
-                  and caller_role = 'parent'
-                  and (public.family_photo_path_parts(new.photo_path)).household_id = new.household_id;
+  -- family folder. Anything else with a photo follows the shift rules below. coalesce: the
+  -- parser returns null for a non-family path, and a null here would skip the not_caretaker
+  -- refusal below (`not null` is null, not true).
+  family_photo := coalesce(
+    new.kind = 'chat'
+    and new.photo_path is not null
+    and new.visit_id is null
+    and caller_role = 'parent'
+    and (public.family_photo_path_parts(new.photo_path)).household_id = new.household_id,
+    false);
 
   -- Photo messages in a shift are the sitter's way to share a photo (the gallery's "+").
   if new.kind = 'chat' and new.photo_path is not null and caller_role <> 'caretaker'
@@ -227,12 +233,16 @@ begin
     if exists (select 1 from public.removed_photos r where r.path = new.photo_path) then
       raise exception 'photo_removed';
     end if;
-    perform 1
+    -- The photo must exist, uploaded by the sender. Storage stamps created_at (column default
+    -- now(), not client-settable). An upload over 23 hours old is refused: photo_orphans()
+    -- deletes an unposted family upload after 24 hours, and the hour's margin keeps a message
+    -- from being posted for an object the sweep is about to delete.
+    select o.created_at into photo_created_at
       from storage.objects o
      where o.bucket_id = 'photos'
        and o.name = new.photo_path
        and o.owner_id = caller::text;
-    if not found then
+    if not found or photo_created_at < now() - interval '23 hours' then
       raise exception 'photo_not_found';
     end if;
     -- At most family_photo_cap live album photos per household per UTC day (a removed one frees

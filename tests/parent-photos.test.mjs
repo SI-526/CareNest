@@ -339,6 +339,16 @@ test("only a parent of the family uploads to its family folder and posts a photo
   assertRefused(await upload(f.parent, path), null, "no overwrite");
 });
 
+test("a family upload over 23 hours old cannot be posted (the orphan sweep takes it at 24)", async () => {
+  const f = await newFamily("pp-stale");
+  const stale = await familyUploadOk(f.parent, f.hh);
+  backdateObject(stale, "23 hours 5 minutes");
+  assertRefused(await familyMessage(f.parent, f.hh, stale), /photo_not_found/, "a stale upload is refused");
+  const recent = await familyUploadOk(f.parent, f.hh);
+  backdateObject(recent, "22 hours");
+  assert.ifError((await familyMessage(f.parent, f.hh, recent)).error, "a 22-hour-old upload still posts");
+});
+
 test("Allow photos off: nobody adds photos, parents included", async () => {
   const f = await newFamily("pp-off");
   const earlier = await familyUploadOk(f.parent, f.hh);

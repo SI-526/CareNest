@@ -1007,10 +1007,11 @@
       async postFamilyPhoto({ file, body }) {
         requirePhotos(state);
         let path = null;
+        let row = null;
         try {
           const blob = await store.downscaleImageBlob(file);
           path = await uploadFamilyPhoto(blob);
-          const { data: row, error } = await client
+          const inserted = await client
             .from("messages")
             .insert({
               household_id: householdId,
@@ -1021,17 +1022,18 @@
             })
             .select("id")
             .single();
-          if (error) {
-            const failed = path;
-            path = null;
-            await discardUpload(failed);
-            throw error;
-          }
-          await load();
-          return { id: row.id };
+          if (inserted.error) throw inserted.error;
+          row = inserted.data;
         } catch (err) {
+          // The upload is unused unless the insert succeeded (if the insert did land, Storage
+          // refuses to delete a photo a message uses, so this never removes a shared photo).
+          if (path) await discardUpload(path);
           throw familyPhotoError(err);
         }
+        // The photo is shared: a failed refresh must not read as a failed share (a retry would
+        // post it twice).
+        const { refreshed } = await refreshAfterSave(load);
+        return { id: row.id, refreshed };
       },
       // Parents only (the database refuses sitters): moves the prompt to 1-5 minutes from now.
       async triggerMomentNow() {
