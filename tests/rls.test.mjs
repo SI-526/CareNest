@@ -1175,19 +1175,41 @@ test("appointments: an overlap is refused at repeatable read and serializable to
   }
   // Two writers at serializable at the same moment: the second waits on the first's index entry
   // and is refused once it commits. The trigger could not check this level at all.
-  const holder = spawnPsql(`begin isolation level serializable; ${insert("13:00", "15:00")} select pg_sleep(2); commit;`);
+  const run = a.householdId.slice(0, 8);
+  const holderName = `overlap-holder-${run}`;
+  const secondName = `overlap-second-${run}`;
+  const holder = spawnPsql(
+    `set application_name = '${holderName}';
+    begin isolation level serializable; ${insert("13:00", "15:00")} select pg_sleep(5); commit;`,
+  );
   await waitFor(
     () =>
       psqlQuery(`select count(*) from pg_stat_activity
-                  where query ilike '%pg_sleep(2)%' and wait_event = 'PgSleep' and pid <> pg_backend_pid()`) === "1",
+                  where application_name = '${holderName}' and wait_event = 'PgSleep'`) === "1",
     5000,
   );
   const second = spawnPsql(`\\set VERBOSITY verbose
+    set application_name = '${secondName}';
     begin isolation level serializable; ${insert("14:00", "16:00")} commit;`, { captureStderr: true });
+  // Proof that the second writer really waited: its backend is blocked on the first writer's
+  // transaction (the exclusion constraint's recheck). This query can only match while the first
+  // still holds its transaction open, so a second writer that failed for some other reason, or
+  // never conflicted, times out here instead of passing. The deadline sits about a second before
+  // the first commits, so a slow machine reports a clear timeout rather than a race.
+  await waitFor(
+    () =>
+      psqlQuery(`select count(*) from pg_stat_activity w
+                  join pg_stat_activity h on h.application_name = '${holderName}'
+                  where w.application_name = '${secondName}'
+                    and w.wait_event_type = 'Lock'
+                    and w.wait_event = 'transactionid'
+                    and h.pid = any (pg_blocking_pids(w.pid))`) === "1",
+    4000,
+  );
   assert.equal(await holder, 0);
   const refused = await second;
   assert.notEqual(refused.code, 0, "both serializable writers saved an overlap");
-  assert.match(refused.stderr, /23P01|40001/, refused.stderr);
+  assert.match(refused.stderr, /23P01: conflicting key value violates exclusion constraint "appointments_no_overlap"/, refused.stderr);
   const { data: rows } = await admin.from("appointments").select("start_time").eq("plan_id", a.planId).order("start_time");
   assert.deepEqual(rows, [{ start_time: "09:00:00" }, { start_time: "13:00:00" }]);
 });

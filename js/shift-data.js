@@ -646,7 +646,13 @@
           { event: "*", schema: "public", table: "care_logs", filter: `household_id=eq.${householdId}` },
           onChange
         )
-        .subscribe();
+        // SUBSCRIBED comes on the first join and again on every rejoin after a dropped
+        // connection. Changes made before a join (between init()'s first load and the first
+        // join, or while the socket was down) arrive with no event, so every join reloads, as
+        // js/family-data.js does. Debounced, and load()'s loadSeq drops an older result.
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") scheduleReload();
+        });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") scheduleReload();
       });
