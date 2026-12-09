@@ -118,7 +118,7 @@
       <label class="account-switch" for="setting-photos-allowed">
         <span class="account-switch-text">
           <span class="account-switch-title">Allow photos</span>
-          <span class="signin-note" id="setting-photos-allowed-note">When this is off, sitters can't take or share photos of your children in CareNest. Photos already shared stay in your album.</span>
+          <span class="signin-note" id="setting-photos-allowed-note">When this is off, no new photos can be added and sitters won't see the photo album. Photos already shared stay in your album.</span>
         </span>
         <input type="checkbox" role="switch" id="setting-photos-allowed" aria-describedby="setting-photos-allowed-note" />
       </label>
