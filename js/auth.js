@@ -1,16 +1,21 @@
 // Shared sign-in state, the auth guard, role routing, the account panel, and the data notice.
 //
 // Every app page loads, in order: the pinned supabase-js UMD build, js/config.js,
-// js/supabase.js, then this file, then its own scripts. Pages start hidden (class
+// js/supabase.js, js/page-cache.js, js/active-family.js, then this file, then its own scripts. Pages start hidden (class
 // "auth-pending" on <html>); this file checks the session and the family space, redirects when
 // the page is wrong for this person, fills in names, and only then reveals the page and resolves
-// CareNestAuth.ready, which the page scripts wait on before rendering.
+// CareNestAuth.ready, which the page scripts wait on before rendering. A later page in the same
+// tab decides from the stored session and the cached roster (js/page-cache.js) without waiting
+// on the network, and confirms with the auth server in the background (confirmInBackground).
 //
 // The guard is a convenience, not the security boundary: Row Level Security in the database
 // decides what each signed-in person can read and change.
 (function () {
   const client = window.CareNestSupabase;
   const families = window.CareNestFamilies; // js/active-family.js, loaded before this file
+  // js/page-cache.js, loaded before js/active-family.js. Optional: without it every page loads
+  // the way it did before the cache existed.
+  const pageCache = window.CareNestPageCache || null;
   const page = document.body.dataset.page;
 
   // Which roles may open which app page. Pages not listed here are not guarded.
@@ -194,7 +199,9 @@
 
   // Loads who is signed in and the family space they are looking at. Returns null when signed
   // out. getUser() asks the auth server (so a deleted or revoked account counts as signed out);
-  // the roster query runs alongside it so the check costs one round trip, not two.
+  // the roster query runs alongside it so the check costs one round trip, not two. The roster is
+  // kept for this tab (js/page-cache.js) so the next page can route and fill in names without
+  // waiting; guard() then runs this same check in the background.
   //
   // An account can be in several families (a parent in at most one, a sitter in any number), so
   // the roster holds every member of every one of them. js/active-family.js picks the active
@@ -230,8 +237,15 @@
     if (rosterResult.error) throw rosterResult.error;
 
     const user = userResult.data.user;
+    const rows = rosterResult.data || [];
+    if (pageCache) pageCache.saveRoster(pageCache.tabStorage(), user.id, rows);
+    return contextFrom(user, rows);
+  }
+
+  // The context for one person from their roster rows, fresh or cached.
+  function contextFrom(user, rows) {
     const { memberships, membership, members } = families.splitRoster(
-      rosterResult.data || [],
+      rows,
       user.id,
       families.remembered(user.id)
     );
@@ -331,12 +345,18 @@
       }
       return ctx;
     }
-    let ctx;
-    try {
-      ctx = await loadContext();
-    } catch (e) {
-      showFatal("We couldn't reach CareNest. Check your connection and try again.");
-      return new Promise(() => {});
+    // A later page in this tab: decide from the session supabase-js keeps on this device (no
+    // network) and the roster the last page read, draw at once, and confirm in the background.
+    let ctx = await cachedContext();
+    if (ctx) {
+      confirmInBackground(ctx);
+    } else {
+      try {
+        ctx = await loadContext();
+      } catch (e) {
+        showFatal("We couldn't reach CareNest. Check your connection and try again.");
+        return new Promise(() => {});
+      }
     }
     if (!ctx) return go("signin.html");
     if (!ctx.role) {
@@ -363,6 +383,62 @@
     mountFamilyBar(ctx);
     reveal();
     return ctx;
+  }
+
+  // The context from this device's session and this tab's cached roster, or null when either is
+  // missing (the first page in a tab, or signed out: loadContext() then decides as before).
+  // getSession() reads the stored session and only reaches the network to refresh an expired
+  // access token; it is not proof the account still exists, which is why confirmInBackground()
+  // follows.
+  async function cachedContext() {
+    if (!client || !pageCache) return null;
+    try {
+      const { data } = await client.auth.getSession();
+      const user = data && data.session ? data.session.user : null;
+      if (!user) return null;
+      const rows = pageCache.readRoster(pageCache.tabStorage(), user.id);
+      if (!rows) return null;
+      const ctx = contextFrom(user, rows);
+      ctx.fromCache = true;
+      return ctx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // The check loadContext() makes before every page, run after a cached page is already showing.
+  // A revoked or deleted account goes to sign-in, with this tab's cache cleared. A changed role,
+  // active family, or a removal from the family clears the cache and reloads, and the reload
+  // routes from the fresh roster the way the first page in a tab does. A network failure keeps
+  // the page as it is, like a failed background refresh of the family data.
+  async function confirmInBackground(cached) {
+    let fresh;
+    try {
+      fresh = await loadContext();
+    } catch (e) {
+      console.warn("CareNest: background sign-in check failed", e);
+      return;
+    }
+    if (!fresh) {
+      storeKey = null; // js/store.js now refuses writes
+      if (pageCache) pageCache.forget();
+      if (!endingSession) window.location.replace("signin.html");
+      return;
+    }
+    const same =
+      fresh.user.id === cached.user.id &&
+      fresh.role === cached.role &&
+      (fresh.household && fresh.household.id) === (cached.household && cached.household.id);
+    if (!same) {
+      if (pageCache) pageCache.forget();
+      window.location.reload();
+      return;
+    }
+    // Same person, role and family: keep the cached context's roster in step (names, members).
+    cached.user = fresh.user;
+    cached.members = fresh.members;
+    cached.memberships = fresh.memberships;
+    cached.membership = fresh.membership;
   }
 
   // storeKey is fixed for the life of the page, so follow sign-in changes (including those from
@@ -704,6 +780,7 @@
       }
       deleted = true;
       storeKey = null;
+      if (pageCache) pageCache.forget();
       // This browser's own copies (every carenest:* key: photos, messages, demo data) go too.
       try {
         Object.keys(localStorage)

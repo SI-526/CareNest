@@ -330,6 +330,22 @@ is discarded on load (it can't be attributed to one account). The sitter profile
 under `carenest:sitter-profile:<user id>`; it now lives in the database, and the profile page
 moves that old copy there once and then deletes the key.
 
+Page cache (`js/page-cache.js`), so moving between pages feels instant: after a page loads, the
+rows it already fetched are kept in that tab's sessionStorage (never localStorage), under
+`carenest:cache:v1:roster:<user id>` (the family rosters the auth guard read) and
+`carenest:cache:v1:<user id>:<family id>` (the active family's care info, one family at a time).
+No token is stored; supabase-js keeps its own session. The next page in the tab decides
+signed-in or signed-out from the session supabase-js stored on the device (`getSession()`, no
+network), draws from the cache at once, then checks in the background: `getUser()` with a fresh
+roster, and a fresh read of the family's rows. A revoked or deleted account is sent to sign-in;
+a changed role or family, or removal from the family, reloads the page and routes as usual;
+changed rows re-render the page. The first page in a new tab has nothing cached and loads as
+before, with the "Loading…" layer only if loading takes over half a second. The cache is gone
+when the tab closes and is cleared on sign-out, account deletion, switching family, accepting
+an invite, and creating a family space (`CareNestFamilies.remember` / `forgetAll`), and when it
+belongs to another account. It changes only what is drawn first: Row Level Security still
+decides what each request returns.
+
 Security headers (CSP with Google Identity Services' documented sources, `frame-ancestors
 'none'`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`) are set for every route in
 `vercel.json`. `style-src` includes `'unsafe-inline'` because Google's sign-in script injects
