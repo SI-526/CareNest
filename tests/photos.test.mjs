@@ -1319,10 +1319,16 @@ test("account deletion leaves no photo behind: returned paths are dead, a late u
   const erased = await mom.client.storage.from(BUCKET).remove(bulk.data);
   assert.ifError(erased.error);
   assert.equal(erased.data.length, 2, "the parent deletes every returned object, the orphan included");
-  assert.ok((await upload(sitter, unused)).error, "a returned path cannot be uploaded to again");
+  const reused = await upload(sitter, unused);
+  assert.ok(reused.error, "a returned path cannot be uploaded to again");
+  assert.doesNotMatch(String(reused.error.message), /household_being_deleted/, "refused as removed, before the freeze check");
 
-  // The sitter uploads before the account goes: deletion is refused, and the retry clears it.
-  const late = await uploadOk(sitter, hh, visit.id);
+  // Issue #26: remove_all_photos() froze new uploads into the family space.
+  assertRpcError({ error: (await upload(sitter, photoPath(hh, visit.id))).error }, "household_being_deleted");
+  // An upload whose policy check passed just before the freeze still lands: storage-api writes the
+  // row later as a superuser, as the service role does here. Deletion is refused; the retry clears it.
+  const late = photoPath(hh, visit.id);
+  assert.ifError((await admin.storage.from(BUCKET).upload(late, JPEG, { contentType: "image/jpeg" })).error);
   assertRpcError(await mom.client.rpc("delete_my_account"), "photos_remaining");
   const again = await mom.client.rpc("remove_all_photos");
   assert.deepEqual(again.data, [late]);

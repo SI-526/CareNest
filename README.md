@@ -425,7 +425,8 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `concept_flags` | **Concept only**: the demo "child seems off" alert on a photo; nothing analyses photos | Parents set and clear; members read |
 | `sitter_profiles` | A sitter's public profile: display name, about, phone, availability, which of about/phone/availability parents may see, and a private `wants_updates` flag (no longer shown in the app; kept for future reminders) | Each user, for their own row only (create and edit; nobody deletes, account deletion removes it). Parents never read the table; they get only the shared fields through `household_sitter_profiles` |
 | `removed_photos` | Every Storage path a parent removed (internal) | Nobody directly; only `remove_photo` and `remove_all_photos`. Clients cannot read it |
-| Storage `photos` | Private bucket, 5 MB, JPEG/PNG/WebP, at `<household_id>/<visit_id>/<uuid>.<jpg\|png\|webp>` | Members upload into an open, in-window shift of their household (at most 2 photos per active task + 10 per shift); members read photos that were not removed; no overwrite |
+| `household_deletions` | Family spaces whose sole parent started deleting their account: who started it and when (internal; uploads into them are refused for 10 minutes) | Nobody directly; only `remove_all_photos`. Clients cannot read it. Goes with the family space or with the account that started it |
+| Storage `photos` | Private bucket, 5 MB, JPEG/PNG/WebP, at `<household_id>/<visit_id>/<uuid>.<jpg\|png\|webp>` | Members upload into an open, in-window shift of their household (at most 2 photos per active task + 10 per shift), never while the family's account deletion runs; members read photos that were not removed; no overwrite |
 
 ## Data and risk boundaries
 
@@ -676,8 +677,17 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   sole parent's app first calls `remove_all_photos` (every photo in those family spaces' folders,
   including ones of deleted shifts, is marked removed and its path returned), deletes the returned
   objects with the Storage API, then calls `delete_my_account`, which refuses with
-  `photos_remaining` while any photo is still there (e.g. a sitter uploaded one meanwhile; the
-  app says to try again and repeats both steps).
+  `photos_remaining` (shift photos) or `child_photos_remaining` (child photos) while any file of
+  those family spaces is still in Storage. The first `remove_all_photos` call also freezes
+  uploads into those family spaces (see "Upload freeze during account deletion" below), so the
+  only photo that can still turn up is one whose upload was already on its way. While
+  `delete_my_account` reports one, the app repeats all the steps by itself for up to about 20
+  seconds (pauses of 1, 2, then 3 seconds, at most 10 attempts; the button reads "Still
+  deleting…"). Any other error stops at once. Only after that does it say "A photo was added
+  while your account was being deleted. Please try again." (or "A child photo was added…" for a
+  child photo). A file that lands after the account is gone is an orphan of a deleted family
+  space: the hourly photo sweep removes a shift photo, and #100's child photo sweep
+  (`20261207000000`) removes a child photo.
 - Photos (T3a): the `photos` bucket is private (no public URLs, and no signed download or upload
   URLs for anyone: the app uses authenticated downloads and uploads only). Members of the
   household in the path's first folder read; a member uploads only into an open shift of their household whose
@@ -705,7 +715,8 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   `photo_limit_reached` (the app shows "Photo limit reached for this shift."); deleting an unused
   photo frees room. A sitter cannot delete a photo a message uses (a proof, moment, or photo
   message), so a used photo keeps its slot until a parent removes and deletes it. Never at a path
-  a message uses or a parent removed.
+  a message uses or a parent removed, and never while the family's sole parent is deleting their
+  account (`household_being_deleted`, below).
 - Photo removal: a parent may remove any photo in the family space. `remove_photo(message)`
   clears the message's photo, records `photo_removed_by`/`photo_removed_at` ("Photo removed by
   Mary"; the message, its task check, and the history stay), records the path in
@@ -727,15 +738,46 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 - Photo deletion: a photo no message uses can be deleted by its uploader (whether or not the
   shift is open) or by any parent; a removed photo only by a parent (the read policy shows it
   to a parent only inside a Storage delete request, using `storage.operation()`). Database
-  cascades do not remove Storage objects, so deleting an account is three client steps:
+  cascades do not remove Storage objects, so deleting an account is four client steps:
   1. `remove_all_photos()`: in every family space where you are the only parent (the ones
-     `delete_my_account()` deletes), removes every photo exactly as `remove_photo` does, and
-     returns every Storage path in those family spaces' shift folders (removed and unused). For
-     a sitter, or a parent with a co-parent, it does nothing and returns an empty list.
+     `delete_my_account()` deletes), freezes new uploads (below), removes every photo exactly as
+     `remove_photo` does, and returns every Storage path in those family spaces' shift folders
+     (removed and unused). For a sitter, or a parent with a co-parent, it does nothing and
+     returns an empty list. The app repeats it until it returns an empty list.
   2. `storage.from('photos').remove(paths)` with the returned list.
-  3. `delete_my_account()`.
+  3. `child_photos_to_delete()` and `storage.from('child-photos').remove(paths)`.
+  4. `delete_my_account()`.
   If the client stops after step 1, the family space stays, with every photo marked "Photo
   removed by …" and no message pointing at a missing photo.
+- Upload freeze during account deletion (issue #26, `20261208000000_carenest_deletion_upload_freeze.sql`):
+  without it, a sitter who kept uploading photos could make every deletion attempt end with
+  `photos_remaining`. `remove_all_photos()` records each family space it works on in
+  `household_deletions` (who started it, when) in the same transaction that lists the photos.
+  From then on `can_upload_photo` and `can_upload_child_photo` refuse any new file in that family
+  space, in both buckets, with `household_being_deleted` (a 403 from Storage; the app says "A
+  parent is deleting this family space, so photos can't be added."). That covers the plain
+  upload, a TUS resumable upload (refused when it is created and on every later PATCH, so one
+  created before the freeze cannot finish), a copy, and the S3 protocol endpoint used with a
+  signed-in session (PutObject, multipart uploads, and CopyObject each answer "AccessDenied:
+  household_being_deleted"); signed upload URLs and overwrites were already refused. The parent's own uploads in another tab are refused too. Only the family's
+  members can get this error: anyone else gets the usual refusal, so nobody outside learns that a
+  deletion is under way. Only the family spaces the deletion deletes are frozen: a family where
+  the parent only sits, or one with a co-parent, is not. The freeze lasts 10 minutes from the
+  latest `remove_all_photos()` call (each call renews it), so an abandoned deletion releases the
+  family space on its own. It also goes when the family space is deleted, or when the account
+  that started it is deleted (a family that gained a co-parent mid-deletion is kept and released
+  at once). Shift starts, messages, care logs and every other write are not frozen: they cannot
+  create a Storage file, and every path `remove_all_photos()` returned is already dead
+  (`photo_removed`). One gap remains, by how storage-api works: it checks the upload policy
+  before it receives the bytes and writes the object row later without RLS, so an upload whose
+  check passed just before the freeze can land a moment after it. If it lands before
+  `delete_my_account()`, the guard refuses and the app's next attempt deletes it (the app keeps
+  trying for up to about 20 seconds, which covers a slow upload or a gateway that buffers the
+  whole body first). If it lands after the account is gone, it is an orphan of a deleted family
+  space: the hourly photo sweep deletes a shift photo (below). A child photo can only come from
+  the deleting parent's own other tab; nobody can read it (its child row is gone), and #100's
+  child photo sweep deletes it.
+  `tests/deletion-freeze.test.mjs` runs the app's sequence while a sitter keeps uploading.
 - Orphaned photos (issue #7): a photo is readable only while its path's shift still exists in
   that household, so photos of a deleted shift or family space are hidden from everyone (and so
   cannot be deleted by clients either). An hourly pg_cron job (`carenest-photo-cleanup`, at :17)

@@ -168,6 +168,9 @@ const internalTables = [
   "child_photo_sweep_failures",
 ];
 
+// Issue #26: the account deletion upload freeze (20261208000000; tested in deletion-freeze.test.mjs).
+internalTables.push("household_deletions");
+
 const rpcs = [
   ["create_household", { household_name: "X", acknowledged: true }],
   ["create_invite", { target_household_id: randomUUID(), invite_email: "x@example.test" }],
