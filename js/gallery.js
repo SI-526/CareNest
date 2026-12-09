@@ -7,7 +7,8 @@
 // are not shown. All text goes in through textContent, never as HTML.
 (function () {
   const ui = window.CareNestUI;
-  if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift) return;
+  const emptyStates = window.CareNestEmptyState;
+  if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift || !emptyStates) return;
 
   const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Photo check-in" };
   const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
@@ -217,11 +218,23 @@
 
     if (photoObserver) photoObserver.disconnect();
     photoObserver = null;
-    list.replaceChildren();
-    if (st.loadError) list.appendChild(emptyState(st.loadError));
-    else if (!all.length) list.appendChild(emptyState(emptyText(), true));
-    else if (!items.length) list.appendChild(emptyState(EMPTY_FILTER_TEXT));
-    else {
+    // Nothing until the first load is done; an empty state that is already showing stays put
+    // (js/empty-state.js), so the chick isn't recreated on every realtime reload.
+    const kind = emptyStates.galleryEmptyKind(st, all.length, items.length);
+    if (kind === "wait") list.replaceChildren();
+    else if (kind) {
+      const text = kind === "error" ? st.loadError : kind === "empty" ? emptyText() : EMPTY_FILTER_TEXT;
+      emptyStates.show(
+        list,
+        kind,
+        () => emptyState(text, kind === "empty"),
+        (node) => {
+          const line = node.querySelector("p");
+          if (line && line.textContent !== text) line.textContent = text;
+        }
+      );
+    } else {
+      list.replaceChildren();
       // One section per shift, in order of each shift's first photo.
       const groups = new Map();
       items.forEach((item) => {

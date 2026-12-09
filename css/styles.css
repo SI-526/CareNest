@@ -6715,8 +6715,30 @@ body.parent-album .parent-header .parent-title {
   display: none;
 }
 
-.account-switch input[role="switch"]:disabled {
-  opacity: 0.45;
+/* Disabled switches (Photo check-in while Allow photos is off, say). The Teal track used to stay
+   Teal at 45% opacity and still read as on. Disabled now matches disabled buttons (#102): Cloud
+   fill, a grey outline, a flat grey knob and the not-allowed cursor. The knob keeps its side, so
+   the saved on/off still shows for when the switch comes back. Outline and knob are #8c8c8c:
+   3.4:1 on a white card and 3.1:1 on Cloud (WCAG 1.4.11). The label and help text stay as they
+   are, full strength. */
+.switch-row input[role="switch"]:disabled,
+.switch-row input[role="switch"]:disabled:checked,
+.account-switch input[role="switch"]:disabled,
+.account-switch input[role="switch"]:disabled:checked {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px #8c8c8c;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.switch-row input[role="switch"]:disabled::after,
+.account-switch input[role="switch"]:disabled::after {
+  background: #8c8c8c;
+  box-shadow: none;
+}
+
+.switch-row:has(input[role="switch"]:disabled),
+.account-switch:has(input[role="switch"]:disabled) {
   cursor: not-allowed;
 }
 
