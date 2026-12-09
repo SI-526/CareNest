@@ -121,7 +121,11 @@
     // A live update arriving mid-switch must not bring the previous family's children back.
     if (switching) return;
     if (!ctx || !ctx.household) {
-      root.innerHTML = noFamilyHtml();
+      // Already showing it: keep the node so the chick isn't recreated on every update.
+      const shown = root.querySelector(".children-empty");
+      if (!(window.CareNestEmptyState && window.CareNestEmptyState.isShowing(shown, "no-family"))) {
+        root.innerHTML = noFamilyHtml();
+      }
       return;
     }
     const params = new URLSearchParams(window.location.search);
@@ -153,7 +157,7 @@
   // first; this is what the tab shows if it gets here anyway.
   function noFamilyHtml() {
     return `<header class="children-header"><h1>Children</h1></header>
-      <section class="children-empty" aria-live="polite">
+      <section class="children-empty" aria-live="polite" data-empty-key="no-family">
         <img class="empty-mascot" src="assets/mascot-chick.png" alt="" aria-hidden="true" width="64" height="64">
         <h2>No Families Added Yet</h2>
         <p>Get an invitation from your client</p>
