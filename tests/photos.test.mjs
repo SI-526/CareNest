@@ -1394,9 +1394,11 @@ test("a parent cannot move a plan to another household or rename it; the schedul
 // file (test:rls runs files one at a time); earlier tests' orphans go too.
 
 // The local cron jobs would also run at :17 and :47 while a test holds the secrets; pause them.
+// The child photo sweep (:32, :02) shares those secrets, so it is paused too.
 function setCleanupJobsActive(active) {
   psqlQuery(`select cron.alter_job(jobid, active := ${active ? "true" : "false"}) from cron.job
-              where jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check')`);
+              where jobname in ('carenest-photo-cleanup', 'carenest-photo-cleanup-check',
+                                'carenest-child-photo-cleanup', 'carenest-child-photo-cleanup-check')`);
 }
 
 test("the photo cleanup removes every kind of orphan and keeps live photos", async (t) => {
