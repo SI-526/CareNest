@@ -349,7 +349,7 @@ test("Photo check-in off: the database still sets each new shift's prompt time (
   assert.equal(moment.data.late, false, "an hour after the prompt, never late");
 });
 
-test("Allow photos off: a sitter can't upload or attach photos; parents can; existing photos stay; on again restores it", async () => {
+test("Allow photos off: nobody uploads or attaches photos, parents included; existing photos stay; on again restores it", async () => {
   const f = await newFamily("off");
   // Before: a photo message attached to a Care Log entry, and an unused upload.
   const earlierPath = await uploadOk(f.sitter, f.hh, f.visitId);
@@ -426,12 +426,14 @@ test("Allow photos off: a sitter can't upload or attach photos; parents can; exi
   assert.ifError((await f.parent.client.storage.from("photos").remove([unusedPath])).error, "a parent deletes an unused photo");
   assert.equal(await exists("photos", unusedPath), false);
 
-  // A parent of the family is not refused, where parents could upload before.
-  const parentPath = await uploadOk(f.parent, f.hh, f.visitId);
-  assert.ok(await exists("photos", parentPath), "a parent's upload works");
+  // Parents are refused too (20261213000000 removed their exemption): nobody adds photos.
+  const parentPath = photoPath(f.hh, f.visitId);
+  assertPhotosOff(await upload(f.parent, parentPath), "a parent's upload");
+  assert.equal(await exists("photos", parentPath), false);
   const coParentPath = photoPath(f.hh, f.visitId);
   const coTus = await tusUpload(f.coParent, "photos", coParentPath);
-  assert.ok(coTus.ok, `a co-parent's resumable upload works (${coTus.status} ${coTus.body})`);
+  assert.equal(coTus.ok, false, `a co-parent's resumable upload is refused (${coTus.status})`);
+  assert.equal(await exists("photos", coParentPath), false);
   // Child photos (parents only, their own bucket) are not affected.
   const childPhoto = `${f.hh}/${f.childId}/${randomUUID()}.jpg`;
   assert.ifError(

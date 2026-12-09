@@ -3,7 +3,7 @@
 //     has passed, the sitter's Home shows a gentle card inviting a few photos. No time limit.
 //   * Allow photos (households.photos_allowed): when off, no new photos can be added and sitters
 //     don't see the family photo album (showAlbum: no album link, and gallery.html sends them to
-//     Home). Parents keep the album, view only (canAddPhotos). The database refuses sitters'
+//     Home). Parents keep the album, view only (canAddPhotos). The database refuses everyone's
 //     uploads; the pages hide every photo button and say why (PHOTOS_OFF_TEXT). Nothing is
 //     deleted: turning photos back on brings the album back for sitters as it was.
 // Both are on unless a parent turned them off. Pure helpers with no DOM: tests/photo-check-in.test.mjs
@@ -46,10 +46,9 @@
     return o.photosAllowed === true;
   }
 
-  // Can this person add a new photo (photo message, check-in photo, task proof)? Only while Allow
-  // photos is known to be on, for parents and sitters alike. Parents have no add button today;
-  // a later one should check this. ponytail: the database still lets parents upload with photos
-  // off (storage policy), so this is the client's rule until that policy follows it.
+  // Can this person add a new photo (photo message, check-in photo, task proof, a parent's album
+  // photo)? Only while Allow photos is known to be on, for parents and sitters alike. The
+  // database refuses everyone too while it is off (20261213000000 removed the parent exemption).
   function canAddPhotos(opts) {
     const o = opts || {};
     return o.photosAllowed === true;

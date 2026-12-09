@@ -375,6 +375,26 @@
       return message;
     },
 
+    // A parent's album photo (gallery Add Photo): a chat message with a photo and no shift, so
+    // it works with or without a shift. Allow photos off refuses it, like every new photo.
+    postFamilyPhoto({ photoDataUrl, body }) {
+      const state = read();
+      requirePhotosAllowed(state);
+      if (!isPhotoDataUrl(photoDataUrl)) throw new Error("A photo is required.");
+      const message = {
+        id: newId(),
+        kind: "chat",
+        body: String(body || "").trim(),
+        photo: photoDataUrl,
+        shiftId: null,
+        sender: "parent",
+        sentAt: Date.now(),
+      };
+      state.messages.push(message);
+      write(state);
+      return message;
+    },
+
     // Parent read receipts: messageId -> { messageId, reader, seenAt }.
     getReads() {
       return read().reads;
