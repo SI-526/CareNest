@@ -2,20 +2,20 @@
  "runs": [],
  "branches": {
   "claude/upbeat-curie-l08ofa": {
-   "id": "44598899185-1",
-   "sha": "f71bec9326d5a9470c5202c6bd5382f1767c1e67",
+   "id": "48266242325-1",
+   "sha": "66874edde26ad3c0929fdd3c2ff9510ae932f86c",
    "branch": "claude/upbeat-curie-l08ofa",
-   "message": "Show linked criteria as waiting before the first run on main",
-   "testedAt": "2026-11-19T19:34:42.827Z",
-   "seconds": 195,
+   "message": "Run the test dashboard's CI through the npm test scripts",
+   "testedAt": "2026-12-09T09:05:35.890Z",
+   "seconds": 244,
    "counts": {
-    "passed": 190,
-    "failed": 1,
+    "passed": 322,
+    "failed": 0,
     "skipped": 0,
-    "total": 191
+    "total": 322
    },
-   "runUrl": "https://github.com/SI-526/CareNest/actions/runs/44598899185",
-   "report": "reports/44598899185-1.html"
+   "runUrl": "https://github.com/SI-526/CareNest/actions/runs/48266242325",
+   "report": "reports/48266242325-1.html"
   }
  },
  "merged": []
