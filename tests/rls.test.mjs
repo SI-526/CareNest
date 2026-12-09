@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { createClient } from "@supabase/supabase-js";
@@ -190,6 +189,7 @@ let caretaker;
 let outsider;
 let householdA;
 let householdB;
+let childA; // household A's first child (create_household made it)
 let planA;
 let taskIds;
 let careItemIds;
@@ -265,16 +265,16 @@ test("creating a household requires the risk acknowledgement", async () => {
   assert.ok(data.risk_acknowledged_at);
 });
 
-test("parent can set the child's details but not system columns", async () => {
+test("parent can set the family's home address but not system columns", async () => {
   const a = parentA.client;
   const updated = await a
     .from("households")
-    .update({ child_name: "Jack Thomas", child_age_label: "Age 3" })
+    .update({ home_address: "213 Maple Lane" })
     .eq("id", householdA)
     .select()
     .single();
   assert.ifError(updated.error);
-  assert.equal(updated.data.child_name, "Jack Thomas");
+  assert.equal(updated.data.home_address, "213 Maple Lane");
 
   const backdate = await a
     .from("households")
@@ -325,11 +325,15 @@ test("parent can create plans, tasks, care items, and contacts", async () => {
   taskIds = tasks.data.map((t) => t.id);
   assert.equal(tasks.data[0].time_of_day, "13:30:00");
 
+  // Per-child items name their child (care_items_per_child_has_child): the one create_household made.
+  const firstChild = await a.from("children").select("id").eq("household_id", householdA).single();
+  assert.ifError(firstChild.error);
+  childA = firstChild.data.id;
   const items = await a
     .from("care_items")
     .insert([
-      { household_id: householdA, category: "preferences", title: "Comfort item", detail: "Ellie" },
-      { household_id: householdA, category: "food", title: "Nut-free", severity: "Severe" },
+      { household_id: householdA, child_id: childA, category: "preferences", title: "Comfort item", detail: "Ellie" },
+      { household_id: householdA, child_id: childA, category: "food", title: "Nut-free", severity: "Severe" },
       { household_id: householdA, category: "emergency", title: "Call 911", position: 1 },
     ], BULK_INSERT)
     .select();
@@ -364,7 +368,7 @@ test("parent can create plans, tasks, care items, and contacts", async () => {
   assert.ok(badCategory.error, "unknown care category is rejected");
   const badSeverity = await a
     .from("care_items")
-    .insert({ household_id: householdA, category: "food", title: "x", severity: "Deadly" });
+    .insert({ household_id: householdA, child_id: childA, category: "food", title: "x", severity: "Deadly" });
   assert.ok(badSeverity.error, "unknown severity is rejected");
   const severityOutsideFood = await a
     .from("care_items")
@@ -387,7 +391,7 @@ test("parent B cannot read or modify household A", async () => {
   }
 
   assertDenied(
-    await b.from("households").update({ child_name: "Hacked" }).eq("id", householdA).select(),
+    await b.from("households").update({ home_address: "Hacked" }).eq("id", householdA).select(),
   );
   assertDenied(
     await b.from("plans").insert({ household_id: householdA, title: "Intruder" }).select(),
@@ -436,10 +440,10 @@ test("parent B cannot read or modify household A", async () => {
 
   const { data: household } = await admin
     .from("households")
-    .select("child_name")
+    .select("home_address")
     .eq("id", householdA)
     .single();
-  assert.equal(household.child_name, "Jack Thomas");
+  assert.equal(household.home_address, "213 Maple Lane");
   const { data: plan } = await admin.from("plans").select("title").eq("id", planA.id).single();
   assert.equal(plan.title, "Weekday afternoon");
   for (const [table, column, value, expected] of [
@@ -468,7 +472,7 @@ test("an update RLS filters out returns no error and no rows; an own-row update 
   };
 
   for (const [table, id, values] of [
-    ["households", householdA, { child_name: "Hacked" }],
+    ["households", householdA, { home_address: "Hacked" }],
     ["care_items", careItemIds[0], { title: "Hacked" }],
     ["contacts", contactIds[0], { phone: "911" }],
   ]) {
@@ -492,7 +496,7 @@ test("an update RLS filters out returns no error and no rows; an own-row update 
     "contact unchanged",
   );
 
-  const ownHousehold = await b.from("households").update({ child_name: "Own Child" }).eq("id", householdB).select("id");
+  const ownHousehold = await b.from("households").update({ home_address: "Own address" }).eq("id", householdB).select("id");
   assert.ifError(ownHousehold.error);
   assert.deepEqual(ownHousehold.data, [{ id: householdB }]);
   // Reuse household B's existing contact; later tests count B's contacts.
@@ -623,7 +627,7 @@ test("caretaker can read the household's schedule and care info", async () => {
 test("caretaker cannot change the household, schedule, care info, invites, or members", async () => {
   const c = caretaker.client;
   assertDenied(
-    await c.from("households").update({ child_name: "Changed" }).eq("id", householdA).select(),
+    await c.from("households").update({ home_address: "Changed" }).eq("id", householdA).select(),
   );
   assertDenied(await c.from("plans").insert({ household_id: householdA, title: "New" }).select());
   assertDenied(await c.from("plans").update({ schedule: "Changed" }).eq("id", planA.id).select());
@@ -685,10 +689,10 @@ test("caretaker cannot change the household, schedule, care info, invites, or me
 
   const { data: household } = await admin
     .from("households")
-    .select("child_name")
+    .select("home_address")
     .eq("id", householdA)
     .single();
-  assert.equal(household.child_name, "Jack Thomas");
+  assert.equal(household.home_address, "213 Maple Lane");
   const { data: tasks } = await admin.from("tasks").select("title").eq("plan_id", planA.id);
   assert.deepEqual(tasks.map((t) => t.title).sort(), ["Playground", "Snack"]);
   const { data: items } = await admin.from("care_items").select("detail").in("id", careItemIds);
@@ -3228,12 +3232,7 @@ test("children: create_household makes one blank first child, and the seed's car
   // (only the service role can) starts with none.
   const direct = await admin
     .from("households")
-    .insert({
-      name: "Direct",
-      child_name: "Ada",
-      child_age_label: "Age 4",
-      risk_acknowledged_at: new Date().toISOString(),
-    })
+    .insert({ name: "Direct", risk_acknowledged_at: new Date().toISOString() })
     .select("id")
     .single();
   assert.ifError(direct.error);
@@ -3555,255 +3554,79 @@ test("home address: a removed sitter's open Realtime subscription stops deliveri
   }
 });
 
-test("children: the migration's backfill gives each family one child and moves its per-child items", (t) => {
-  if (!psqlAvailable()) {
-    t.skip("psql is not on PATH; this test needs a direct database connection");
-    return;
-  }
-  const migration = readFileSync(
-    new URL("../supabase/migrations/20261102000000_carenest_children.sql", import.meta.url),
-    "utf8",
-  );
-  const section = (name) => {
-    const match = migration.match(new RegExp(`-- SI-45 backfill: ${name} start\\n([\\s\\S]*?)-- SI-45 backfill: ${name} end`));
-    assert.ok(match, `the migration has its ${name} backfill markers`);
-    return match[1];
-  };
-  const named = uuid(randomUUID());
-  const blank = uuid(randomUUID());
-  // No care items: nothing but the children backfill can give this family its child.
-  const empty = uuid(randomUUID());
-  // Rolled back. With the triggers off these rows look exactly like a family from before this
-  // migration: no child, and care items with no child id.
-  const result = psqlScript(`
-    begin;
-    alter table public.care_items disable trigger care_items_default_child;
-    -- Slice C's check postdates these rows too, so it is off for this rolled-back look back.
-    alter table public.care_items drop constraint care_items_per_child_has_child;
-    insert into public.households (id, name, child_name, child_age_label, risk_acknowledged_at)
-    values ('${named}', 'Named', 'Ada', 'Age 4', now());
-    insert into public.households (id, name, risk_acknowledged_at)
-    values ('${blank}', 'Blank', now()), ('${empty}', 'Empty', now());
-    insert into public.care_items (household_id, category, title)
-    select h, c, c
-      from unnest(array['${named}', '${blank}']::uuid[]) as h,
-           unnest(array['food', 'preferences', 'instructions', 'where', 'emergency']) as c;
-    ${section("children")}
-    ${section("children")}
-    ${section("care items")}
-    select json_build_object(
-      'children', (select json_agg(json_build_object('household', household_id, 'name', name,
-                     'age', age_label, 'position', position) order by name desc, household_id)
-                     from public.children where household_id in ('${named}', '${blank}', '${empty}')),
-      'items', (select json_agg(json_build_object('household', i.household_id, 'category', i.category,
-                     'child', c.household_id) order by i.household_id, i.category)
-                     from public.care_items i
-                     left join public.children c on c.id = i.child_id
-                    where i.household_id in ('${named}', '${blank}')));
-    rollback;
-  `);
-  assert.equal(result.code, 0, result.stderr);
-  const { children, items } = JSON.parse(result.stdout);
-  assert.deepEqual(
-    children,
-    [
-      { household: named, name: "Ada", age: "Age 4", position: 0 },
-      ...[blank, empty].sort().map((household) => ({ household, name: "", age: "", position: 0 })),
-    ],
-    "exactly one child per family, blank ones included, from the household's columns",
-  );
-  assert.equal(items.length, 10);
-  for (const item of items) {
-    const perChild = ["food", "preferences", "instructions"].includes(item.category);
-    assert.equal(item.child, perChild ? item.household : null, `${item.category} item`);
-  }
+test("children (20261212000000): the transition is gone: no triggers, no ensure_first_child, no household child columns", () => {
+  const [left] = localSql(`
+    select
+      (select count(*) from pg_trigger
+        where tgname in ('households_sync_first_child', 'care_items_default_child', 'households_create_first_child')) as triggers,
+      (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname in ('ensure_first_child', 'sync_first_child', 'default_care_item_child')) as functions,
+      (select count(*) from information_schema.columns
+        where table_schema = 'public' and table_name = 'households' and column_name in ('child_name', 'child_age_label')) as columns`);
+  assert.deepEqual([Number(left.triggers), Number(left.functions), Number(left.columns)], [0, 0, 0]);
+  // The family's own columns are still what parents may update.
+  const [grants] = localSql(`
+    select has_column_privilege('authenticated', 'public.households', 'name', 'update') as name,
+           has_column_privilege('authenticated', 'public.households', 'home_address', 'update') as address`);
+  assert.deepEqual([grants.name, grants.address], [true, true]);
 });
 
-test("children: old-client saves of the child's name and age reach the first child only", async () => {
-  const family = await familyWithChild("sync");
-  const client = family.parent.client;
-  const second = await addChild(family, { name: "Bea", age_label: "Age 2", position: 1 });
-  const save = async (values) => {
-    const { data, error } = await client.from("households").update(values).eq("id", family.household).select("id");
-    assert.ifError(error);
-    assert.equal(data.length, 1);
-  };
-  const names = async () => (await childrenOf(family.household)).map((c) => [c.name, c.age_label]);
-
-  await save({ child_name: "Ada", child_age_label: "Age 4" });
-  assert.deepEqual(await names(), [["Ada", "Age 4"], ["Bea", "Age 2"]]);
-  await save({ child_age_label: "Age 5" });
-  assert.deepEqual(await names(), [["Ada", "Age 5"], ["Bea", "Age 2"]], "a change to the age alone copies");
-
-  // The old client sends both child columns on every save and never the family's name, so a form
-  // resubmitted unchanged must not undo a direct edit of the child. Nor must a change to the
-  // family's name alone, which no client sends today.
-  const direct = await client
-    .from("children")
-    .update({ name: "Ada Lovelace" })
-    .eq("id", family.firstChild.id)
+test("children: an old tab's household child save now fails visibly and changes nothing", async () => {
+  const family = await familyWithChild("old-tab");
+  const named = await family.parent.client.from("children").update({ name: "Ada", age_label: "Age 4" }).eq("id", family.firstChild.id).select("id");
+  assert.ifError(named.error);
+  const saved = await family.parent.client
+    .from("households")
+    .update({ child_name: "Bea", child_age_label: "Age 2" })
+    .eq("id", family.household)
     .select("id");
-  assert.ifError(direct.error);
-  await save({ child_name: "Ada", child_age_label: "Age 5" });
-  await save({ name: "Renamed" });
-  assert.deepEqual(await names(), [["Ada Lovelace", "Age 5"], ["Bea", "Age 2"]]);
-
-  // "First" is the lowest position.
-  const reorder = await client.from("children").update({ position: -1 }).eq("id", second.id).select("id");
-  assert.ifError(reorder.error);
-  await save({ child_name: "Bea Lovelace" });
-  assert.deepEqual(await names(), [["Bea Lovelace", "Age 2"], ["Ada Lovelace", "Age 5"]]);
-
-  // Every child deleted: a save that changes nothing makes no child, and the next real change
-  // lands on a new first child.
-  const cleared = await client.from("children").delete().eq("household_id", family.household).select("id");
-  assert.equal(cleared.data?.length, 2);
-  await save({ child_name: "Bea Lovelace", child_age_label: "Age 5" });
-  assert.deepEqual(await names(), [], "a resubmitted form does not bring a child back");
-  await save({ child_name: "Cleo" });
-  assert.deepEqual(await names(), [["Cleo", "Age 5"]]);
+  assert.ok(saved.error, "the columns no longer exist");
+  assert.equal(saved.error.code, "PGRST204", `PostgREST refuses an unknown column: ${saved.error.code} ${saved.error.message}`);
+  const kids = await childrenOf(family.household);
+  assert.deepEqual(kids.map((c) => [c.name, c.age_label]), [["Ada", "Age 4"]]);
 });
 
-test("children: an old tab's save changes only the column it changed, not a direct edit of the other", async () => {
-  const family = await familyWithChild("clobber");
-  const client = family.parent.client;
-  // The old client's exact update, whichever field the parent touched.
-  const oldTabSave = async (childName, childAge) => {
-    const { data, error } = await client
-      .from("households")
-      .update({ child_name: childName, child_age_label: childAge })
-      .eq("id", family.household)
-      .select("id");
-    assert.ifError(error);
-    assert.equal(data.length, 1);
-  };
-  const editChild = async (values) => {
-    const { data, error } = await client.from("children").update(values).eq("id", family.firstChild.id).select("id");
-    assert.ifError(error);
-    assert.equal(data.length, 1);
-  };
-  const stored = async () => (await childrenOf(family.household)).map((c) => [c.name, c.age_label]);
-
-  await oldTabSave("Ada", "Age 4");
-  await editChild({ name: "Ada Lovelace" });
-  await oldTabSave("Ada", "Age 5");
-  assert.deepEqual(await stored(), [["Ada Lovelace", "Age 5"]], "a new age keeps the directly edited name");
-
-  await editChild({ age_label: "Five" });
-  await oldTabSave("Ada L", "Age 5");
-  assert.deepEqual(await stored(), [["Ada L", "Five"]], "a new name keeps the directly edited age");
-});
-
-test("children: two old-client saves at once in a family with no children make one child", async (t) => {
-  if (!psqlAvailable()) {
-    t.skip("psql is not on PATH; this two-session test needs a direct database connection");
-    return;
-  }
-  const family = await familyWithChild("race");
-  const cleared = await admin.from("children").delete().eq("household_id", family.household).select("id");
-  assert.equal(cleared.data?.length, 1);
-
-  // Session 1 saves a care item, which creates the child, and holds the transaction open.
-  const marker = `first-child-${randomUUID()}`;
-  const insert = (title, comment = "") =>
-    `insert into public.care_items (household_id, category, title)
-     values ('${uuid(family.household)}', 'food', '${title}') ${comment};`;
-  const first = spawnPsql(`
-    begin;
-    ${insert("Tab one")}
-    select pg_sleep(3) /* ${marker} */;
-    commit;`);
-  await waitFor(() =>
-    psqlQuery(`select count(*) from pg_stat_activity where state = 'active' and query like '%${marker}%' and query not like '%pg_stat_activity%'`) === "1",
-  );
-  assert.deepEqual(await childrenOf(family.household), [], "session 2 cannot see session 1's child yet");
-
-  // Session 2 saves its own item while that child is still invisible to it: it must wait on the
-  // household's lock, then find session 1's child instead of creating another.
-  const secondMarker = `second-${marker}`;
-  let secondDone = false;
-  const second = spawnPsql(insert("Tab two", `/* ${secondMarker} */`), { captureStderr: true }).finally(() => {
-    secondDone = true;
-  });
-  let waited = false;
-  await waitFor(() => {
-    waited =
-      psqlQuery(`select count(*) from pg_stat_activity where wait_event_type = 'Lock' and query like '%${secondMarker}%' and query not like '%pg_stat_activity%'`) === "1";
-    return waited || secondDone;
-  }, 5000);
-
-  assert.equal(await first, 0, "session 1 committed");
-  const secondResult = await second;
-  assert.equal(secondResult.code, 0, secondResult.stderr);
-
-  const children = await childrenOf(family.household);
-  assert.equal(children.length, 1, "exactly one child, not one per session");
-  const { data: items, error } = await admin.from("care_items").select("title, child_id").eq("household_id", family.household);
-  assert.ifError(error);
-  assert.deepEqual(
-    items.filter((item) => item.title.startsWith("Tab ")).map((item) => item.child_id),
-    [children[0].id, children[0].id],
-    "both items belong to that child",
-  );
-  assert.ok(waited, "session 2 waited for session 1");
-});
-
-test("children: a care item saved with no child goes to the first child, by category", async () => {
+test("children: with no default-child trigger, a per-child item needs its child and a family-wide one has none", async () => {
   const family = await familyWithChild("items");
   const client = family.parent.client;
   const first = family.firstChild.id;
   const second = await addChild(family, { name: "Bea", position: 1 });
-  // The old client's exact insert: no child id.
-  const save = async (category, extra = {}) => {
-    const { data, error } = await client
+  const save = (category, extra = {}) =>
+    client
       .from("care_items")
       .insert({ household_id: family.household, category, title: category, detail: "", position: 0, ...extra })
       .select()
       .single();
-    assert.ifError(error);
-    return data;
-  };
 
-  assert.equal((await save("food")).child_id, first);
-  assert.equal((await save("preferences")).child_id, first);
-  assert.equal((await save("instructions")).child_id, first);
+  for (const category of ["food", "preferences", "instructions"]) {
+    const refused = await save(category);
+    assert.equal(refused.error?.code, "23514", `${category} with no child is refused`);
+    assert.match(refused.error.message, /care_items_per_child_has_child/);
+    const kept = await save(category, { child_id: second.id });
+    assert.ifError(kept.error);
+    assert.equal(kept.data.child_id, second.id, `${category}: the chosen child is kept`);
+  }
   const where = await save("where");
-  const emergency = await save("emergency");
-  assert.equal(where.child_id, null, "where things are is family-wide");
-  assert.equal(emergency.child_id, null, "emergency steps are family-wide");
-
-  assert.equal((await save("food", { child_id: second.id })).child_id, second.id, "a chosen child is kept");
-
-  const shared = await client
-    .from("care_items")
-    .insert({ household_id: family.household, category: "where", title: "x", child_id: first })
-    .select();
+  assert.ifError(where.error);
+  assert.equal(where.data.child_id, null, "where things are is family-wide");
+  const shared = await save("emergency", { child_id: first });
   assert.equal(shared.error?.code, "23514", "a family-wide category cannot belong to a child");
 
-  // A change of category keeps the rule: into a per-child category finds an owner, out of one is refused.
-  const moved = await client.from("care_items").update({ category: "food" }).eq("id", where.id).select().single();
+  // A change of category or child keeps the rule, and nothing fills a child in any more.
+  const intoFood = await client.from("care_items").update({ category: "food" }).eq("id", where.data.id).select();
+  assert.equal(intoFood.error?.code, "23514", "moving a family-wide item into food needs a child");
+  const moved = await client.from("care_items").update({ category: "food", child_id: first }).eq("id", where.data.id).select().single();
   assert.ifError(moved.error);
   assert.equal(moved.data.child_id, first);
-  const out = await client.from("care_items").update({ category: "emergency" }).eq("id", where.id).select();
-  assert.equal(out.error?.code, "23514");
+  const unset = await client.from("care_items").update({ child_id: null }).eq("id", where.data.id).select();
+  assert.equal(unset.error?.code, "23514", "a food item cannot be left with no child");
+  assert.equal((await careItem(where.data.id)).child_id, first);
 
-  // Clearing the child keeps the rule too: the item returns to the first child, not to nobody.
-  const hers = await save("food", { child_id: second.id });
-  const unset = await client.from("care_items").update({ child_id: null }).eq("id", hers.id).select().single();
-  assert.ifError(unset.error);
-  assert.equal(unset.data.child_id, first, "a food item cannot be left with no child");
-  assert.equal((await careItem(hers.id)).child_id, first);
-
-  // "First" is the lowest position, and with no child left a save creates one.
-  const reorder = await client.from("children").update({ position: -1 }).eq("id", second.id).select("id");
-  assert.ifError(reorder.error);
-  assert.equal((await save("food")).child_id, second.id);
+  // A family with no children: a save with no child creates none.
   const cleared = await client.from("children").delete().eq("household_id", family.household).select("id");
   assert.equal(cleared.data?.length, 2);
-  const orphanSafe = await save("food");
-  const remaining = await childrenOf(family.household);
-  assert.equal(remaining.length, 1, "exactly one new child");
-  assert.equal(orphanSafe.child_id, remaining[0].id);
+  assert.equal((await save("food")).error?.code, "23514");
+  assert.deepEqual(await childrenOf(family.household), [], "no child appears");
 });
 
 test("children: a care item cannot point at another family's child or leave its family", async () => {
@@ -3816,7 +3639,7 @@ test("children: a care item cannot point at another family's child or leave its 
 
   const made = await a
     .from("care_items")
-    .insert({ household_id: family.household, category: "food", title: "Nut-free" })
+    .insert({ household_id: family.household, child_id: family.firstChild.id, category: "food", title: "Nut-free" })
     .select()
     .single();
   assert.ifError(made.error);
@@ -3876,13 +3699,12 @@ test("children (slice C): food, preferences, and instructions must name a child"
     t.skip("psql is not on PATH; this test needs a direct database connection");
     return;
   }
-  // With the old client's default-child trigger off (rolled back), nothing fills child_id, so the
-  // check alone decides. A family-wide category with no child is still fine.
+  // Nothing fills child_id (20261212000000 dropped the default-child trigger), so the check alone
+  // decides. A family-wide category with no child is still fine.
   const household = uuid(randomUUID());
   const run = (category) =>
     psqlScript(`
       begin;
-      alter table public.care_items disable trigger care_items_default_child;
       insert into public.households (id, name, risk_acknowledged_at) values ('${household}', 'Check', now());
       insert into public.care_items (household_id, category, title) values ('${household}', '${category}', 'x');
       rollback;`);
@@ -3897,7 +3719,7 @@ test("children (slice C): food, preferences, and instructions must name a child"
   }
 });
 
-test("children (slice C): onboarding names the first child directly, and an old tab's onboarding still reaches it", async () => {
+test("children (slice C): onboarding names the first child directly", async () => {
   // The new client: create_household, then an update of the child row it made.
   const fresh = await familyWithChild("onboard-new");
   const named = await fresh.parent.client
@@ -3909,22 +3731,11 @@ test("children (slice C): onboarding names the first child directly, and an old 
   assert.deepEqual(named.data.map((row) => row.id), [fresh.firstChild.id], "exactly the one child");
   const [child] = await childrenOf(fresh.household);
   assert.deepEqual([child.name, child.age_label], ["Ada", "Age 4"]);
-
-  // A tab still on the old client: the same RPC, then the household columns.
-  const old = await familyWithChild("onboard-old");
-  const saved = await old.parent.client
-    .from("households")
-    .update({ child_name: "Bea", child_age_label: "Age 2" })
-    .eq("id", old.household)
-    .select("id");
-  assert.ifError(saved.error);
-  const kids = await childrenOf(old.household);
-  assert.deepEqual(kids.map((c) => [c.id, c.name, c.age_label]), [[old.firstChild.id, "Bea", "Age 2"]]);
 });
 
 test("children: a sitter or outsider saving a care item into a family with no children makes no child", async () => {
-  // The default-child trigger runs as definer before the insert policy, so it creates the child
-  // first. The policy's refusal must roll that child back with the statement.
+  // Written when a default-child trigger ran before the insert policy and could create a child;
+  // 20261212000000 dropped it. Kept: a refused save must still leave the family childless.
   const family = await familyWithChild("childless-refused");
   const stranger = await familyWithChild("childless-stranger");
   const sitter = await addSitter(family.household, "childless-refused");
@@ -3945,7 +3756,7 @@ test("children: deleting a child removes only that child's items; deleting a fam
     .from("care_items")
     .insert([
       { household_id: family.household, category: "food", title: "Hers", child_id: second.id },
-      { household_id: family.household, category: "food", title: "First's" },
+      { household_id: family.household, category: "food", title: "First's", child_id: family.firstChild.id },
       { household_id: family.household, category: "where", title: "Family's" },
     ])
     .select();
@@ -4474,15 +4285,15 @@ test("several families: Realtime passes every family the caller is in, so the cl
   const channel = await listenForUpdates(sitter.client, "multi", "households", seen);
   try {
     const touch = (family, i) =>
-      family.parent.client.from("households").update({ child_age_label: `tick ${i}` }).eq("id", family.householdId).select("id");
+      family.parent.client.from("households").update({ home_address: `tick ${i}` }).eq("id", family.householdId).select("id");
     for (let i = 0; i < 40 && !seen.some((e) => e.new.id === one.householdId); i += 1) {
       assert.ifError((await touch(one, i)).error);
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     const marker = `last ${randomUUID().slice(0, 8)}`;
-    assert.ifError((await outsiderFamily.parent.client.from("households").update({ child_age_label: marker }).eq("id", outsiderFamily.householdId)).error);
-    assert.ifError((await two.parent.client.from("households").update({ child_age_label: marker }).eq("id", two.householdId)).error);
-    await waitFor(() => seen.some((e) => e.new.id === two.householdId && e.new.child_age_label === marker), 10000);
+    assert.ifError((await outsiderFamily.parent.client.from("households").update({ home_address: marker }).eq("id", outsiderFamily.householdId)).error);
+    assert.ifError((await two.parent.client.from("households").update({ home_address: marker }).eq("id", two.householdId)).error);
+    await waitFor(() => seen.some((e) => e.new.id === two.householdId && e.new.home_address === marker), 10000);
     await realtimeSettled();
     assert.deepEqual(
       [...new Set(seen.map((e) => e.new.id))].sort(),

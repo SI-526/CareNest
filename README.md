@@ -427,7 +427,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 
 | Table | Holds | Who can write |
 | --- | --- | --- |
-| `households` | Family space name, optional home address, the photo settings `moment_prompts` (Photo check-in) and `photos_allowed` (Allow photos), both default true, and the old single-child columns `child_name` and `child_age_label` (transitional: the app no longer reads or writes them; only tabs still open on the pre-SI-45 client write these) | Created by `create_household`, which also creates the first child; parents edit the name, the child columns, the home address, and the photo settings. Only current members read the address and the settings |
+| `households` | Family space name, optional home address, and the photo settings `moment_prompts` (Photo check-in) and `photos_allowed` (Allow photos), both default true. Its children are rows in `children` (the old single-child columns were dropped by `20261212000000`) | Created by `create_household`, which also creates the first child; parents edit the name, the home address, and the photo settings. Only current members read the address and the settings |
 | `children` | One row per child: name, age label, stage label, pinned note, order | Members read; parents add, edit, and delete. Reads, adds, and edits use column grants (delete is table-level): a child's household, id, and creation time are fixed, so a child never moves to another family space |
 | `household_members` | Parent and caretaker roles. An account is a parent of at most one family space (a partial unique index) and a sitter in any number, including while a parent elsewhere | Added only by RPCs; parents remove caretakers |
 | `invites` | Email-bound invites (token hash, 7-day expiry) | Created by `create_invite`; parents revoke |
@@ -483,21 +483,19 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   `children` row (blank ones included) and moved its food, preferences, and instructions to that
   child. The client reads and writes `children` and per-child `care_items` directly
   (`20261106000000_carenest_children_client.sql`): `create_household` creates the first child,
-  and onboarding names it. A tab left open on the old client from before that deploy still writes
-  `households.child_name`, `child_age_label`, and care items with no child id, so two
-  transitional triggers stay for a grace period: a change to one of the household's child
-  columns copies that column to the first child (lowest position), and a per-child care item
-  saved with no child goes to the first child (creating one if every child was deleted). The
-  copy runs one way only: a direct edit of a child does not change the household's columns. Until
-  it reloads, an old tab also shows every child's food items in one list under the first child's
-  name (it shows more restrictions, never fewer), and an allergy it saves goes to whichever child
-  is first, so reordering children in Family info changes which one. The
-  check `care_items_per_child_has_child` (validated by `20261106000100`) makes a child required
-  for food, preferences, and instructions. Since SI-526/CareNest#48 the client neither selects nor
-  writes `households.child_name` or `child_age_label` anywhere (sign-in roster, family loader,
-  Family info, onboarding, demo writes); every child's name and age come from `children`. Once no
-  old tab can be open, a later migration drops the two triggers, then `ensure_first_child`, then
-  the household child columns, in that order.
+  and onboarding names it. The check `care_items_per_child_has_child` (validated by
+  `20261106000100`) makes a child required for food, preferences, and instructions. Since
+  SI-526/CareNest#48 (#103) the client neither selects nor writes the household's old child
+  columns; every child's name and age come from `children`, and `tests/no-household-child-columns.test.mjs`
+  (in `test:unit`) fails if a file in `js/` names them again. The grace period ended with
+  `20261212000000_carenest_drop_legacy_child_columns.sql`: it dropped the transitional triggers
+  `households_sync_first_child` and `care_items_default_child` (with their functions), then
+  `ensure_first_child`, then `households.child_name` and `child_age_label`, in that order.
+  Nothing fills in a child any more: a per-child item saved with no child is refused (23514). A
+  tab still running a client from before #103 gets 400 (42703) on its household reads after the
+  drop: Family info shows a load error, while Today, Home, and Children keep their last data with
+  only a console warning, until any page is opened again. `supabase/seed.sql` names the child of
+  every per-child demo item itself.
 - **Several families (SI-45).** `20261105000000_carenest_several_families.sql` lets a sitter
   join more than one family space by invite; `create_household` still refuses anyone already in a
   family space. RLS was already per family, so someone in two families reads both. The app shows
