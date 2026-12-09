@@ -1171,15 +1171,33 @@ test("appointments: an overlap is refused at repeatable read and serializable to
   }
   // Two writers at serializable at the same moment: the second waits on the first's index entry
   // and is refused once it commits. The trigger could not check this level at all.
-  const holder = spawnPsql(`begin isolation level serializable; ${insert("13:00", "15:00")} select pg_sleep(2); commit;`);
+  let holderDone = false;
+  const holder = spawnPsql(
+    `set application_name = 'overlap-holder';
+    begin isolation level serializable; ${insert("13:00", "15:00")} select pg_sleep(3); commit;`,
+  ).finally(() => (holderDone = true));
   await waitFor(
     () =>
       psqlQuery(`select count(*) from pg_stat_activity
-                  where query ilike '%pg_sleep(2)%' and wait_event = 'PgSleep' and pid <> pg_backend_pid()`) === "1",
+                  where application_name = 'overlap-holder' and wait_event = 'PgSleep'`) === "1",
     5000,
   );
   const second = spawnPsql(`\\set VERBOSITY verbose
+    set application_name = 'overlap-second';
     begin isolation level serializable; ${insert("14:00", "16:00")} commit;`, { captureStderr: true });
+  // Proof that the second writer really waited: while the first still holds its transaction open,
+  // the second's backend is blocked on a lock that the first's backend holds. Without this, a
+  // second writer that failed for some other reason before the first committed would also pass.
+  await waitFor(
+    () =>
+      psqlQuery(`select count(*) from pg_stat_activity w
+                  join pg_stat_activity h on h.application_name = 'overlap-holder'
+                  where w.application_name = 'overlap-second'
+                    and w.wait_event_type = 'Lock'
+                    and h.pid = any (pg_blocking_pids(w.pid))`) === "1",
+    2500,
+  );
+  assert.equal(holderDone, false, "the first writer finished before the second was seen waiting");
   assert.equal(await holder, 0);
   const refused = await second;
   assert.notEqual(refused.code, 0, "both serializable writers saved an overlap");
