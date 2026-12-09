@@ -20,6 +20,9 @@
   const shiftApi = window.CareNestShift;
   const shiftDays = window.CareNestShiftDay;
   const auth = window.CareNestAuth;
+  const PHOTOS_OFF_TEXT = window.CareNestPhotoSettings
+    ? window.CareNestPhotoSettings.PHOTOS_OFF_TEXT
+    : "Photos are turned off for this family.";
   if (!careLog || !ui || !shiftApi || !shiftDays || !document.getElementById("session-log-list")) return;
 
   const $ = (id) => document.getElementById(id);
@@ -206,8 +209,11 @@
     function renderPhoto() {
       const has = Boolean(photo.file || photo.messageId);
       const st = shift.state;
-      // A new photo is a photo message, which needs an open shift (stamp_message).
-      const canAddPhoto = Boolean(st.active);
+      // A new photo is a photo message, which needs an open shift (stamp_message) and the family's
+      // Allow photos on (Family info). With it off, a photo already on the entry stays.
+      const off = st.photosAllowed === false;
+      const canAddPhoto = Boolean(st.active) && !off;
+      const unsaved = Boolean(photo.file || photo.postedId);
       els.photoChosen.hidden = !has;
       els.photoAdd.hidden = has || !canAddPhoto;
       els.photoChange.hidden = !canAddPhoto;
@@ -216,7 +222,9 @@
       const posted = Boolean(photo.postedId || (photo.messageId && !photo.file));
       els.photoRemove.textContent = posted ? "Remove from entry" : "Remove photo";
       els.photoShared.hidden = !posted;
-      const note = !canAddPhoto && !has ? "Photos can be added while the shift is open." : "";
+      let note = "";
+      if (off && (!has || unsaved)) note = unsaved ? `${PHOTOS_OFF_TEXT} Remove this photo to save the entry.` : PHOTOS_OFF_TEXT;
+      else if (!canAddPhoto && !has) note = "Photos can be added while the shift is open.";
       els.photoNote.textContent = note;
       els.photoNote.hidden = !note;
       if (!has) {
@@ -627,6 +635,9 @@
       if (currentChild()) renderChildLog();
       else renderHub();
       showView();
+      // The shift opening or closing, or a parent turning Allow photos on or off, changes the
+      // open form's photo field.
+      if (!els.entryView.hidden) renderPhoto();
     }
 
     function setError(text) {

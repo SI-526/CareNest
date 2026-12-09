@@ -106,6 +106,85 @@
     return Object.assign(new Error(message), { friendly: true });
   }
 
+  // ---------- Photos: Allow photos and Photo check-in (20261210000000_carenest_photo_settings.sql) ----------
+  // Two switches that save as soon as they are flipped. Allow photos comes first: with it off,
+  // sitters can't add photos at all, so Photo check-in has nothing to ask for and is disabled.
+  // save(values) resolves to the saved { momentPrompts, photosAllowed }.
+  const PHOTO_SETTINGS_HTML = `
+    <section class="card auth-card photo-settings" id="photo-settings" aria-labelledby="photo-settings-heading">
+      <h2 class="panel-title" id="photo-settings-heading">Photos</h2>
+      <label class="account-switch" for="setting-photos-allowed">
+        <span class="account-switch-text">
+          <span class="account-switch-title">Allow photos</span>
+          <span class="signin-note" id="setting-photos-allowed-note">When this is off, sitters can't take or share photos of your children in CareNest. Photos already shared stay in your album.</span>
+        </span>
+        <input type="checkbox" role="switch" id="setting-photos-allowed" aria-describedby="setting-photos-allowed-note" />
+      </label>
+      <label class="account-switch" for="setting-moment-prompts">
+        <span class="account-switch-text">
+          <span class="account-switch-title">Photo check-in</span>
+          <span class="signin-note" id="setting-moment-prompts-note">Once each shift, your sitter sees a friendly invitation to share a few photos of their day. There's no time limit, and they can always choose Not now.</span>
+          <span class="signin-note" id="setting-moment-prompts-off" hidden>Turn on Allow photos to use this.</span>
+        </span>
+        <input type="checkbox" role="switch" id="setting-moment-prompts" aria-describedby="setting-moment-prompts-note setting-moment-prompts-off" />
+      </label>
+      <p class="profile-save-status" id="photo-settings-status" role="status" aria-live="polite"></p>
+      <p class="form-error" id="photo-settings-error" role="alert" hidden></p>
+    </section>`;
+
+  function mountPhotoSettings(container, initial, save) {
+    container.insertAdjacentHTML("beforeend", PHOTO_SETTINGS_HTML);
+    const photos = document.getElementById("setting-photos-allowed");
+    const prompts = document.getElementById("setting-moment-prompts");
+    const promptsOff = document.getElementById("setting-moment-prompts-off");
+    const status = document.getElementById("photo-settings-status");
+    const errorEl = document.getElementById("photo-settings-error");
+    let current = initial;
+    let saving = false;
+
+    function render(values) {
+      current = values;
+      photos.checked = values.photosAllowed;
+      prompts.checked = values.momentPrompts;
+      prompts.disabled = saving || !values.photosAllowed;
+      photos.disabled = saving;
+      promptsOff.hidden = values.photosAllowed;
+    }
+
+    function said(key, on) {
+      if (key === "photosAllowed") return on ? "Photos are allowed." : "Photos are turned off for this family.";
+      return on ? "Photo check-in is on." : "Photo check-in is off.";
+    }
+
+    function bind(input, key) {
+      input.addEventListener("change", async () => {
+        const on = input.checked;
+        errorEl.hidden = true;
+        status.textContent = "Saving…";
+        saving = true;
+        render(Object.assign({}, current, { [key]: on }));
+        try {
+          const saved = await save({ [key]: on });
+          saving = false;
+          render(saved);
+          status.textContent = said(key, saved[key]);
+        } catch (error) {
+          saving = false;
+          render(Object.assign({}, current, { [key]: !on }));
+          status.textContent = "";
+          errorEl.textContent = friendly(error);
+          errorEl.hidden = false;
+        }
+        input.focus();
+      });
+    }
+
+    bind(photos, "photosAllowed");
+    bind(prompts, "momentPrompts");
+    render(initial);
+    return { render: (values) => !saving && render(values) };
+  }
+
   auth.whenReady((ctx) => {
     const main = document.querySelector(".manage-main");
     if (!ctx || ctx.demo) {
@@ -119,6 +198,11 @@
           <p class="signin-note">The local demo shows sample family information. Sign in as a parent to edit your family’s schedule, care details, and contacts.</p>
           <a class="primary-btn" href="signin.html">Sign in</a>
         </section>`;
+      // The demo parent can try the photo switches; the demo sitter's pages follow them.
+      const store = window.CareNestStore;
+      if (ctx && ctx.demo && store && store.getPhotoSettings) {
+        mountPhotoSettings(main, store.getPhotoSettings(), async (values) => store.setPhotoSettings(values));
+      }
       return;
     }
     if (window.CareNestUI) window.CareNestUI.renderParentNav("profile");
@@ -143,6 +227,30 @@
       const status = document.getElementById("app-status");
       if (status) status.textContent = text;
     }
+
+    // Photos card, after Family details. Parents only: the database refuses anyone else (RLS).
+    const photoSettingsOf = (row) =>
+      window.CareNestPhotoSettings
+        ? window.CareNestPhotoSettings.fromRow(row)
+        : { momentPrompts: row.moment_prompts !== false, photosAllowed: row.photos_allowed !== false };
+    const photoSlot = document.createElement("div");
+    photoSlot.className = "photo-settings-slot";
+    const familySection = document.getElementById("family-form").closest("section");
+    familySection.insertAdjacentElement("afterend", photoSlot);
+    const COLUMNS = { momentPrompts: "moment_prompts", photosAllowed: "photos_allowed" };
+    const photoSettingsCard = mountPhotoSettings(photoSlot, photoSettingsOf(ctx.household), async (values) => {
+      const update = {};
+      Object.keys(values).forEach((key) => (update[COLUMNS[key]] = values[key]));
+      const result = await client
+        .from("households")
+        .update(update)
+        .eq("id", householdId)
+        .select("moment_prompts, photos_allowed");
+      const error = writeError(result, NOT_SAVED);
+      if (error) throw error;
+      Object.assign(ctx.household, result.data[0]);
+      return photoSettingsOf(result.data[0]);
+    });
 
     // ---------- care sections markup ----------
 
@@ -350,7 +458,11 @@
       loadingEl.hidden = false;
       loadErrorEl.hidden = true;
       const [household, children, contacts, careItems, plans] = await Promise.all([
-        client.from("households").select("child_name, child_age_label, home_address").eq("id", householdId).single(),
+        client
+          .from("households")
+          .select("child_name, child_age_label, home_address, moment_prompts, photos_allowed")
+          .eq("id", householdId)
+          .single(),
         client
           .from("children")
           .select("id, name, age_label, stage_label, pinned_note, position, created_at, photo_path")
@@ -388,6 +500,7 @@
         return;
       }
       Object.assign(ctx.household, household.data);
+      photoSettingsCard.render(photoSettingsOf(ctx.household));
       state.children = children.data;
       state.contacts = contacts.data;
       CATEGORIES.forEach((c) => {

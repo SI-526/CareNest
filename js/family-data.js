@@ -9,6 +9,7 @@
 // What reads what (every query filters on the active family's id, ctx.household.id; RLS alone
 // would return every family the caller belongs to):
 //   households (name, home_address)           -> family card on the Children page
+//   households (moment_prompts, photos_allowed) -> data.photoSettings (Photo check-in, Allow photos)
 //   children                                  -> data.children (SI-45); the first is data.child
 //   tasks of the household's plan            -> schedule
 //   care_items                                -> each child's food, preferences, instructions
@@ -200,6 +201,11 @@
     data.child = { dateLabel: todayLabel(), shiftTime: plan ? plan.schedule || "" : "" };
     data.familyName = (household.name || "").trim();
     data.homeAddress = (household.home_address || "").trim();
+    // Photo check-in and Allow photos (Family info). Live: a parent's change arrives through the
+    // households stream below, and js/shift-data.js passes it on to the pages.
+    data.photoSettings = window.CareNestPhotoSettings
+      ? window.CareNestPhotoSettings.fromRow(household)
+      : { momentPrompts: household.moment_prompts !== false, photosAllowed: household.photos_allowed !== false };
     data.babysitter = {
       name: sitter ? auth.firstName(sitter) : "your sitter",
       userId: sitter ? sitter.user_id : null,
@@ -285,7 +291,12 @@
     const householdId = ctx.household.id;
     const [household, children, contacts, careItems, plans, appointments, scheduleRequests, parentPhones] = await Promise.all([
       // Re-read so a renamed family space shows live (the auth context's copy is from sign-in).
-      client.from("households").select("id, name, child_name, child_age_label, home_address").eq("id", householdId).maybeSingle(),
+      // moment_prompts / photos_allowed: the family's photo settings (js/photo-settings.js).
+      client
+        .from("households")
+        .select("id, name, child_name, child_age_label, home_address, moment_prompts, photos_allowed")
+        .eq("id", householdId)
+        .maybeSingle(),
       client
         .from("children")
         .select("id, name, age_label, stage_label, pinned_note, position, created_at, photo_path")

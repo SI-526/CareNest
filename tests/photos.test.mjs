@@ -567,7 +567,7 @@ test("chat senders, roles, and times are stamped by the server", async () => {
   assertPermissionDenied(await parent.client.from("messages").delete().eq("id", chatId).select(), "delete");
 });
 
-test("one moment per shift, from the sitter, on time or labelled late by the server", async () => {
+test("one moment per shift, from the sitter, any time after the prompt, never late", async () => {
   const early = await uploadOk(caretaker, householdA, visitId);
   assertRpcError(await postMoment(caretaker, householdA, visitId, early), "moment_not_due");
   // The parent brings the prompt forward; it fires (moment_at = the database's now, after the
@@ -597,10 +597,12 @@ test("one moment per shift, from the sitter, on time or labelled late by the ser
     "moment_already_posted",
   );
 
-  localSql(`update public.visits set moment_at = now() - interval '3 minutes' where id = '${uuid(tomorrowVisitId)}'`);
-  const late = await postMoment(caretaker, householdA, tomorrowVisitId, await uploadOk(caretaker, householdA, tomorrowVisitId));
-  assert.ifError(late.error);
-  assert.equal(late.data.late, true, "posted more than 2 minutes after the prompt");
+  // 20261210000000: the photo check-in has no time limit. Hours after the prompt, while the shift
+  // is open, a check-in photo is still accepted and never marked late.
+  localSql(`update public.visits set moment_at = now() - interval '3 hours' where id = '${uuid(tomorrowVisitId)}'`);
+  const later = await postMoment(caretaker, householdA, tomorrowVisitId, await uploadOk(caretaker, householdA, tomorrowVisitId));
+  assert.ifError(later.error);
+  assert.equal(later.data.late, false, "posted hours after the prompt, not late");
 });
 
 test("replies point only at a photo in the same household", async () => {

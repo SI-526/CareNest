@@ -36,6 +36,22 @@ parents edit them on `manage.html` ("Family info"). Family info is not a nav tab
 from the "Family info" button at the top of their Children tab (SI-84), the Manage household row on Profile, and
 in-page links, which all name it "Family info" (for example "Add it in Family info", "Add tasks in Family info").
 Sitters never see the button.
+Family info has a Photos card with two switches, styled like the Personal details switch, that save
+as soon as they are flipped (`households.photos_allowed` and `households.moment_prompts`, both on
+for every family until a parent turns one off; 20261210000000). **Allow photos**: "When this is
+off, sitters can't take or share photos of your children in CareNest. Photos already shared stay in
+your album." **Photo check-in**: "Once each shift, your sitter sees a friendly invitation to share a
+few photos of their day. There's no time limit, and they can always choose Not now." With Allow
+photos off, Photo check-in is disabled ("Turn on Allow photos to use this."). Only a parent of the
+family can change them (the database refuses sitters and other families); every member reads them,
+and a change reaches a sitter's open pages live (the households Realtime stream). With Allow photos
+off the sitter sees "Photos are turned off for this family." where Add Photo would be in the album,
+on the Care Log form's photo field, and nowhere a photo check-in card; existing photos stay in the
+album and Care Log, and parents can still remove them. Child profile photos (parents only) are not
+affected. In demo mode the demo parent's Family info shows the same Photos card (kept in the tab's
+demo store), and the demo sitter's pages follow it. The app has no screen that uploads task photo
+proofs any more; while photos are off, `complete_task` also lets a sitter check a task off with no
+photo.
 The Children tab (`children.html`, both roles, Figma 210:155) shows one card per family the
 signed-in person belongs to: the family name, a Next Sit tag (Teal when the sit is under way,
 today, or tomorrow; grey when it is later; "No Scheduled Sits" with none), the primary contact,
@@ -215,12 +231,19 @@ only, marked Optional): Add Photo opens the device's photo/file picker, then a p
 (Change photo, an optional caption with Clear, Share). The photo is a photo message of the
 current shift, so it also appears in that shift's Care Log. If the upload fails the screen says
 "Your photo couldn't be shared. Please try again." and keeps the photo and caption for Try again.
-The timed moment prompt on the sitter's Home page is optional and uses the same design: a share
-card with an Optional tag, the countdown, Take Photo, and Dismiss (remembered on this device for
-that shift's moment, in `localStorage`; nothing is stored in the database). Take Photo opens a
-share screen like the album's (camera or upload, Change photo, caption with Clear, Share, Upload
-failed with Try again, Not now). A shared timed moment is shown in the family photo album
-("Timed moment", filter "Timed moments") and in each child's Care Log for that shift.
+The photo check-in on the sitter's Home page (`js/moment.js`, formerly the timed "BeReal-style"
+moment) is an invitation, not a deadline. Once the shift's prompt time has passed it shows a share
+card titled "Photo check-in" with an Optional tag and the family's words, names filled in:
+"Mary would be grateful to receive a few photos of your day with Jack and Kylie and welcomes you
+to share them here." (`js/photo-settings.js` `checkInText`; children joined as "Jack and Kylie" or
+"A, B and C"; "The family" when no parent name is known). There is no countdown, no "Late", and no
+reminders; it is announced once, politely, when it appears. Share a photo opens a share screen like
+the album's (camera or upload, Change photo, caption with Clear, Share, Upload failed with Try
+again, Not now); Not now hides the card for that shift on this device (in `localStorage`; nothing
+is stored in the database). The card shows only while the family has both Photo check-in and Allow
+photos on, and it follows a parent's change live. A shared check-in photo is shown in the family
+photo album ("Photo check-in", filter "Photo check-ins") and in each child's Care Log for that
+shift.
 Messages was removed (SI-66): there is no chat screen and no Messages item in the navigation.
 `messages.html` is now a tiny page that sends old links and bookmarks to `care-log.html`, keeping
 the query (`?as=parent`, `?demo=1`; `js/messages-redirect.js`, with a meta refresh as the
@@ -229,7 +252,8 @@ fallback), chosen over a `vercel.json` redirect because it also works with the l
 messages, task proofs, and moments are rows of it. Parents can no longer reply under a photo (no
 sitter screen showed replies once Messages was gone); replies written before stay under their
 photo in the parent's Today feed, read-only.
-The shift (start, end, reopen, history), task check-offs with photo proofs, moments, photo messages, and care logs are in Supabase (`js/shift-data.js`: Postgres, the private `photos` Storage bucket, and Realtime) for both roles; `?demo=1` keeps them in this browser (`js/store.js`). The parent's Today page (`parent.html`) has the sitter Home's card set in the same order (the Figma file has no parent Home frame): the welcome row, today's shift status (not started / active / reopened / ended) with its history and End / Reopen shift, Emergency Contacts with the same closed "If something goes wrong" fold, What's important today, Today's Schedule (the same read-only list as the sitter's Home), and the Checklist (the same to-dos as the Schedule tab, `js/checklist-tasks.js`). After those, Care log and Photos are folding sections, closed when the page opens, whose summary line gives a count ("2 tasks done, 5 details"; "4 photos, 1 new" in bold while any is unseen). Photos is a live feed of the shift's proofs and moments (Late, "Added after reopen", "Photo removed by <name>", earlier replies (read-only), "New" until seen via `message_reads`; a photo counts as seen after it has been on screen, so not while Photos is folded). New photos (proofs, moments, and the sitter's photo messages) and shift events raise an in-app banner and a polite live announcement (no push notifications); View opens the Photos fold and scrolls to a new feed photo, or opens the Gallery when only photo messages are new (they stay out of the Today feed). Save photo uses the Web Share API with files on touch devices, otherwise a JPEG download, and adds it to the parent's saved photos (`parent.html#album`, `photo_saves`). The parent nav has five tabs like the sitter's (Home, Schedule, Care Log, Children, Profile; Figma); there is no Album tab, so saved photos are reached from the Care Log's "View photo album" and then "Your saved photos" in the family album, with Care Log as the current tab. Remove photo calls `remove_photo` and then deletes the object from Storage. The concept alert (`concept_flags`) and "Bring moment forward" (`trigger_moment_now`) are demo controls shown only on localhost; the concept alert is labelled "Concept — not real analysis". The Gallery (`gallery.html`, both roles; parents at `gallery.html?as=parent`) shows every photo of the family's shifts, oldest first with the newest at the bottom, under a heading per shift date, each labelled Task update, Shared moment, or Timed moment, with a filter (native radios styled as chips); removed photos are skipped. The sitter's "+" (Add a photo) opens the phone's camera or library (`<input type="file" accept="image/*">`), then a dialog with the preview and an optional caption, and sends a photo message; it is disabled with the reason when the shift isn't open. A shift takes up to 20 photo messages; past that the sitter sees "Photo limit reached for this shift." Parents get "Remove photo" on each photo. On `manage.html`, "Remove from schedule" archives a task (`archived_at`, stamped by the database); past shifts keep it.
+The shift (start, end, reopen, history), task check-offs with photo proofs, moments, photo messages, and care logs are in Supabase (`js/shift-data.js`: Postgres, the private `photos` Storage bucket, and Realtime) for both roles; `?demo=1` keeps them in this browser (`js/store.js`). The parent's Today page (`parent.html`) has the sitter Home's card set in the same order (the Figma file has no parent Home frame): the welcome row, today's shift status (not started / active / reopened / ended) with its history and End / Reopen shift, Emergency Contacts with the same closed "If something goes wrong" fold, What's important today, Today's Schedule (the same read-only list as the sitter's Home), and the Checklist (the same to-dos as the Schedule tab, `js/checklist-tasks.js`). After those, Care log and Photos are folding sections, closed when the page opens, whose summary line gives a count ("2 tasks done, 5 details"; "4 photos, 1 new" in bold while any is unseen). Photos is a live feed of the shift's proofs and check-in photos ("Photo check-in", "Added after reopen", "Photo removed by <name>", earlier replies (read-only), "New" until seen via `message_reads`; a photo counts as seen after it has been on screen, so not while Photos is folded). New photos (proofs, moments, and the sitter's photo messages) and shift events raise an in-app banner and a polite live announcement (no push notifications); View opens the Photos fold and scrolls to a new feed photo, or opens the Gallery when only photo messages are new (they stay out of the Today feed). Save photo uses the Web Share API with files on touch devices, otherwise a JPEG download, and adds it to the parent's saved photos (`parent.html#album`, `photo_saves`). The parent nav has five tabs like the sitter's (Home, Schedule, Care Log, Children, Profile; Figma); there is no Album tab, so saved photos are reached from the Care Log's "View photo album" and then "Your saved photos" in the family album, with Care Log as the current tab. Remove photo calls `remove_photo` and then deletes the object from Storage. The concept alert (`concept_flags`) and "Bring moment forward" (`trigger_moment_now`) are demo controls shown only on localhost; the concept alert is labelled "Concept — not real analysis". The Gallery (`gallery.html`, both roles; parents at `gallery.html?as=parent`) shows every photo of the family's shifts, oldest first with the newest at the bottom, under a heading per shift date, each labelled Task update, Shared moment, or Photo check-in, with a filter (native radios styled as chips); removed photos are skipped. The sitter's "+" (Add a photo) opens the phone's camera or library (`<input type="file" accept="image/*">`), then a dialog with the preview and an optional caption, and sends a photo message; it is disabled with the reason when the shift isn't open, and
+replaced by "Photos are turned off for this family." when a parent turned Allow photos off. A shift takes up to 20 photo messages; past that the sitter sees "Photo limit reached for this shift." Parents get "Remove photo" on each photo. On `manage.html`, "Remove from schedule" archives a task (`archived_at`, stamped by the database); past shifts keep it.
 Parents book and edit sessions on the Schedule tab (`schedule.html`) in Schedule Details. Times
 are picked with hour, minute (5-minute steps), and AM/PM selects, which phones show as scroll
 wheels; a new activity starts at the session's start time. An end time earlier than the start
@@ -398,7 +422,7 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 
 | Table | Holds | Who can write |
 | --- | --- | --- |
-| `households` | Family space name, optional home address, and the old single-child columns `child_name` and `child_age_label` (transitional: only tabs still open on the pre-SI-45 client write these) | Created by `create_household`, which also creates the first child; parents edit the name, the child columns, and the home address. Only current members read the address |
+| `households` | Family space name, optional home address, the photo settings `moment_prompts` (Photo check-in) and `photos_allowed` (Allow photos), both default true, and the old single-child columns `child_name` and `child_age_label` (transitional: only tabs still open on the pre-SI-45 client write these) | Created by `create_household`, which also creates the first child; parents edit the name, the child columns, the home address, and the photo settings. Only current members read the address and the settings |
 | `children` | One row per child: name, age label, stage label, pinned note, order | Members read; parents add, edit, and delete. Reads, adds, and edits use column grants (delete is table-level): a child's household, id, and creation time are fixed, so a child never moves to another family space |
 | `household_members` | Parent and caretaker roles. An account is a parent of at most one family space (a partial unique index) and a sitter in any number, including while a parent elsewhere | Added only by RPCs; parents remove caretakers |
 | `invites` | Email-bound invites (token hash, 7-day expiry) | Created by `create_invite`; parents revoke |
@@ -413,13 +437,13 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
 | `task_checks` | Which tasks are done in a shift, by whom, and when (`checked_at`) | Only `complete_task` (photo required for caretakers, optional for parents), while the shift is open and in the window; members uncheck |
 | `shift_events` | Append-only shift history: ends, reopens, and unchecks of original-shift tasks after a reopen, with who, which task, and when | Nobody directly; only `end_visit`, `reopen_visit`, and the uncheck trigger write it. Members read |
 | `care_logs` | A shift's care log. Details on a task completed in the shift: `meal` (amount all/most/some/none and/or a note), `bottle` (ounces, optional note), or `care` (a note). Care Log page entries (SI-63): `note`, no task, about one child (`child_id`, with the child's name kept in `child_name`). Who wrote it, their role, and when | Members add task details to a checked task, and entries about a child of the same family space, while the shift's date is in the window (open or ended); the app offers New entry to sitters only. Author, role, household, time, and the child's name are set by the database. A composite foreign key keeps the child in the same family space; deleting a child keeps its entries (`child_id` becomes null, the name stays). Task details are append-only. Care Log entries also carry activity, title, time of activity, portions, location, and detail, and their author can edit them while the shift's date is in the window (`edited_at`); nobody deletes |
-| `messages` | Chat, photo messages (chat with a photo and its shift, caption optional), task proofs (photo, note, tag), and moments (photo, `late`); replies to a photo (since Messages was removed the app writes no text-only chat or replies; existing replies are shown read-only) | Members post chat; sitters post photo messages and the shift's moment; proofs only via `complete_task`. Sender, role, time, and `late` are set by the database. Clients never edit or delete; a parent can remove a photo with `remove_photo` (the message stays, marked "Photo removed by …") |
+| `messages` | Chat, photo messages (chat with a photo and its shift, caption optional), task proofs (photo, note, tag), and moments (photo check-ins; `late` is always false since 20261210000000); replies to a photo (since Messages was removed the app writes no text-only chat or replies; existing replies are shown read-only) | Members post chat; sitters post photo messages and the shift's moment; proofs only via `complete_task`. Sender, role, time, and `late` are set by the database. Clients never edit or delete; a parent can remove a photo with `remove_photo` (the message stays, marked "Photo removed by …") |
 | `message_reads` | Which messages a user has seen | Each user, for themselves; private |
 | `photo_saves` | A parent's saved-photo album | Each parent, for themselves; private |
 | `concept_flags` | **Concept only**: the demo "child seems off" alert on a photo; nothing analyses photos | Parents set and clear; members read |
 | `sitter_profiles` | A sitter's public profile: display name, about, phone, availability, which of about/phone/availability parents may see, and a private `wants_updates` flag (no longer shown in the app; kept for future reminders) | Each user, for their own row only (create and edit; nobody deletes, account deletion removes it). Parents never read the table; they get only the shared fields through `household_sitter_profiles` |
 | `removed_photos` | Every Storage path a parent removed (internal) | Nobody directly; only `remove_photo` and `remove_all_photos`. Clients cannot read it |
-| Storage `photos` | Private bucket, 5 MB, JPEG/PNG/WebP, at `<household_id>/<visit_id>/<uuid>.<jpg\|png\|webp>` | Members upload into an open, in-window shift of their household (at most 2 photos per active task + 10 per shift); members read photos that were not removed; no overwrite |
+| Storage `photos` | Private bucket, 5 MB, JPEG/PNG/WebP, at `<household_id>/<visit_id>/<uuid>.<jpg\|png\|webp>` | Members upload into an open, in-window shift of their household (at most 2 photos per active task + 10 per shift); with Allow photos off only parents of the family upload; members read photos that were not removed; no overwrite |
 
 ## Data and risk boundaries
 
@@ -684,11 +708,30 @@ Seeds run only on a local `supabase db reset`; never run `seed.sql` against a ho
   overnight; 30 minutes to 3 hours when the label is not understood, including labels with
   non-ASCII digits such as "３-７pm": an odd label never blocks starting a shift). A parent can call
   `trigger_moment_now(visit)` on an open, in-window shift with no moment yet to move it to 1-5
-  minutes from now (demo). Only a sitter posts the moment, once; its photo must have been
-  uploaded at or after the prompt (Storage's server-set `created_at`), otherwise
-  `moment_photo_too_early`; it is `late` if posted more than 2 minutes after the prompt. The app
+  minutes from now (demo). Only a sitter posts the moment (the photo check-in photo), once,
+  any time after the prompt while the shift is open (there is no other deadline); its photo must
+  have been uploaded at or after the prompt (Storage's server-set `created_at`), otherwise
+  `moment_photo_too_early`. Since 20261210000000 nothing is late: a trigger after
+  `stamp_message` sets `late` to false on every new message (older rows keep the flag; the app no
+  longer shows it). The app
   also refuses an uploaded (not camera-captured) moment photo whose own capture time (EXIF) is
-  more than 2 minutes before the prompt; photos with no capture time are accepted.
+  more than 2 minutes before the prompt; photos with no capture time are accepted. The database
+  keeps choosing `moment_at` for every shift whatever the family's Photo check-in setting; the app
+  decides whether to show the card (`promptStatus` in `js/photo-settings.js`), so turning the
+  switch back on mid-shift brings the card back at that shift's own time.
+- Photo settings (20261210000000_carenest_photo_settings.sql): `households.photos_allowed` off
+  refuses, for everyone but a parent of the family, (1) Storage uploads into the family's folder
+  of the `photos` bucket, through a RESTRICTIVE insert policy ("carenest photos: only while the
+  family allows photos", calling `family_allows_photo(name)`, which raises `photos_off` with 42501
+  so Storage passes the reason through). Being restrictive, it is ANDed with every permissive
+  insert policy, so later conditions on those (or on `can_upload_photo`) compose with it. It
+  covers normal and resumable (TUS) uploads; signed upload URLs are refused anyway. (2) New
+  messages with a photo (photo messages, moments, task proofs), by the
+  `messages_stamp_photo_settings` trigger, which runs after `messages_stamp`. (3) A Care Log
+  entry's photo link, on insert or when an update changes it (`care_logs_stamp_photo_settings`).
+  Existing photos stay readable and removable, edits that keep a photo link still work, and
+  `complete_task` stops requiring a sitter's photo while photos are off. Outsiders get the usual
+  refusal, never `photos_off`. The `child-photos` bucket is untouched.
 - Uploads: at most **2 photos per active (not archived) task of the plan + 10, + 20 for photo
   messages** per shift folder (every object in the folder counts, used or not, until it is
   deleted), so up to 20 photo messages never eat into the room task photos and the moment need.

@@ -508,7 +508,7 @@
             <div class="session-log-entry-head">
               <div class="session-log-heading">
                 <p class="session-log-subject">Photo Update</p>
-                <p class="session-log-kind">${e.source === "moment" ? "Timed moment" : "Shared moment"}</p>
+                <p class="session-log-kind">${e.source === "moment" ? "Photo check-in" : "Shared moment"}</p>
               </div>
               ${time}
             </div>
