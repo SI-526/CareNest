@@ -77,8 +77,16 @@
     return [read(tab, userId), read(device, userId)];
   }
 
+  // The pages' cached roster and family data (js/page-cache.js) describe the family shown until
+  // now, so an explicit choice (switching, accepting an invite, creating a family) and forgetAll
+  // (sign-out, account deletion) drop it.
+  function forgetCache() {
+    if (root && root.CareNestPageCache) root.CareNestPageCache.forget();
+  }
+
   // An explicit choice: this tab and new tabs on this device.
   function remember(userId, householdId) {
+    forgetCache();
     const { tab, device } = storages();
     write(tab, userId, householdId);
     write(device, userId, householdId);
@@ -117,6 +125,7 @@
 
   // Removes every account's remembered family from this browser (sign-out, account deletion).
   function forgetAll() {
+    forgetCache();
     const { tab, device } = storages();
     [tab, device].forEach((storage) => {
       try {
