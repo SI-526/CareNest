@@ -112,7 +112,7 @@
     const box = el("div", "empty-state gallery-empty");
     if (mascot) {
       box.classList.add("gallery-empty--mascot");
-      const chick = el("img", "gallery-empty-mascot");
+      const chick = el("img", "empty-mascot");
       chick.src = "assets/mascot-chick.png";
       chick.alt = "";
       chick.width = 64;
