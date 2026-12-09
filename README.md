@@ -886,6 +886,19 @@ at `last_status` in `public.photo_sweep_failures` rather than at the check job.
 pg_net briefly stores the key in `net.http_request_queue`: never add the `net` schema to the
 Data API's exposed schemas.
 
+The check job also fails when the sweep itself errors, which leaves no Storage response to look
+at (for example while the Vault secrets above are missing). It reads the sweep job's runs in
+`cron.job_run_details` and fails while the sweep's latest finished run of the last 2 hours
+failed, with the sweep's own error, for example
+`photo_cleanup_failed: sweep run failed: photo_cleanup_not_configured (run 123 at 2026-12-09 10:17:00+00)`:
+`photo_cleanup_not_configured` means the two Vault secrets do not exist, anything else is the
+sweep's error (that run's own `return_message` has the full text). It also fails with
+`photo_cleanup_failed: sweep has not finished a run since <time>` when the sweep job is active
+but finished no run in 2 hours (one missed run is tolerated; for the first 2 hours after the
+jobs are scheduled it waits for the first run). Several problems show in one message, joined by
+`; `, sweep runs first, then requests. Only pg_cron's runs count, so once the cause is fixed the
+check keeps failing until the next scheduled sweep (at :17) succeeds.
+
 ```sql
 select j.jobname, d.status, d.return_message, d.start_time
   from cron.job_run_details d join cron.job j using (jobid)
