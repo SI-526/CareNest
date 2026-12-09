@@ -208,17 +208,17 @@
     };
     data.planId = plan ? plan.id : null;
     data.appointments = (rows.appointments || []).map(toAppointment);
-    // Open "Request Schedule" reminders. The requester's name comes from the household roster.
-    data.scheduleRequests = (rows.scheduleRequests || []).map((request) => {
-      const requester = members.find((m) => m.user_id === request.requested_by);
-      return {
-        id: request.id,
-        date: request.request_date,
-        requestedBy: request.requested_by,
-        requesterName: requester ? (requester.display_name || "").trim() || auth.firstName(requester) : "",
-        createdAt: request.created_at,
-      };
-    });
+    // Open "Request Schedule" reminders. Parents see the sitter by the display name on their
+    // sitter profile (the name the sitter chose to show parents), else by the household roster's
+    // name (js/request-name.js); with neither, the pages say "Your sitter".
+    const names = window.CareNestRequestName;
+    data.scheduleRequests = (rows.scheduleRequests || []).map((request) => ({
+      id: request.id,
+      date: request.request_date,
+      requestedBy: request.requested_by,
+      requesterName: names ? names.requesterName(request, members, rows.sitterProfiles, auth.firstName) : "",
+      createdAt: request.created_at,
+    }));
     // Set here too, not only by js/auth.js fillNames(): that may have run against the sample
     // object this file discarded.
     data.viewerFirstName = auth.firstName(ctx.membership);
@@ -283,7 +283,7 @@
   async function fetchRows(ctx) {
     const client = ctx.client;
     const householdId = ctx.household.id;
-    const [household, children, contacts, careItems, plans, appointments, scheduleRequests, parentPhones] = await Promise.all([
+    const [household, children, contacts, careItems, plans, appointments, scheduleRequests, parentPhones, sitterProfiles] = await Promise.all([
       // Re-read so a renamed family space shows live (the auth context's copy is from sign-in).
       client.from("households").select("id, name, home_address").eq("id", householdId).maybeSingle(),
       client
@@ -328,6 +328,11 @@
         .order("request_date", { ascending: true }),
       // Parents who share their phone (account.html); filtered in the database.
       client.rpc("household_parent_phones", { target_household_id: householdId }),
+      // The names on a parent's request notices: each sitter's shared profile fields, filtered in
+      // the database. Read alongside the rest (no extra round trip); sitters get nothing from this
+      // function, so they skip it. A sitter's rename shows on the parent's next family refresh:
+      // sitter_profiles is not published to Realtime.
+      ctx.role === "parent" ? client.rpc("household_sitter_profiles", { target_household_id: householdId }) : Promise.resolve({ data: [], error: null }),
     ]);
     const error = household.error || children.error || contacts.error || careItems.error || plans.error || appointments.error;
     if (error) throw error;
@@ -335,6 +340,9 @@
     // pages still work, just without them.
     if (scheduleRequests.error) console.warn("Schedule requests unavailable", scheduleRequests.error);
     if (parentPhones.error) console.warn("Parent phone numbers unavailable", parentPhones.error);
+    // Optional like the requests: without it the roster's name shows.
+    if (sitterProfiles.error) console.warn("Sitter profiles unavailable", sitterProfiles.error);
+    const openRequests = (!scheduleRequests.error && scheduleRequests.data) || [];
     return {
       household: household.data,
       children: children.data || [],
@@ -342,7 +350,12 @@
       careItems: careItems.data || [],
       plan: (plans.data && plans.data[0]) || null,
       appointments: appointments.data || [],
-      scheduleRequests: (!scheduleRequests.error && scheduleRequests.data) || [],
+      scheduleRequests: openRequests,
+      // Only the names, and only while a request is open, so a profile's other fields (bio,
+      // phone, availability) changing never counts as new data here.
+      sitterProfiles: openRequests.length && !sitterProfiles.error
+        ? (sitterProfiles.data || []).map((row) => ({ user_id: row.user_id, display_name: row.display_name }))
+        : [],
       parentPhones: (!parentPhones.error && parentPhones.data) || [],
     };
   }
