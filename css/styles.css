@@ -6717,8 +6717,9 @@ body.parent-album .parent-header .parent-title {
 
 /* Disabled switches (Photo check-in while Allow photos is off, say). The Teal track used to stay
    Teal at 45% opacity and still read as on. Disabled now matches disabled buttons (#102): Cloud
-   fill, a grey outline, a flat grey knob and the not-allowed cursor. The knob keeps its side, so
-   the saved on/off still shows for when the switch comes back. Outline and knob are #8c8c8c:
+   fill, a grey outline, a flat grey knob and the not-allowed cursor. Photo check-in is also set to
+   off when it is disabled (js/manage.js), so its knob slides left with the normal transition; no
+   transition is turned off here, so keep it that way. Outline and knob are #8c8c8c:
    3.4:1 on a white card and 3.1:1 on Cloud (WCAG 1.4.11). The label and help text stay as they
    are, full strength. */
 .switch-row input[role="switch"]:disabled,

@@ -18,6 +18,22 @@
     };
   }
 
+  // What the Photo check-in switch on Family info shows: { checked, disabled }. With Allow photos
+  // off it shows off and disabled, even if an older row still has moment_prompts on. Missing
+  // values count as on, like fromRow.
+  function momentSwitchState(values) {
+    const s = fromRow(values);
+    return { checked: s.photosAllowed && s.momentPrompts, disabled: !s.photosAllowed };
+  }
+
+  // The values to save when a parent flips one switch (key is "photosAllowed" or "momentPrompts").
+  // Flipping Allow photos either way also saves Photo check-in off, in the same update: off turns
+  // both off, and back on leaves Photo check-in off (as it was shown) until the parent turns it on.
+  function photoSettingsChange(key, on) {
+    if (key === "photosAllowed") return { photosAllowed: on, momentPrompts: false };
+    return { [key]: on };
+  }
+
   function firstName(name) {
     const text = String(name == null ? "" : name).trim();
     return text ? text.split(/\s+/)[0] : "";
@@ -56,7 +72,7 @@
     return { state: "due", momentAt };
   }
 
-  const api = { PHOTOS_OFF_TEXT, fromRow, firstName, joinNames, checkInText, promptStatus };
+  const api = { PHOTOS_OFF_TEXT, fromRow, momentSwitchState, photoSettingsChange, firstName, joinNames, checkInText, promptStatus };
   if (root) root.CareNestPhotoSettings = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : null);
