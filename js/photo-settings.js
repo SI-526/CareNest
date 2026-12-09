@@ -1,9 +1,11 @@
 // The family's photo settings (Family info, parents only; 20261210000000_carenest_photo_settings.sql):
 //   * Photo check-in (households.moment_prompts): once a shift's prompt time (visits.moment_at)
 //     has passed, the sitter's Home shows a gentle card inviting a few photos. No time limit.
-//   * Allow photos (households.photos_allowed): when off, sitters can't take or share photos of
-//     the children in CareNest. The database refuses their uploads; the pages hide every photo
-//     button and say why (PHOTOS_OFF_TEXT).
+//   * Allow photos (households.photos_allowed): when off, no new photos can be added and sitters
+//     don't see the family photo album (showAlbum: no album link, and gallery.html sends them to
+//     Home). Parents keep the album, view only (canAddPhotos). The database refuses sitters'
+//     uploads; the pages hide every photo button and say why (PHOTOS_OFF_TEXT). Nothing is
+//     deleted: turning photos back on brings the album back for sitters as it was.
 // Both are on unless a parent turned them off. Pure helpers with no DOM: tests/photo-check-in.test.mjs
 // requires this file under Node. Load it before js/family-data.js and js/shift-data.js.
 (function (root) {
@@ -32,6 +34,25 @@
   function photoSettingsChange(key, on) {
     if (key === "photosAllowed") return { photosAllowed: on, momentPrompts: false };
     return { [key]: on };
+  }
+
+  // Does this person see the family photo album (gallery.html and the links to it)? Parents
+  // always do, so they can see and save past photos. Sitters only while Allow photos is on, and
+  // only once that is known to be true: a page that hasn't loaded the setting yet shows no album
+  // link rather than one that might vanish a moment later.
+  function showAlbum(opts) {
+    const o = opts || {};
+    if (o.role === "parent") return true;
+    return o.photosAllowed === true;
+  }
+
+  // Can this person add a new photo (photo message, check-in photo, task proof)? Only while Allow
+  // photos is known to be on, for parents and sitters alike. Parents have no add button today;
+  // a later one should check this. ponytail: the database still lets parents upload with photos
+  // off (storage policy), so this is the client's rule until that policy follows it.
+  function canAddPhotos(opts) {
+    const o = opts || {};
+    return o.photosAllowed === true;
   }
 
   function firstName(name) {
@@ -72,7 +93,7 @@
     return { state: "due", momentAt };
   }
 
-  const api = { PHOTOS_OFF_TEXT, fromRow, momentSwitchState, photoSettingsChange, firstName, joinNames, checkInText, promptStatus };
+  const api = { PHOTOS_OFF_TEXT, fromRow, showAlbum, canAddPhotos, momentSwitchState, photoSettingsChange, firstName, joinNames, checkInText, promptStatus };
   if (root) root.CareNestPhotoSettings = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : null);

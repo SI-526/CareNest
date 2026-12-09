@@ -7536,6 +7536,12 @@ body.parent-album .parent-header .parent-title {
   text-decoration: none;
 }
 
+/* .photo-source-btn sets display, which beats [hidden]. Sitters don't get the album link while
+   a parent has Allow photos off (js/care-log-page.js, showAlbum). */
+.care-hub-album[hidden] {
+  display: none;
+}
+
 .care-hub-note {
   padding: 0 4px;
 }

@@ -69,12 +69,31 @@
     else {
       addBox.hidden = false;
       initAdd();
+      // Allow photos off: sitters have no album. Send them Home, now or the moment a parent turns
+      // photos off while this page is open. Nothing is deleted; the album is back when it's on.
+      backend.subscribe(leaveIfNoAlbum);
+      if (leaveIfNoAlbum()) return;
     }
     filter.addEventListener("change", render);
     list.addEventListener("click", onListClick);
     backend.subscribe(render);
     render();
   });
+
+  // Sitter only: replace this page with Home (keeping ?demo=1) once the loaded settings say the
+  // album is hidden (js/photo-settings.js showAlbum). Returns true when it left.
+  function leaveIfNoAlbum() {
+    const st = backend.state;
+    if (!st.loaded || st.loadError) return false;
+    const settings = window.CareNestPhotoSettings;
+    const show = settings ? settings.showAlbum({ role: backend.role, photosAllowed: st.photosAllowed }) : st.photosAllowed !== false;
+    if (show) return false;
+    const params = new URLSearchParams(window.location.search);
+    ["child", "as"].forEach((k) => params.delete(k));
+    const query = params.toString();
+    window.location.replace(`index.html${query ? `?${query}` : ""}`);
+    return true;
+  }
 
   function setStatus(text) {
     status.textContent = text || "";
