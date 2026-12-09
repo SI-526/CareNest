@@ -43,6 +43,9 @@
     // Before photos_remaining: friendlyError matches the first key the message contains.
     child_photos_remaining: "A child photo was added while your account was being deleted. Please try again.",
     photos_remaining: "A photo was added while your account was being deleted. Please try again.",
+    // A child photo upload into a family space whose sole parent is deleting their account
+    // (20261208000000_carenest_deletion_upload_freeze.sql; shift photos map it in js/shift-data.js).
+    household_being_deleted: "A parent is deleting this family space, so photos can't be added.",
     invalid_email: "Please enter a valid email address.",
     invite_not_found: "We couldn't find this invite. Check that you opened the whole link.",
     invite_revoked: "This invite was cancelled. Ask the family to send you a new link.",
@@ -639,8 +642,17 @@
       // kept, and a retry repeats both steps. For a caretaker, or a parent with a co-parent, the
       // list is empty. It runs whichever family is showing: a parent viewing a family where they
       // sit still owns their own family's photos.
-      let error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
-      if (!error) ({ error } = await client.rpc("delete_my_account"));
+      // The first remove_all_photos() also freezes uploads into those family spaces (issue #26),
+      // so only an upload that was already on its way can land after it. delete_my_account()
+      // then refuses with photos_remaining or child_photos_remaining (issue #34), and the steps
+      // repeat by themselves a couple of times before the parent is asked to try again.
+      let error = null;
+      for (let attempt = 1; ; attempt += 1) {
+        error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
+        if (!error) ({ error } = await client.rpc("delete_my_account"));
+        if (!error || attempt === DELETE_ATTEMPTS || !photosLeft(error)) break;
+        await new Promise((resolve) => setTimeout(resolve, DELETE_RETRY_MS));
+      }
       if (error) {
         if (errorEl) {
           errorEl.textContent = typeof error === "string" ? error : friendlyError(error);
@@ -679,13 +691,23 @@
     }
   }
 
+  // Account deletion repeats its photo steps while delete_my_account() reports a photo left in
+  // Storage (an upload that was in flight when the freeze started), with a pause for it to land.
+  const DELETE_ATTEMPTS = 3;
+  const DELETE_RETRY_MS = 1000;
+  function photosLeft(error) {
+    // Matches child_photos_remaining too.
+    return typeof error === "object" && /photos_remaining/.test(String(error.message || ""));
+  }
+
   // Deletes every photo file of the family space before the account goes. Each
   // remove_all_photos() call detaches photos sent since the last one and returns every path
   // still in the family's folder, so rounds repeat until it returns none. remove() returns the
   // objects it actually deleted, so a file it skipped comes back in the next round: a path seen
   // twice is a file that can't be deleted, and stops here. Only new paths (someone still sending
-  // photos) get more rounds. ponytail: 5 rounds converge unless someone keeps sending photos.
-  // Resolves null when done, else an { error } object or the message to show.
+  // photos) get more rounds. The first call freezes new uploads into those family spaces for 10
+  // minutes (each call renews it), so the rounds converge in two or three; the 5-round cap stays
+  // as a backstop. Resolves null when done, else an { error } object or the message to show.
   async function removeAllPhotos() {
     let requested = new Set();
     for (let round = 0; ; round += 1) {

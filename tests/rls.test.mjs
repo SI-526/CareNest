@@ -161,6 +161,9 @@ const tables = [
 // functions use them). T3a: removed_photos. Issue #27: the photo sweep's bookkeeping.
 const internalTables = ["removed_photos", "photo_sweep_requests", "photo_sweep_failures"];
 
+// Issue #26: the account deletion upload freeze (20261208000000; tested in deletion-freeze.test.mjs).
+internalTables.push("household_deletions");
+
 const rpcs = [
   ["create_household", { household_name: "X", acknowledged: true }],
   ["create_invite", { target_household_id: randomUUID(), invite_email: "x@example.test" }],
