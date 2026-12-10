@@ -243,6 +243,9 @@ date; `js/album-groups.js`). A family takes up to 30 of them a day ("You've adde
 the most for one day. Try again tomorrow."). Nobody, parents included, sees Add Photo while Allow
 photos is off. If the upload fails the screen says
 "Your photo couldn't be shared. Please try again." and keeps the photo and caption for Try again.
+If the connection drops before the app hears back, the uploaded photo is kept, and Try again with
+the same photo first checks whether it was posted after all, so it is never posted twice or left
+without its image (#118; the Home check-in and the Care Log photo work the same way).
 The photo check-in on the sitter's Home page (`js/moment.js`, formerly the timed "BeReal-style"
 moment) is an invitation, not a deadline. Once the shift's prompt time has passed it shows a share
 card titled "Photo check-in" with an Optional tag and the family's words, names filled in:

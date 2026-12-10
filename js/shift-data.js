@@ -116,6 +116,27 @@
     return err;
   }
 
+  const CONNECTION_TEXT = "We couldn't reach CareNest. Check your connection and try again.";
+
+  // A request whose outcome is unknown (#118): it may have been carried out even though no answer
+  // came back (no response, a network error, an abort, a timeout, or a 5xx from a proxy or the
+  // server). A refusal by the database is definite: a 4xx, or a PostgREST/SQLSTATE code.
+  function outcomeUnknown(error, status) {
+    if (!error) return false;
+    const code = Number(status || error.status || error.statusCode || 0);
+    if (code >= 400 && code < 500) return false;
+    if (code >= 500) return true;
+    return !/^(?:(?=.*\d)[0-9A-Z]{5}|PGRST\d+)$/.test(String(error.code || ""));
+  }
+
+  // The same photo picked again: the same File (or one with the same name, size, type and time),
+  // or the same data: URL (the Home check-in).
+  function samePhoto(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    return ["name", "size", "type", "lastModified"].every((k) => a[k] !== undefined && a[k] === b[k]);
+  }
+
   function friendly(message) {
     const err = new Error(message);
     err.friendly = true;
@@ -145,7 +166,7 @@
       return "This shift isn't open for photos right now. Reload the page and try again.";
     }
     if (/fetch|network|load failed/i.test(message) || err.name === "TypeError") {
-      return "We couldn't reach CareNest. Check your connection and try again.";
+      return CONNECTION_TEXT;
     }
     return auth ? auth.friendlyError(err) : "Something went wrong. Please try again.";
   }
@@ -737,6 +758,84 @@
       forgetPhoto(path);
     }
 
+    // A photo message whose insert got no answer (#118), per kind ("chat", "family", "moment"):
+    // { photo, folder, path }. The insert may still commit, so its upload is kept (deleting it could
+    // leave the message without its file) and Try again with the same photo reuses it. Kept in
+    // memory only; an upload never posted is removed by the hourly sweep (photo_orphans(): a day
+    // old and no message uses it, 20261020000000 and 20261213000000).
+    const pendingPosts = new Map();
+
+    // The message that uses this photo, { id }, or null. photo_path is unique (20261015000000), so
+    // there is at most one, and members read their family's messages.
+    async function photoMessageAt(path) {
+      const { data, error, status } = await client
+        .from("messages")
+        .select("id")
+        .eq("household_id", householdId)
+        .eq("photo_path", path)
+        .maybeSingle();
+      if (error) throw outcomeUnknown(error, status) ? friendly(CONNECTION_TEXT) : error;
+      return data && data.id ? { id: data.id } : null;
+    }
+
+    // Uploads and posts one photo message (#118); resolves { id }. A lost answer keeps the upload
+    // and remembers it; the same photo posted again (Try again) first looks for the message that
+    // may have committed and, if none did, posts with the same upload. photo_path is unique, so a
+    // second insert of that path never adds a copy: if the first commits while this one waits on
+    // the index, this one fails with 23505 and the lookup finds the first. A kept upload the
+    // database no longer takes (photo_not_found: swept, or a family upload over 23 hours old) is
+    // replaced by a fresh one. A definite refusal deletes the upload and throws, as before.
+    async function postPhotoMessage({ kind, photo, folder, makeBlob, upload, fields }) {
+      const pending = pendingPosts.get(kind);
+      pendingPosts.delete(kind);
+      let path = null;
+      if (pending && pending.folder === folder && samePhoto(pending.photo, photo)) {
+        try {
+          const found = await photoMessageAt(pending.path);
+          if (found) return found;
+        } catch (err) {
+          pendingPosts.set(kind, pending);
+          throw err;
+        }
+        path = pending.path;
+      }
+      // A thrown error (an abort, say) is an answer that never came, like a returned network error.
+      const insert = () =>
+        Promise.resolve()
+          .then(() =>
+            client
+              .from("messages")
+              .insert(Object.assign({}, fields, { photo_path: path }))
+              .select("id")
+              .single()
+          )
+          .catch((error) => ({ data: null, error: error || new Error("insert failed"), status: 0 }));
+      let reused = Boolean(path);
+      if (!path) path = await upload(await makeBlob());
+      let result = await insert();
+      const refused = (pattern) =>
+        Boolean(result.error) &&
+        !outcomeUnknown(result.error, result.status) &&
+        pattern.test(`${result.error.code || ""} ${result.error.message || ""}`);
+      if (reused && refused(/photo_not_found/)) {
+        forgetPhoto(path);
+        reused = false;
+        path = await upload(await makeBlob());
+        result = await insert();
+      }
+      if (!result.error) return { id: result.data && result.data.id };
+      if (outcomeUnknown(result.error, result.status)) {
+        pendingPosts.set(kind, { photo, folder, path });
+        throw friendly(CONNECTION_TEXT);
+      }
+      if (reused && refused(/23505|duplicate key/)) {
+        const found = await photoMessageAt(path);
+        if (found) return found;
+      }
+      await discardUpload(path);
+      throw result.error;
+    }
+
     // Drops a path's cached download and revokes its object URL (the cache holds a Promise<url>).
     function forgetPhoto(path) {
       const pending = photoCache.get(path);
@@ -958,24 +1057,16 @@
       async postMoment({ dataUrl, body }) {
         requireActive();
         requirePhotos(state);
-        const path = await uploadPhoto(dataUrlToBlob(dataUrl));
-        const { data: row, error } = await client
-          .from("messages")
-          .insert({
-            household_id: householdId,
-            visit_id: state.visit.id,
-            kind: "moment",
-            body: String(body || "").trim(),
-            photo_path: path,
-          })
-          .select("id")
-          .single();
-        if (error) {
-          await discardUpload(path);
-          throw error;
-        }
+        const row = await postPhotoMessage({
+          kind: "moment",
+          photo: dataUrl,
+          folder: state.visit.id,
+          makeBlob: async () => dataUrlToBlob(dataUrl),
+          upload: uploadPhoto,
+          fields: { household_id: householdId, visit_id: state.visit.id, kind: "moment", body: String(body || "").trim() },
+        });
         await load();
-        return { id: row && row.id };
+        return { id: row.id };
       },
       // A photo message (gallery "+"): a chat row with a photo in this shift's folder. The
       // database allows it only for the sitter, in an open in-window shift; the caption may be empty.
@@ -984,23 +1075,14 @@
       async postPhoto({ file, body }, opts) {
         requireActive();
         requirePhotos(state);
-        const blob = await store.downscaleImageBlob(file);
-        const path = await uploadPhoto(blob);
-        const { data: row, error } = await client
-          .from("messages")
-          .insert({
-            household_id: householdId,
-            visit_id: state.visit.id,
-            kind: "chat",
-            body: String(body || "").trim(),
-            photo_path: path,
-          })
-          .select("id")
-          .single();
-        if (error) {
-          await discardUpload(path);
-          throw error;
-        }
+        const row = await postPhotoMessage({
+          kind: "chat",
+          photo: file,
+          folder: state.visit.id,
+          makeBlob: () => store.downscaleImageBlob(file),
+          upload: uploadPhoto,
+          fields: { household_id: householdId, visit_id: state.visit.id, kind: "chat", body: String(body || "").trim() },
+        });
         if (!opts || opts.reload !== false) await load();
         return { id: row.id };
       },
@@ -1009,28 +1091,18 @@
       // is on, 30 a day per family; the caption may be empty. Resolves { id }.
       async postFamilyPhoto({ file, body }) {
         requirePhotos(state);
-        let path = null;
         let row = null;
         try {
-          const blob = await store.downscaleImageBlob(file);
-          path = await uploadFamilyPhoto(blob);
-          const inserted = await client
-            .from("messages")
-            .insert({
-              household_id: householdId,
-              visit_id: null,
-              kind: "chat",
-              body: String(body || "").trim(),
-              photo_path: path,
-            })
-            .select("id")
-            .single();
-          if (inserted.error) throw inserted.error;
-          row = inserted.data;
+          // A definite refusal deletes the unused upload; a lost answer keeps it for Try again (#118).
+          row = await postPhotoMessage({
+            kind: "family",
+            photo: file,
+            folder: "family",
+            makeBlob: () => store.downscaleImageBlob(file),
+            upload: uploadFamilyPhoto,
+            fields: { household_id: householdId, visit_id: null, kind: "chat", body: String(body || "").trim() },
+          });
         } catch (err) {
-          // The upload is unused unless the insert succeeded (if the insert did land, Storage
-          // refuses to delete a photo a message uses, so this never removes a shared photo).
-          if (path) await discardUpload(path);
           throw familyPhotoError(err);
         }
         // The photo is shared: a failed refresh must not read as a failed share (a retry would
