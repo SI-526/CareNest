@@ -36,6 +36,24 @@
     return { [key]: on };
   }
 
+  // What both switches on Family info show: { photos, moment }, each { checked, disabled, busy }.
+  // saving is the set of keys ("photosAllowed", "momentPrompts") whose save is on its way. A busy
+  // switch can't be flipped again until its save is done but keeps its normal look (only
+  // disabled greys out). Linkage is one way: saving Allow photos holds Photo check-in too, since
+  // that save changes it, but saving Photo check-in never touches Allow photos.
+  function photoSwitches(values, saving) {
+    const keys = saving || new Set();
+    const moment = momentSwitchState(values);
+    return {
+      photos: { checked: fromRow(values).photosAllowed, disabled: false, busy: keys.has("photosAllowed") },
+      moment: {
+        checked: moment.checked,
+        disabled: moment.disabled,
+        busy: keys.has("momentPrompts") || keys.has("photosAllowed"),
+      },
+    };
+  }
+
   // Does this person see the family photo album (gallery.html and the links to it)? Parents
   // always do, so they can see and save past photos. Sitters only while Allow photos is on, and
   // only once that is known to be true: a page that hasn't loaded the setting yet shows no album
@@ -92,7 +110,7 @@
     return { state: "due", momentAt };
   }
 
-  const api = { PHOTOS_OFF_TEXT, fromRow, showAlbum, canAddPhotos, momentSwitchState, photoSettingsChange, firstName, joinNames, checkInText, promptStatus };
+  const api = { PHOTOS_OFF_TEXT, fromRow, showAlbum, canAddPhotos, momentSwitchState, photoSwitches, photoSettingsChange, firstName, joinNames, checkInText, promptStatus };
   if (root) root.CareNestPhotoSettings = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : null);

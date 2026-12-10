@@ -13,7 +13,7 @@
 // state (read it after ready or in a subscribe() callback):
 //   visit     the latest shift of the family's plan, or null
 //   active    open and dated yesterday..tomorrow (database UTC date), so photos can be added
-//   ended / tooOld / canReopen / canStart / noPlan, lock explanation inputs
+//   ended / tooOld / canReopen / canStart / noPlan, lock explanation inputs (planId: the plan they came from)
 //   events    shift history [{ kind: ended|reopened|unchecked, at, actorName, taskTitle }]
 //   checks    taskId -> { checkedAt, checkedByName, afterReopen, snapshot, proof }
 //   moment    this shift's moment (photo check-in) message, or null
@@ -209,6 +209,7 @@
       canReopen: false,
       canStart: false,
       noPlan: false,
+      planId: null,
       events: [],
       checks: {},
       moment: null,
@@ -564,6 +565,8 @@
         canReopen: ended && inWindow,
         canStart: Boolean(planId) && (!visit || (visit.visit_date !== utcDay(0) && (ended || tooOld))),
         noPlan: !planId,
+        // The family plan this state was built from (init() reloads when the family's differs).
+        planId: planId || null,
         events,
         checks,
         moment: visitMessages.find((m) => m.kind === "moment") || null,
@@ -807,15 +810,15 @@
       async init() {
         subscribeRealtime();
         watchPageCache();
-        // A first plan created while this page is open (issue #11): reload so "no schedule yet"
-        // and Start shift follow it. ponytail: the visits filter keeps the old plan until reload.
-        let planId = data.planId;
+        // A first plan created while this page is open (issue #11), or a state built from a tab's
+        // older cached family rows: reload so "no schedule yet" and Start shift follow the plan.
+        // Compared with the plan the shown state was built from, not the one last seen here, so a
+        // reload that failed is retried on the next family change (Photo check-in flipped, say)
+        // instead of keeping "Your family hasn't set up a schedule yet." with a plan in place.
+        // ponytail: the visits filter keeps the old plan until reload.
         if (family && family.subscribe) {
           family.subscribe(() => {
-            if (data.planId !== planId) {
-              planId = data.planId;
-              scheduleReload();
-            }
+            if ((data.planId || null) !== state.planId) scheduleReload();
             // Photo check-in / Allow photos changed in Family info: pass it on at once.
             const next = settingsState(data.photoSettings);
             if (next.momentPrompts !== state.momentPrompts || next.photosAllowed !== state.photosAllowed) {

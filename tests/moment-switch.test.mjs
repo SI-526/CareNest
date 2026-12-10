@@ -42,3 +42,35 @@ test("Photo check-in on its own saves only itself", () => {
   assert.deepEqual(photoSettingsChange("momentPrompts", true), { momentPrompts: true });
   assert.deepEqual(photoSettingsChange("momentPrompts", false), { momentPrompts: false });
 });
+
+// photoSwitches(values, saving): what both switches show while a change saves. saving is the
+// set of keys whose save is on its way. Linkage is one way: flipping Allow photos may change
+// Photo check-in, but flipping Photo check-in never touches Allow photos (owner's phone check,
+// Dec 10: Allow photos flashed grey while Photo check-in saved).
+const { photoSwitches } = require("../js/photo-settings.js");
+
+test("saving Photo check-in leaves Allow photos exactly as it was", () => {
+  const before = photoSwitches({ photosAllowed: true, momentPrompts: true }, new Set());
+  const during = photoSwitches({ photosAllowed: true, momentPrompts: false }, new Set(["momentPrompts"]));
+  const after = photoSwitches({ photosAllowed: true, momentPrompts: false }, new Set());
+  assert.deepEqual(before.photos, { checked: true, disabled: false, busy: false });
+  assert.deepEqual(during.photos, before.photos);
+  assert.deepEqual(after.photos, before.photos);
+  // Only the flipped switch is busy: it can't be flipped again until saved, but keeps its look.
+  assert.deepEqual(during.moment, { checked: false, disabled: false, busy: true });
+  assert.deepEqual(after.moment, { checked: false, disabled: false, busy: false });
+});
+
+test("saving Allow photos also holds Photo check-in, which it changes", () => {
+  const off = photoSwitches({ photosAllowed: false, momentPrompts: false }, new Set(["photosAllowed"]));
+  assert.deepEqual(off.photos, { checked: false, disabled: false, busy: true });
+  assert.deepEqual(off.moment, { checked: false, disabled: true, busy: true });
+  const on = photoSwitches({ photosAllowed: true, momentPrompts: false }, new Set(["photosAllowed"]));
+  assert.deepEqual(on.moment, { checked: false, disabled: false, busy: true });
+});
+
+test("with nothing saving and Allow photos off, only Photo check-in is disabled", () => {
+  const s = photoSwitches({ photosAllowed: false, momentPrompts: true });
+  assert.deepEqual(s.photos, { checked: false, disabled: false, busy: false });
+  assert.deepEqual(s.moment, { checked: false, disabled: true, busy: false });
+});

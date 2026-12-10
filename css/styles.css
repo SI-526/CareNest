@@ -6715,32 +6715,40 @@ body.parent-album .parent-header .parent-title {
   display: none;
 }
 
-/* Disabled switches (Photo check-in while Allow photos is off, say). The Teal track used to stay
-   Teal at 45% opacity and still read as on. Disabled now matches disabled buttons (#102): Cloud
-   fill, a grey outline, a flat grey knob and the not-allowed cursor. Photo check-in is also set to
-   off when it is disabled (js/manage.js), so its knob slides left with the normal transition; no
-   transition is turned off here, so keep it that way. Outline and knob are #8c8c8c:
-   3.4:1 on a white card and 3.1:1 on Cloud (WCAG 1.4.11). The label and help text stay as they
-   are, full strength. */
-.switch-row input[role="switch"]:disabled,
-.switch-row input[role="switch"]:disabled:checked,
-.account-switch input[role="switch"]:disabled,
-.account-switch input[role="switch"]:disabled:checked {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px #8c8c8c;
-  opacity: 1;
+/* Disabled switches (Photo check-in while Allow photos is off, say). The whole row is muted the
+   same way, like a disabled button (.primary-btn:disabled): the switch keeps its off look (grey
+   track, white knob) at reduced opacity, so it never reads as on, and the title drops from Navy
+   to Cool Gray to match the help text. Text is never faded: Cool Gray on the white card is
+   5.7:1, so "Turn on Allow photos to use this." stays readable (WCAG 1.4.3 AA). Photo check-in
+   is also set to off when it is disabled (js/manage.js), so its knob slides left with the normal
+   transition; no transition is turned off here, so keep it that way.
+   A switch whose own change is saving is disabled too, but marked aria-busy and keeps its look
+   (js/photo-settings.js photoSwitches), so nothing flashes while it saves. */
+.switch-row input[role="switch"]:disabled:not([aria-busy="true"]),
+.account-switch input[role="switch"]:disabled:not([aria-busy="true"]) {
+  background: #c8c8cf;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.switch-row input[role="switch"]:disabled::after,
-.account-switch input[role="switch"]:disabled::after {
-  background: #8c8c8c;
+.switch-row input[role="switch"]:disabled:not([aria-busy="true"])::after,
+.account-switch input[role="switch"]:disabled:not([aria-busy="true"])::after {
   box-shadow: none;
 }
 
-.switch-row:has(input[role="switch"]:disabled),
-.account-switch:has(input[role="switch"]:disabled) {
+.switch-row:has(input[role="switch"]:disabled:not([aria-busy="true"])),
+.account-switch:has(input[role="switch"]:disabled:not([aria-busy="true"])) {
   cursor: not-allowed;
+}
+
+.account-switch:has(input[role="switch"]:disabled:not([aria-busy="true"])) .account-switch-title {
+  color: var(--grey);
+}
+
+.switch-row input[role="switch"][aria-busy="true"],
+.account-switch input[role="switch"][aria-busy="true"],
+.account-switch:has(input[role="switch"][aria-busy="true"]) {
+  cursor: progress;
 }
 
 /* People, Family info and Personal details: Top Nav, then white r16 cards on Cloud. */
