@@ -135,10 +135,17 @@
     </section>`;
 
   const photoHelpers = window.CareNestPhotoSettings;
-  const momentSwitch = (values) =>
+  const switchesFor = (values, saving) =>
     photoHelpers
-      ? photoHelpers.momentSwitchState(values)
-      : { checked: values.photosAllowed && values.momentPrompts, disabled: !values.photosAllowed };
+      ? photoHelpers.photoSwitches(values, saving)
+      : {
+          photos: { checked: values.photosAllowed, disabled: false, busy: saving.has("photosAllowed") },
+          moment: {
+            checked: values.photosAllowed && values.momentPrompts,
+            disabled: !values.photosAllowed,
+            busy: saving.size > 0,
+          },
+        };
   const changeFor = (key, on) =>
     photoHelpers
       ? photoHelpers.photoSettingsChange(key, on)
@@ -151,20 +158,30 @@
     const promptsOff = document.getElementById("setting-moment-prompts-off");
     const status = document.getElementById("photo-settings-status");
     const errorEl = document.getElementById("photo-settings-error");
-    let current = initial;
-    let saving = false;
+    let current = initial; // what the switches show (a change on its way included)
+    let confirmed = initial; // the last values the database returned
+    const saving = new Set(); // keys whose save is on its way
+    let queue = Promise.resolve(); // saves run one after another, so the last one wins
+
+    // Sets one switch, touching only what differs, so a switch nobody flipped never repaints.
+    function setSwitch(input, s) {
+      if (input.checked !== s.checked) input.checked = s.checked;
+      const disabled = s.disabled || s.busy;
+      if (input.disabled !== disabled) input.disabled = disabled;
+      if (s.busy) input.setAttribute("aria-busy", "true");
+      else input.removeAttribute("aria-busy");
+    }
 
     function render(values) {
       current = values;
-      photos.checked = values.photosAllowed;
       // Allow photos off: Photo check-in slides to off and greys out (also shown that way for an
       // older row that still has moment_prompts on). checked is set before disabled in the same
-      // frame, so the knob uses the switch's normal slide.
-      const moment = momentSwitch(values);
-      prompts.checked = moment.checked;
-      prompts.disabled = saving || moment.disabled;
-      photos.disabled = saving;
-      promptsOff.hidden = values.photosAllowed;
+      // frame, so the knob uses the switch's normal slide. A switch that is saving is busy: it
+      // can't be flipped again yet but keeps its look (css: only disabled, not busy, greys out).
+      const s = switchesFor(values, saving);
+      setSwitch(photos, s.photos);
+      setSwitch(prompts, s.moment);
+      promptsOff.hidden = s.photos.checked;
     }
 
     function said(key, on) {
@@ -173,36 +190,46 @@
     }
 
     function bind(input, key) {
-      input.addEventListener("change", async () => {
+      input.addEventListener("change", () => {
         const on = input.checked;
-        const before = current;
         // Flipping Allow photos also saves Photo check-in off, in the same update.
         const change = changeFor(key, on);
         errorEl.hidden = true;
         status.textContent = "Saving…";
-        saving = true;
+        saving.add(key);
         render(Object.assign({}, current, change));
-        try {
-          const saved = await save(change);
-          saving = false;
-          render(saved);
-          status.textContent = said(key, saved[key]);
-        } catch (error) {
-          saving = false;
-          // Put both switches back as they were before the flip.
-          render(before);
-          status.textContent = "";
-          errorEl.textContent = friendly(error);
-          errorEl.hidden = false;
-        }
-        input.focus();
+        queue = queue.then(async () => {
+          try {
+            const saved = await save(change);
+            confirmed = saved;
+            saving.delete(key);
+            // Another flip still saving keeps its own change on screen until it is saved too.
+            render(saving.size ? Object.assign({}, saved, current) : saved);
+            if (!saving.size) status.textContent = said(key, saved[key]);
+          } catch (error) {
+            saving.delete(key);
+            // Put the switches back as the database last had them.
+            render(saving.size ? current : confirmed);
+            status.textContent = "";
+            errorEl.textContent = friendly(error);
+            errorEl.hidden = false;
+          }
+          // The switch was disabled while it saved, which drops focus: give it back.
+          if (!input.disabled && (!document.activeElement || document.activeElement === document.body)) input.focus();
+        });
       });
     }
 
     bind(photos, "photosAllowed");
     bind(prompts, "momentPrompts");
     render(initial);
-    return { render: (values) => !saving && render(values) };
+    return {
+      render: (values) => {
+        if (saving.size) return;
+        confirmed = values;
+        render(values);
+      },
+    };
   }
 
   auth.whenReady((ctx) => {
