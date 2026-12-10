@@ -101,6 +101,21 @@
     care_logs_detail_check: "Keep the logged detail to 200 characters or fewer.",
   };
 
+  // A parent's album photo was refused. The generic texts talk about shifts, so this says what
+  // the album's limits are instead; known reasons (photos off, account deletion) keep theirs.
+  const FAMILY_LIMIT_TEXT = "You've added 30 photos today, the most for one day. Try again tomorrow.";
+  function familyPhotoError(err) {
+    if (!err || err.friendly || err instanceof store.StoreError) return err;
+    const message = String(err.message || err.error || err.msg || "");
+    if (message.includes("photo_limit_reached")) return friendly(FAMILY_LIMIT_TEXT);
+    if (Object.keys(ERRORS).some((key) => message.includes(key))) return err;
+    const status = Number(err.statusCode || err.status || 0);
+    if (/row-level security|unauthorized|forbidden/i.test(message) || status === 403) {
+      return friendly("Only a parent can add photos to the album. Reload the page and try again.");
+    }
+    return err;
+  }
+
   function friendly(message) {
     const err = new Error(message);
     err.friendly = true;
@@ -296,10 +311,12 @@
     return err;
   }
 
-  // A photo for the gallery: task update (proof), photo message (chat with a photo), or moment.
+  // A photo for the gallery: task update (proof), photo message (chat with a photo), moment, or
+  // a parent's album photo (chat with a photo and no shift, 20261213000000).
   function galleryItem(m, title, shiftDate) {
-    const source = m.kind === "task_proof" ? "task" : m.kind === "moment" ? "moment" : "message";
-    const fallback = source === "task" ? "Task" : source === "moment" ? "Moment" : "Photo message";
+    const family = m.kind === "chat" && !m.visitId && m.senderRole === "parent";
+    const source = m.kind === "task_proof" ? "task" : m.kind === "moment" ? "moment" : family ? "family" : "message";
+    const fallback = source === "task" ? "Task" : source === "moment" ? "Moment" : family ? "Photo" : "Photo message";
     return Object.assign({}, m, { source, title: title || fallback, shiftDate });
   }
 
@@ -695,6 +712,17 @@
       return path;
     }
 
+    // Uploads a parent's album photo into the family folder (no shift); returns its path.
+    async function uploadFamilyPhoto(blob) {
+      const path = `${householdId}/family/${crypto.randomUUID()}.jpg`;
+      const { error } = await client.storage
+        .from("photos")
+        .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      if (error) throw error;
+      photoCache.set(path, Promise.resolve(URL.createObjectURL(blob)));
+      return path;
+    }
+
     // A failed message or check leaves our upload unreferenced; remove it (best effort; the
     // delete policy allows the uploader to remove anything no message uses).
     async function discardUpload(path) {
@@ -972,6 +1000,40 @@
         }
         if (!opts || opts.reload !== false) await load();
         return { id: row.id };
+      },
+      // A parent's album photo (gallery Add Photo): a chat row with no shift and a photo in the
+      // family folder, at any time. The database allows it only for a parent while Allow photos
+      // is on, 30 a day per family; the caption may be empty. Resolves { id }.
+      async postFamilyPhoto({ file, body }) {
+        requirePhotos(state);
+        let path = null;
+        let row = null;
+        try {
+          const blob = await store.downscaleImageBlob(file);
+          path = await uploadFamilyPhoto(blob);
+          const inserted = await client
+            .from("messages")
+            .insert({
+              household_id: householdId,
+              visit_id: null,
+              kind: "chat",
+              body: String(body || "").trim(),
+              photo_path: path,
+            })
+            .select("id")
+            .single();
+          if (inserted.error) throw inserted.error;
+          row = inserted.data;
+        } catch (err) {
+          // The upload is unused unless the insert succeeded (if the insert did land, Storage
+          // refuses to delete a photo a message uses, so this never removes a shared photo).
+          if (path) await discardUpload(path);
+          throw familyPhotoError(err);
+        }
+        // The photo is shared: a failed refresh must not read as a failed share (a retry would
+        // post it twice).
+        const { refreshed } = await refreshAfterSave(load);
+        return { id: row.id, refreshed };
       },
       // Parents only (the database refuses sitters): moves the prompt to 1-5 minutes from now.
       async triggerMomentNow() {
@@ -1336,6 +1398,12 @@
         requirePhotos(state);
         const photoDataUrl = await store.downscaleImage(file, DEMO_PHOTO_SIDE, 0.7);
         const message = store.postPhoto({ photoDataUrl, body });
+        return { id: message.id };
+      },
+      async postFamilyPhoto({ file, body }) {
+        requirePhotos(state);
+        const photoDataUrl = await store.downscaleImage(file, DEMO_PHOTO_SIDE, 0.7);
+        const message = store.postFamilyPhoto({ photoDataUrl, body });
         return { id: message.id };
       },
       async triggerMomentNow() {

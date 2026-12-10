@@ -1098,7 +1098,7 @@ test("photo messages: the sitter's, in an open shift, own photo; parents can rem
   const otherShift = await uploadOk(sitter, hh, nextVisit);
   const wrongFolder = await send(sitter, { photo_path: otherShift });
   assert.equal(wrongFolder.error?.code, "23514", "the folder must be this message's shift");
-  assert.match(wrongFolder.error.message, /messages_check5/);
+  assert.match(wrongFolder.error.message, /messages_photo_folder/);
   const reused = await send(sitter, { photo_path: p1 });
   assert.equal(reused.error?.code, "23505", "a path already used");
   assert.match(reused.error.message, /messages_photo_path_key/);
