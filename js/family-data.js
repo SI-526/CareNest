@@ -292,7 +292,9 @@
     kids.flatten(data);
   }
 
-  async function fetchRows(ctx) {
+  // signal (optional, the first load's attempt): aborts every query, so a load that ran out of
+  // time frees its connections (js/supabase.js also gives each request its own limit).
+  async function fetchRows(ctx, signal) {
     const client = ctx.client;
     const householdId = ctx.household.id;
     const [household, children, contacts, careItems, plans, appointments, scheduleRequests, parentPhones, sitterProfiles] = await Promise.all([
@@ -302,6 +304,7 @@
         .from("households")
         .select("id, name, home_address, moment_prompts, photos_allowed")
         .eq("id", householdId)
+        .abortSignal(signal)
         .maybeSingle(),
       client
         .from("children")
@@ -309,19 +312,22 @@
         .eq("household_id", householdId)
         .order("position", { ascending: true })
         .order("created_at", { ascending: true })
-        .order("id", { ascending: true }),
+        .order("id", { ascending: true })
+        .abortSignal(signal),
       client
         .from("contacts")
         .select("id, name, role, phone, address, position, is_primary")
         .eq("household_id", householdId)
         .order("position", { ascending: true })
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: true })
+        .abortSignal(signal),
       client
         .from("care_items")
         .select("id, category, title, detail, severity, position, child_id")
         .eq("household_id", householdId)
         .order("position", { ascending: true })
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: true })
+        .abortSignal(signal),
       // One plan per household (the app creates it on first edit); take the first if more exist.
       client
         .from("plans")
@@ -329,27 +335,30 @@
         .eq("household_id", householdId)
         .order("position", { ascending: true })
         .order("created_at", { ascending: true })
-        .limit(1),
+        .limit(1)
+        .abortSignal(signal),
       client
         .from("appointments")
         .select("id, appointment_date, start_time, end_time, note, activities, child_ids")
         .eq("household_id", householdId)
         .order("appointment_date", { ascending: true })
-        .order("start_time", { ascending: true }),
+        .order("start_time", { ascending: true })
+        .abortSignal(signal),
       client
         .from("schedule_requests")
         .select("id, request_date, requested_by, created_at")
         .eq("household_id", householdId)
         .is("resolved_at", null)
         .gte("request_date", localDateKey(-1))
-        .order("request_date", { ascending: true }),
+        .order("request_date", { ascending: true })
+        .abortSignal(signal),
       // Parents who share their phone (account.html); filtered in the database.
-      client.rpc("household_parent_phones", { target_household_id: householdId }),
+      client.rpc("household_parent_phones", { target_household_id: householdId }).abortSignal(signal),
       // The names on a parent's request notices: each sitter's shared profile fields, filtered in
       // the database. Read alongside the rest (no extra round trip); sitters get nothing from this
       // function, so they skip it. A sitter's rename shows on the parent's next family refresh:
       // sitter_profiles is not published to Realtime.
-      ctx.role === "parent" ? client.rpc("household_sitter_profiles", { target_household_id: householdId }) : Promise.resolve({ data: [], error: null }),
+      ctx.role === "parent" ? client.rpc("household_sitter_profiles", { target_household_id: householdId }).abortSignal(signal) : Promise.resolve({ data: [], error: null }),
     ]);
     const error = household.error || children.error || contacts.error || careItems.error || plans.error || appointments.error;
     if (error) throw error;
@@ -441,9 +450,16 @@
   let lastSnapshot = null;
 
   // Returns true when new rows were applied.
-  async function refresh(ctx) {
+  // signal (the first load's attempt): once aborted, its rows are never applied, however late
+  // they arrive, so nothing lands behind the error screen.
+  async function refresh(ctx, signal) {
     const generation = ++lastStarted;
-    const rows = await fetchRows(ctx);
+    const rows = await fetchRows(ctx, signal);
+    if (signal && signal.aborted) {
+      const error = new Error("family load abandoned");
+      error.name = "AbortError";
+      throw error;
+    }
     if (generation < lastApplied) return false;
     lastApplied = generation;
     const snapshot = JSON.stringify(rows);
@@ -512,20 +528,31 @@
     }, delay);
 
     return new Promise((resolve) => {
+      // Each attempt gets pageCache.FAMILY_LOAD_TIMEOUT_MS (#116). Running out aborts its
+      // queries (a plain abort(): postgrest-js retries anything else) and shows the error.
       async function attempt() {
         if (layer) layer.innerHTML = loadingHtml;
+        const controller = typeof AbortController === "function" ? new AbortController() : null;
         try {
-          await refresh(ctx);
+          const loading = refresh(ctx, controller ? controller.signal : undefined);
+          await (pageCache ? pageCache.withTimeout(loading, pageCache.FAMILY_LOAD_TIMEOUT_MS) : loading);
           settled = true;
           clearTimeout(timer);
           if (layer) layer.remove();
           busy.removeAttribute("aria-busy");
           resolve({ cached: false });
         } catch (error) {
+          if (controller) controller.abort();
           clearTimeout(timer);
           busy.removeAttribute("aria-busy");
+          // Out of time: this attempt's limit, or a query's own (js/supabase.js aborts it).
+          const timedOut =
+            error && (error.name === "TimeoutError" || error.name === "AbortError" || /AbortError/.test(error.message || ""));
+          const message = timedOut
+            ? "We couldn’t load your family’s information. Check your connection and try again."
+            : auth.friendlyError(error);
           showLayer().innerHTML = `<div class="auth-fatal" role="alert">
-              <p>${auth.escapeHtml(auth.friendlyError(error))}</p>
+              <p>${auth.escapeHtml(message)}</p>
               <button type="button" class="primary-btn" data-retry>Try again</button>
             </div>`;
           layer.querySelector("[data-retry]").addEventListener("click", attempt);

@@ -28,6 +28,13 @@
   const CONFIRM_ATTEMPTS = 2;
   // Pause before the retry, so a brief network blip has a moment to clear instead of failing twice.
   const CONFIRM_RETRY_DELAY_MS = 1000;
+  // The waits before a page draws (#116). The sign-in check (js/auth.js guard(), cached or not)
+  // and the first family load (js/family-data.js loadWithStatus(), and each "Try again") each get
+  // this long before the error screen with "Try again". Generous, so a slow but working
+  // connection still loads; each database request gives up sooner (js/supabase.js, 10 s), so an
+  // optional query that stalls is dropped and the page still draws.
+  const SIGN_IN_CHECK_TIMEOUT_MS = 15000;
+  const FAMILY_LOAD_TIMEOUT_MS = 15000;
 
   function rosterKey(userId) {
     return `${BASE}${ROSTER}:${userId}`;
@@ -192,11 +199,25 @@
     return "fatal";
   }
 
-  // promise, or a rejection once ms pass without it settling.
+  // What guard() does with its sign-in step (js/auth.js). result is { context } when the step
+  // settled in time (a null context: signed out, which goes to sign-in as before) or
+  // { failed: true } for an error or no answer within SIGN_IN_CHECK_TIMEOUT_MS.
+  //   "continue"  route and draw from the context
+  //   "fatal"     the "We couldn't reach CareNest" screen with "Try again"
+  function guardAction(result) {
+    if (result && !result.failed && "context" in result) return "continue";
+    return "fatal";
+  }
+
+  // promise, or a rejection (name "TimeoutError") once ms pass without it settling.
   function withTimeout(promise, ms) {
     let timer;
     const timeout = new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+      timer = setTimeout(() => {
+        const error = new Error(`timed out after ${ms} ms`);
+        error.name = "TimeoutError";
+        reject(error);
+      }, ms);
     });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   }
@@ -232,6 +253,9 @@
     CONFIRM_TIMEOUT_MS,
     CONFIRM_ATTEMPTS,
     CONFIRM_RETRY_DELAY_MS,
+    SIGN_IN_CHECK_TIMEOUT_MS,
+    FAMILY_LOAD_TIMEOUT_MS,
+    guardAction,
     sameContext,
     classifyConfirmation,
     confirmAction,

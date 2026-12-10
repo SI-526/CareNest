@@ -1,7 +1,7 @@
 // Unit tests for the background sign-in check's decisions in js/page-cache.js: is the confirmed
 // context the one the cached page drew, what the outcome was, and what to do about it (including
 // the bound on a server that cannot be reached). No database needed: `npm run test:unit`.
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -103,4 +103,42 @@ test("CONFIRM_RETRY_DELAY_MS: about a second, and the worst case stays bounded",
   // Two timed-out checks plus the pause before the retry: about 17s before the error screen.
   const worst = cache.CONFIRM_ATTEMPTS * cache.CONFIRM_TIMEOUT_MS + (cache.CONFIRM_ATTEMPTS - 1) * cache.CONFIRM_RETRY_DELAY_MS;
   assert.equal(worst, 17000);
+});
+
+// ---- the sign-in check before a page draws (js/auth.js guard(), #116) ----
+
+test("guardAction: a settled step continues, signed in or signed out", () => {
+  assert.equal(cache.guardAction({ context: ctx("u1", "parent", "h1") }), "continue");
+  assert.equal(cache.guardAction({ context: null }), "continue"); // signed out: sign-in page
+});
+
+test("guardAction: an error or no answer in time is the error screen", () => {
+  assert.equal(cache.guardAction({ failed: true }), "fatal");
+  assert.equal(cache.guardAction(null), "fatal");
+  assert.equal(cache.guardAction({}), "fatal");
+});
+
+test("sign-in check: one 15 s limit, longer than the per-request limit", () => {
+  assert.equal(cache.SIGN_IN_CHECK_TIMEOUT_MS, 15000);
+  assert.equal(cache.FAMILY_LOAD_TIMEOUT_MS, 15000);
+});
+
+test("sign-in check: a step that never settles is fatal at the limit, not before", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let result = null;
+    cache
+      .withTimeout(new Promise(() => {}), cache.SIGN_IN_CHECK_TIMEOUT_MS)
+      .then((context) => ({ context }), (error) => ({ failed: true, error }))
+      .then((r) => (result = r));
+    mock.timers.tick(cache.SIGN_IN_CHECK_TIMEOUT_MS - 1);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.equal(result, null, "still waiting");
+    mock.timers.tick(1);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.equal(cache.guardAction(result), "fatal");
+    assert.equal(result.error.name, "TimeoutError");
+  } finally {
+    mock.timers.reset();
+  }
 });

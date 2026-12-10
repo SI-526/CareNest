@@ -66,7 +66,10 @@
     const code = Object.keys(ERRORS).find((key) => message.includes(key));
     if (code) return ERRORS[code];
     if (message.includes("check constraint")) return "One of the fields is too long or empty.";
-    if (/fetch|network/i.test(message)) {
+    // A request that ran out of time (js/supabase.js, js/page-cache.js withTimeout) or was
+    // aborted is a connection problem too.
+    const name = (error && error.name) || "";
+    if (/fetch|network|timed out|timeout|abort/i.test(message) || name === "AbortError" || name === "TimeoutError") {
       return "We couldn't reach CareNest. Check your connection and try again.";
     }
     return "Something went wrong. Please try again.";
@@ -353,17 +356,30 @@
     }
     // A later page in this tab: decide from the session supabase-js keeps on this device (no
     // network) and the roster the last page read, draw at once, and confirm in the background.
-    let ctx = await cachedContext();
-    if (ctx) {
-      confirmInBackground(ctx);
-    } else {
-      try {
-        ctx = await loadContext();
-      } catch (e) {
-        showFatal("We couldn't reach CareNest. Check your connection and try again.");
-        return new Promise(() => {});
-      }
+    // Otherwise (or when that has nothing) ask the server, as the first page in a tab does.
+    // The whole step gets one time limit (CareNestPageCache.SIGN_IN_CHECK_TIMEOUT_MS, #116):
+    // getSession() waits for supabase-js's own token refresh, which can stall or keep retrying a
+    // failing server for half a minute, and the page stays hidden until this step is done.
+    async function signInStep() {
+      return (await cachedContext()) || loadContext();
     }
+    let result;
+    try {
+      const step = signInStep();
+      result = { context: await (pageCache ? pageCache.withTimeout(step, pageCache.SIGN_IN_CHECK_TIMEOUT_MS) : step) };
+    } catch (e) {
+      console.warn("CareNest: sign-in check failed", e);
+      result = { failed: true };
+    }
+    const action = pageCache ? pageCache.guardAction(result) : result.failed ? "fatal" : "continue";
+    if (action === "fatal") {
+      // A late answer from the abandoned step must not write the roster cache back.
+      checkAbandoned = true;
+      showFatal("We couldn't reach CareNest. Check your connection and try again.");
+      return new Promise(() => {});
+    }
+    const ctx = result.context;
+    if (ctx && ctx.fromCache) confirmInBackground(ctx);
     if (!ctx) return go("signin.html");
     if (!ctx.role) {
       clearUserData(ctx.user.id);

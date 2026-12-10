@@ -353,7 +353,11 @@ instead). If the server cannot be reached (network error, 5xx, 429, or no answer
 seconds), the check retries once; if that fails too, the cache is cleared and the page shows
 "We couldn't reach CareNest", as the first page in a tab does. The first page in a new tab has
 nothing cached and loads as before, with the "Loading…" layer only if loading takes over half a
-second. Closing the tab drops the cache, but the browser's tab restore and tab duplication carry
+second. No wait before a page draws is open-ended: the sign-in check and the first family load
+each get 15 seconds, then the page shows the error with "Try again", and each database request
+gives up after 10 seconds so a slow optional one (such as parent phone numbers) is skipped and
+the page still draws. Auth and photo storage requests are not cut off; the 15 second sign-in limit
+covers them. Closing the tab drops the cache, but the browser's tab restore and tab duplication carry
 it over; it stays tied to the same signed-in person and is dropped on read when another account
 is signed in. It is cleared on sign-out (in this tab or another), account deletion, switching
 family, accepting an invite, and creating a family space (`CareNestFamilies.remember` /
