@@ -43,7 +43,12 @@ jobs:
 
       - name: Start a local Supabase stack (migrations and seed)
         working-directory: tests
-        run: npm run db:start -- -x studio,logflare,vector,edge-runtime,imgproxy,postgres-meta
+        # The stack's ports (55320-55329) sit inside Linux's ephemeral range, so an outgoing
+        # connection during the image pulls can take one first and `start` fails with "address
+        # already in use". Reserving them keeps the kernel from handing them out.
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
+          npm run db:start -- -x studio,logflare,vector,edge-runtime,imgproxy,postgres-meta
 
       - name: Run the unit and database tests
         id: tests
@@ -80,8 +85,9 @@ jobs:
   publish:
     needs: test
     # Publish after the tests whether they passed or failed; also on branch deletes and the
-    # daily rebuild, where the test job is skipped.
-    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure' || needs.test.result == 'skipped') }}
+    # daily rebuild, where the test job is skipped. If the test job broke before the tests ran
+    # (say the database didn't start), there are no results, so there is nothing to publish.
+    if: ${{ !cancelled() && (needs.test.result == 'skipped' || ((needs.test.result == 'success' || needs.test.result == 'failure') && needs.test.outputs.code != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -96,6 +102,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         if: needs.test.result != 'skipped'
+        continue-on-error: true
         with:
           name: test-results
 
@@ -124,6 +131,8 @@ jobs:
             bash dashboard/publish.sh --delete-branch "$DELETED_REF"
           elif [ "$TEST_RESULT" = "skipped" ]; then
             bash dashboard/publish.sh
+          elif [ ! -s results.json ]; then
+            echo "::warning::The test job uploaded no results, so this run isn't on the dashboard."
           else
             message=$(git log -1 --format=%s "$GITHUB_SHA")
             bash dashboard/publish.sh \
