@@ -4,16 +4,23 @@
 // screen with an optional caption (Figma 2143:1836); a failed upload keeps the photo and caption
 // for another try (2143:1891). A shared moment is a photo message of the current shift, so it
 // also shows in that shift's Care Log. A parent can remove any photo; removed photos (tombstones)
-// are not shown. All text goes in through textContent, never as HTML.
+// are not shown. A parent adds photos too, at any time (20261213000000): the same picker, preview
+// and caption, saved to the album with no shift and grouped by the day they were added
+// (js/album-groups.js). Nobody adds photos while Allow photos is off (canAddPhotos). All text
+// goes in through textContent, never as HTML.
 (function () {
   const ui = window.CareNestUI;
-  if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift) return;
+  const emptyStates = window.CareNestEmptyState;
+  if (document.body.dataset.page !== "gallery" || !ui || !window.CareNestShift || !emptyStates || !window.CareNestAlbumGroups) return;
 
-  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Timed moment" };
+  const SOURCE_LABELS = { task: "Task update", message: "Shared moment", moment: "Photo check-in", family: "From a parent" };
+  const groupsApi = window.CareNestAlbumGroups;
   const SHARE_FAILED = "Your photo couldn’t be shared. Please try again.";
-  const EMPTY_TEXT = "No photos yet. Continue capturing moments with your child!";
   const EMPTY_FILTER_TEXT = "No photos in this category yet.";
   const SHIFT_LOCKED_TEXT = "This shift has ended. Photos can't be added after a shift.";
+  const PHOTOS_OFF_TEXT = window.CareNestPhotoSettings
+    ? window.CareNestPhotoSettings.PHOTOS_OFF_TEXT
+    : "Photos are turned off for this family.";
 
   const list = document.getElementById("gallery-list");
   const filter = document.querySelector(".gallery-filter");
@@ -58,20 +65,45 @@
       familyHeading.textContent = kidsApi && kidsApi.familyBase ? `${kidsApi.familyBase(data.familyName)} Family` : data.familyName;
     }
     if (isParent) {
-      addBox.remove();
       // The parent nav has no Album tab (Figma: five tabs); saved photos are reached from here.
       const saved = document.getElementById("gallery-saved");
       if (saved) saved.hidden = false;
+      // Parents add album photos at any time, no shift needed.
+      document.getElementById("share-card-title").textContent = "Add to the album";
+      document.getElementById("share-card-copy").textContent =
+        "Add your own photos of the children. Everyone in the family, your sitters too, can see them here.";
+      document.getElementById("share-sub").textContent = "Your photo will be added to the family photo album.";
+      addBox.hidden = false;
+      initAdd();
     }
     else {
       addBox.hidden = false;
       initAdd();
+      // Allow photos off: sitters have no album. Send them Home, now or the moment a parent turns
+      // photos off while this page is open. Nothing is deleted; the album is back when it's on.
+      backend.subscribe(leaveIfNoAlbum);
+      if (leaveIfNoAlbum()) return;
     }
     filter.addEventListener("change", render);
     list.addEventListener("click", onListClick);
     backend.subscribe(render);
     render();
   });
+
+  // Sitter only: replace this page with Home (keeping ?demo=1) once the loaded settings say the
+  // album is hidden (js/photo-settings.js showAlbum). Returns true when it left.
+  function leaveIfNoAlbum() {
+    const st = backend.state;
+    if (!st.loaded || st.loadError) return false;
+    const settings = window.CareNestPhotoSettings;
+    const show = settings ? settings.showAlbum({ role: backend.role, photosAllowed: st.photosAllowed }) : st.photosAllowed !== false;
+    if (show) return false;
+    const params = new URLSearchParams(window.location.search);
+    ["child", "as"].forEach((k) => params.delete(k));
+    const query = params.toString();
+    window.location.replace(`index.html${query ? `?${query}` : ""}`);
+    return true;
+  }
 
   function setStatus(text) {
     status.textContent = text || "";
@@ -85,9 +117,10 @@
   }
 
   function altText(item) {
+    if (item.source === "family") return item.body ? `Photo from ${item.senderName}: ${item.body}` : `Photo from ${item.senderName}`;
     if (item.source === "task") return `Task update: ${item.title}`;
     if (item.source === "message") return item.body ? `Shared moment: ${item.body}` : `Shared moment from ${item.senderName}`;
-    return item.body ? `Timed moment: ${item.body}` : "Timed moment";
+    return item.body ? `Photo check-in: ${item.body}` : "Photo check-in";
   }
 
   function el(tag, className, text) {
@@ -97,8 +130,27 @@
     return node;
   }
 
-  function emptyState(text) {
+  // The empty album names the family's children (CareNestChildren.albumEmptyText).
+  function emptyText() {
+    const data = window.CareNestData || {};
+    const kidsApi = window.CareNestChildren;
+    if (kidsApi && kidsApi.albumEmptyText) return kidsApi.albumEmptyText(data.children);
+    return "No photos yet. Capture a moment with your children!";
+  }
+
+  // mascot: the empty album shows the chick (decorative) above the copy instead of the icon.
+  function emptyState(text, mascot) {
     const box = el("div", "empty-state gallery-empty");
+    if (mascot) {
+      box.classList.add("gallery-empty--mascot");
+      const chick = el("img", "empty-mascot");
+      chick.src = "assets/mascot-chick.png";
+      chick.alt = "";
+      chick.width = 64;
+      chick.height = 64;
+      chick.setAttribute("aria-hidden", "true");
+      box.appendChild(chick);
+    }
     box.appendChild(el("p", "", text));
     return box;
   }
@@ -196,23 +248,31 @@
 
     if (photoObserver) photoObserver.disconnect();
     photoObserver = null;
-    list.replaceChildren();
-    if (st.loadError) list.appendChild(emptyState(st.loadError));
-    else if (!all.length) list.appendChild(emptyState(EMPTY_TEXT));
-    else if (!items.length) list.appendChild(emptyState(EMPTY_FILTER_TEXT));
-    else {
-      // One section per shift, in order of each shift's first photo.
-      const groups = new Map();
-      items.forEach((item) => {
-        const key = item.visitId || item.shiftDate || "none";
-        if (!groups.has(key)) groups.set(key, { date: item.shiftDate, items: [] });
-        groups.get(key).items.push(item);
-      });
+    // Nothing until the first load is done; an empty state that is already showing stays put
+    // (js/empty-state.js), so the chick isn't recreated on every realtime reload.
+    const kind = emptyStates.galleryEmptyKind(st, all.length, items.length);
+    if (kind === "wait") list.replaceChildren();
+    else if (kind) {
+      const text = kind === "error" ? st.loadError : kind === "empty" ? emptyText() : EMPTY_FILTER_TEXT;
+      emptyStates.show(
+        list,
+        kind,
+        () => emptyState(text, kind === "empty"),
+        (node) => {
+          const line = node.querySelector("p");
+          if (line && line.textContent !== text) line.textContent = text;
+        }
+      );
+    } else {
+      list.replaceChildren();
+      // One section per shift, and one per day for parents' album photos (no shift), in order
+      // of each section's first photo.
+      const now = Date.now();
       let n = 0;
       let order = 0;
-      groups.forEach((group) => {
+      groupsApi.groupAlbum(items).forEach((group) => {
         const id = `gallery-shift-${++n}`;
-        const day = dayLabel(group.date);
+        const day = groupsApi.groupLabel(group, now, dayLabel);
         const section = el("section", "gallery-shift");
         section.setAttribute("aria-labelledby", id);
         const heading = el("h2", "gallery-shift-title", day);
@@ -227,7 +287,7 @@
       hydrate(list);
     }
 
-    if (!isParent) renderAdd(st);
+    renderAdd(st);
 
     // Newest photo at the bottom: scroll to it on first load and whenever a newer one shows up.
     const newest = items.length ? items[items.length - 1].id : null;
@@ -239,9 +299,18 @@
     applyPendingFocus();
   }
 
-  // ---------- sitter: add a photo message ----------
+  // ---------- add a photo: a sitter's photo message, or a parent's album photo ----------
+
+  function canAdd(st) {
+    const settings = window.CareNestPhotoSettings;
+    if (settings) return settings.canAddPhotos({ role: backend.role, photosAllowed: st.photosAllowed });
+    return st.photosAllowed !== false;
+  }
 
   function lockText(st) {
+    if (st.loaded && st.photosAllowed === false) return PHOTOS_OFF_TEXT;
+    // Parents need no shift; only Allow photos (and the first load) gates them.
+    if (backend.role === "parent") return st.loaded && !st.loadError && !canAdd(st) ? PHOTOS_OFF_TEXT : "";
     if (st.loadError || st.active) return "";
     if (st.noPlan) return "Your family hasn't set up a schedule yet.";
     if (!st.visit || st.canStart) return "Start your shift to add photos.";
@@ -252,10 +321,24 @@
 
   function renderAdd(st) {
     const reason = st.loaded ? lockText(st) : "";
+    // Allow photos off (Family info): no Add Photo at all, just the note where it would be.
+    const off = st.loaded && st.photosAllowed === false;
     locked.textContent = reason;
     locked.hidden = !reason;
+    locked.classList.toggle("photos-off-note", off);
+    fab.hidden = off;
     // aria-disabled (not disabled) keeps the button focusable, so its reason is still read out.
     fab.setAttribute("aria-disabled", String(Boolean(reason) || !st.loaded));
+    // A parent changed the setting while a photo was waiting on the share screen.
+    if (!form.hidden && !sending && pendingFile) {
+      if (off) {
+        showShareError(PHOTOS_OFF_TEXT);
+        sendBtn.disabled = true;
+      } else if (sendBtn.disabled) {
+        showShareError("");
+        sendBtn.disabled = false;
+      }
+    }
   }
 
   function initAdd() {
@@ -317,11 +400,13 @@
       changeBtn.disabled = true;
       sendBtn.textContent = "Sharing…";
       showShareError("");
-      backend
-        .postPhoto({ file: pendingFile, body: caption.value })
+      const isParent = backend.role === "parent";
+      const post = isParent ? backend.postFamilyPhoto : backend.postPhoto;
+      post
+        .call(backend, { file: pendingFile, body: caption.value })
         .then(() => {
           closeShare();
-          setStatus("Photo shared. It's in today's Care Log for the parents.");
+          setStatus(isParent ? "Photo added to the album." : "Photo shared. It's in today's Care Log for the parents.");
         })
         .catch((err) => {
           // Keep the photo and caption; the button becomes "Try again".
@@ -350,7 +435,8 @@
     const want = window.location.hash === "#share" && Boolean(pendingFile);
     form.hidden = !want;
     albumView.hidden = want;
-    document.getElementById("gallery-title").textContent = want ? "Share a moment" : "Family photo album";
+    const shareTitle = backend && backend.role === "parent" ? "Add a photo" : "Share a moment";
+    document.getElementById("gallery-title").textContent = want ? shareTitle : "Family photo album";
     if (!want && window.location.hash === "#share") {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }

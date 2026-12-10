@@ -36,12 +36,12 @@
           </div>
           <div class="form-field">
             <label class="field-label" for="child-name">Child's name <span class="field-optional">Optional</span></label>
-            <input class="text-input" id="child-name" name="child_name" type="text" maxlength="80" autocomplete="off" aria-describedby="child-name-hint" />
+            <input class="text-input" id="child-name" name="first_child_name" type="text" maxlength="80" autocomplete="off" aria-describedby="child-name-hint" />
             <p class="signin-note" id="child-name-hint">You can add more children later in Family info.</p>
           </div>
           <div class="form-field">
             <label class="field-label" for="child-age">Child's age <span class="field-optional">Optional</span></label>
-            <input class="text-input" id="child-age" name="child_age_label" type="text" maxlength="40" autocomplete="off" placeholder="Age 3" />
+            <input class="text-input" id="child-age" name="first_child_age" type="text" maxlength="40" autocomplete="off" placeholder="Age 3" />
           </div>
           <label class="check-row">
             <input type="checkbox" id="risk-ack" name="acknowledged" required />
@@ -60,6 +60,7 @@
     ></script>
     <script src="js/config.js"></script>
     <script src="js/supabase.js"></script>
+    <script src="js/page-cache.js"></script>
     <script src="js/active-family.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/onboarding.js"></script>

@@ -153,8 +153,9 @@
 
   // Applies the photo choice from the child form. change: undefined (unchanged), "remove", or a
   // File. Real families: upload under a new name, then point the row at it (removing the upload
-  // if that fails); replace and remove update the row first, then delete the old object best
-  // effort. The demo keeps a data URL in this tab's copy (js/data.js), lost on reload.
+  // if that fails); replace and remove update the row first, then delete the old object and any
+  // other stale object in the child's folder, best effort (removeStale). The demo keeps a data
+  // URL in this tab's copy (js/data.js), lost on reload.
   async function save({ client, demo, householdId, child, change }) {
     if (change === undefined) return;
     const rowUpdate = async (values) => {
@@ -169,6 +170,7 @@
       return;
     }
     const oldPath = isStoragePath(child.photoPath) ? child.photoPath : null;
+    let keepPath = null;
     if (change === "remove") {
       await rowUpdate({ photo_path: null });
     } else {
@@ -182,12 +184,70 @@
         client.storage.from(BUCKET).remove([path]).catch(() => {});
         throw err;
       }
+      keepPath = path;
     }
-    if (oldPath) await removeObjects(client, [oldPath]);
+    await removeStale(client, householdId, child.id, keepPath, oldPath);
   }
 
-  // Best effort, never throws. A leftover object no row points at is still readable by the family
-  // while its child exists, but nothing shows it; account deletion lists and deletes it
+  // Another parent's upload stays alone this long: it is in Storage, but their save has not
+  // pointed the row at it yet. The hourly server sweep (child_photo_orphans) takes it later if
+  // it was never used.
+  const IN_FLIGHT_MS = 10 * 60 * 1000;
+
+  // Pure: which objects of a child's folder listing to delete after a save. Everything but
+  // keepPath (the row's new photo, or null after remove), except objects created in the last 10
+  // minutes or with no readable created_at; the explicit oldPath always goes. Only well-formed
+  // paths of that folder.
+  function staleObjects(files, folder, keepPath, oldPath, nowMs) {
+    const out = new Set();
+    if (oldPath && oldPath !== keepPath && isStoragePath(oldPath)) out.add(oldPath);
+    for (const file of files || []) {
+      if (!file || typeof file.name !== "string") continue;
+      const path = `${folder}/${file.name}`;
+      if (path === keepPath || !isStoragePath(path)) continue;
+      const created = Date.parse(file.created_at);
+      if (!Number.isFinite(created) || nowMs - created < IN_FLIGHT_MS) continue;
+      out.add(path);
+    }
+    return [...out];
+  }
+
+  // After the row points at keepPath: list the child's folder and delete every stale object
+  // (staleObjects), so a leftover from an earlier failed delete goes too. Best effort, never
+  // throws; if listing fails, the old path is still removed. Whatever is left (a failed delete)
+  // the hourly server sweep removes, and until then only parents can read it.
+  async function removeStale(client, householdId, childId, keepPath, oldPath) {
+    const folder = `${householdId}/${childId}`;
+    // Read the clock before listing: a tab frozen during list() must not make another parent's
+    // in-flight upload look old.
+    let nowMs = Date.now();
+    let files = [];
+    try {
+      const { data } = await client.storage.from(BUCKET).list(folder, { limit: 100 });
+      files = data || [];
+    } catch (e) {
+      /* best effort: the old path is still removed */
+    }
+    nowMs = capByKeepFile(files, folder, keepPath, nowMs);
+    await removeObjects(client, staleObjects(files, folder, keepPath, oldPath, nowMs));
+  }
+
+  // Pure: the keep file was just uploaded, so its server created_at is close to server time. If
+  // the listing has it with a readable created_at, use at most that plus a minute, so a device
+  // clock running fast cannot make another parent's in-flight upload look old.
+  function capByKeepFile(files, folder, keepPath, nowMs) {
+    if (!keepPath) return nowMs;
+    for (const file of files || []) {
+      if (!file || `${folder}/${file.name}` !== keepPath) continue;
+      const created = Date.parse(file.created_at);
+      if (Number.isFinite(created)) return Math.min(nowMs, created + 60 * 1000);
+    }
+    return nowMs;
+  }
+
+  // Best effort, never throws. A leftover object no row points at is readable only by the
+  // family's parents while its child exists, nothing shows it, and the hourly server sweep
+  // deletes it (child_photo_orphans); account deletion also lists and deletes it
   // (child_photos_to_delete).
   async function removeObjects(client, paths) {
     const list = (paths || []).filter((p) => isStoragePath(p));
@@ -227,6 +287,8 @@
     hydrateAll,
     show,
     save,
+    staleObjects,
+    capByKeepFile,
     removeObjects,
     removeChildFolder,
   };

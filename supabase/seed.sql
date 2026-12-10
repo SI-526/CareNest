@@ -9,12 +9,13 @@
 --   select '00000000-0000-4000-8000-00000000c0de', id, 'parent', lower(email), 'Mary'
 --   from auth.users where email = 'you@example.test';
 
-insert into public.households (id, name, child_name, child_age_label, home_address, risk_acknowledged_at)
-values ('00000000-0000-4000-8000-00000000c0de', 'Thomas family', 'Jack Thomas', 'Age 3',
+insert into public.households (id, name, home_address, risk_acknowledged_at)
+values ('00000000-0000-4000-8000-00000000c0de', 'Thomas family',
         '213 Maple Lane, Ann Arbor, MI 48104', now());
 
--- Two children. Jack is first (position 0), so the care items below with no child id are his
--- (care_items_default_child); Kylie's name hers explicitly.
+-- Two children. Every food, preferences, and instructions item names its child
+-- (care_items_per_child_has_child): Jack's below, then Kylie's; where things are and emergency
+-- steps are family-wide (no child).
 insert into public.children (id, household_id, position, name, age_label, stage_label, pinned_note)
 values
   ('00000000-0000-4000-8000-0000000c1d01', '00000000-0000-4000-8000-00000000c0de', 0,
@@ -48,65 +49,65 @@ values
   ('00000000-0000-4000-8000-00000000c0de', 4, 'C.S. Mott Children’s Hospital', 'Hospital',
    '734-555-0100', '1540 E Hospital Dr, Ann Arbor, MI 48109', false);
 
-insert into public.care_items (household_id, category, position, title, detail, severity)
+insert into public.care_items (household_id, child_id, category, position, title, detail, severity)
 values
-  ('00000000-0000-4000-8000-00000000c0de', 'preferences', 0, 'Comfort item',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'preferences', 0, 'Comfort item',
    'Jack calms down with his blue stuffed elephant, Ellie. She usually lives on his bed.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'preferences', 1, 'Favorite activities',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'preferences', 1, 'Favorite activities',
    'Building with Duplo blocks, dinosaur books, and playing tag outside.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'preferences', 2, 'Favorite foods',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'preferences', 2, 'Favorite foods',
    'Apples, rice crackers, and pasta. Not a fan of broccoli, so offer peas instead.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'preferences', 3, 'Screen time',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'preferences', 3, 'Screen time',
    'Up to 30 minutes of PBS Kids on the living room TV. No tablets or phones.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'preferences', 4, 'When he is upset',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'preferences', 4, 'When he is upset',
    'Offer a hug and count to five together. A quiet book on the couch usually helps.', null),
 
-  ('00000000-0000-4000-8000-00000000c0de', 'where', 0, 'EpiPen',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'where', 0, 'EpiPen',
    'Bathroom cabinet, middle shelf. A second one is in the front pocket of the diaper bag.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'where', 1, 'First aid kit',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'where', 1, 'First aid kit',
    'Hall closet, top shelf, in the red zip bag.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'where', 2, 'Snacks',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'where', 2, 'Snacks',
    'Pantry, second shelf, in the bin labeled “Jack.” Everything in it is gluten-, dairy-, and nut-free.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'where', 3, 'Pull-ups and wipes',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'where', 3, 'Pull-ups and wipes',
    'Basket next to the dresser in Jack’s room.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'where', 4, 'Spare clothes and pajamas',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'where', 4, 'Spare clothes and pajamas',
    'Bottom two drawers of Jack’s dresser.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'where', 5, 'Stroller',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'where', 5, 'Stroller',
    'Garage, just left of the door into the house.', null),
 
-  ('00000000-0000-4000-8000-00000000c0de', 'instructions', 0, 'Check every label',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'instructions', 0, 'Check every label',
    'Only serve food that is gluten-, dairy-, and nut-free. When in doubt, don’t serve it.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'instructions', 1, 'Handwashing',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'instructions', 1, 'Handwashing',
    'Wash hands before every meal and snack, and after the playground.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'instructions', 2, 'Outside the house',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'instructions', 2, 'Outside the house',
    'Hold hands in parking lots and near the road. Put on sunscreen before the playground.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'instructions', 3, 'Bath time',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'instructions', 3, 'Bath time',
    'Keep the water lukewarm and never leave Jack alone in the tub, even for a moment.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'instructions', 4, 'Bedtime',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'instructions', 4, 'Bedtime',
    'Pajamas, brush teeth, then two books. Lights out by 7:30pm with Ellie and the night light on.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'instructions', 5, 'Updates for Mary',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'instructions', 5, 'Updates for Mary',
    'Send Mary a quick text after the playground and after dinner.', null),
 
-  ('00000000-0000-4000-8000-00000000c0de', 'emergency', 0, 'Stay calm',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'emergency', 0, 'Stay calm',
    'Stay calm and move Jack away from anything that could hurt him.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'emergency', 1, 'Call 911',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'emergency', 1, 'Call 911',
    'Call 911 right away if he is not breathing, will not wake up, is badly hurt, or is having a severe allergic reaction.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'emergency', 2, 'Severe allergic reaction',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'emergency', 2, 'Severe allergic reaction',
    'Severe allergic reaction (swelling, trouble breathing, hives): use the EpiPen from the bathroom cabinet on the outside of his thigh, then call 911.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'emergency', 3, 'Possible poisoning',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'emergency', 3, 'Possible poisoning',
    'Possible poisoning: call Poison Control at 1-800-222-1222.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'emergency', 4, 'Needs a doctor',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'emergency', 4, 'Needs a doctor',
    'If he needs a doctor but it is not life-threatening, drive him to the hospital below. Bring the diaper bag and his EpiPen.', null),
-  ('00000000-0000-4000-8000-00000000c0de', 'emergency', 5, 'Call Mary',
+  ('00000000-0000-4000-8000-00000000c0de', null, 'emergency', 5, 'Call Mary',
    'Call Mary as soon as Jack is safe. If you cannot reach her, call the other contacts below in order.', null),
 
-  ('00000000-0000-4000-8000-00000000c0de', 'food', 0, 'Gluten-free',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'food', 0, 'Gluten-free',
    'Avoid wheat, barley, and rye. Use separate utensils; check food labels.', 'Severe'),
-  ('00000000-0000-4000-8000-00000000c0de', 'food', 1, 'Dairy-free',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'food', 1, 'Dairy-free',
    'Avoid milk, cheese, and butter. Serve dairy-free alternatives.', 'Mild'),
-  ('00000000-0000-4000-8000-00000000c0de', 'food', 2, 'Nut-free',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'food', 2, 'Nut-free',
    'Avoid nuts and nut traces. Follow the child’s allergy care plan.', 'Severe'),
-  ('00000000-0000-4000-8000-00000000c0de', 'food', 3, 'Care note',
+  ('00000000-0000-4000-8000-00000000c0de', '00000000-0000-4000-8000-0000000c1d01', 'food', 3, 'Care note',
    'Epinephrine auto-injector (EpiPen) available in bathroom cabinet for use in the event of a severe allergic reaction.', null);
 
 insert into public.care_items (household_id, child_id, category, position, title, detail, severity)

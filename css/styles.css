@@ -1937,32 +1937,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   line-height: var(--leading-tight);
 }
 
-.moment-timer {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
-.moment-banner.is-late .moment-timer {
-  color: var(--danger);
-}
-
-.moment-progress {
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(0, 61, 102, 0.12);
-  overflow: hidden;
-}
-
-.moment-progress span {
-  display: block;
-  height: 100%;
-  width: 100%;
-  background: var(--blue);
-  transition: width 1s linear;
-}
-
 @keyframes moment-in {
   from {
     opacity: 0;
@@ -1977,10 +1951,6 @@ body[data-page="parent"] #todo-panel[hidden] {
 @media (prefers-reduced-motion: reduce) {
   .moment-banner.is-arriving {
     animation: none;
-  }
-
-  .moment-progress span {
-    transition: none;
   }
 }
 
@@ -2048,15 +2018,6 @@ body[data-page="parent"] #todo-panel[hidden] {
   line-height: var(--leading-normal);
   color: var(--grey);
   overflow-wrap: anywhere;
-}
-
-.late-badge {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--danger-soft);
-  color: var(--danger);
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 
@@ -6318,6 +6279,22 @@ body.parent-album .parent-header .parent-title {
   display: none;
 }
 
+/* An empty album (no photos at all): the chick mascot centered above the copy. The filtered
+   "No photos in this category yet." line stays left-aligned. */
+.gallery-empty--mascot {
+  text-align: center;
+}
+
+/* The chick mascot on a full-size empty state (photo album, Care Log, Children), decorative like
+   .home-mascot. Never on a one-line empty row inside a card. */
+.empty-mascot {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 10px;
+  object-fit: contain;
+}
+
 /* "+ Add a photo" (Figma "Add a photo"): a Teal bar above the phone nav. */
 .gallery-fab {
   left: 50%;
@@ -6723,6 +6700,55 @@ body.parent-album .parent-header .parent-title {
 .account-switch .signin-note {
   font-size: 12px;
   line-height: 18px;
+}
+
+/* Family info's Photos card (js/manage.js): two switch rows sharing one divider. */
+.photo-settings .account-switch + .account-switch {
+  border-top: 0;
+}
+
+.photo-settings .account-switch:last-of-type {
+  border-bottom: 0;
+}
+
+.photo-settings .profile-save-status:empty {
+  display: none;
+}
+
+/* Disabled switches (Photo check-in while Allow photos is off, say). The whole row is muted the
+   same way, like a disabled button (.primary-btn:disabled): the switch keeps its off look (grey
+   track, white knob) at reduced opacity, so it never reads as on, and the title drops from Navy
+   to Cool Gray to match the help text. Text is never faded: Cool Gray on the white card is
+   5.7:1, so "Turn on Allow photos to use this." stays readable (WCAG 1.4.3 AA). Photo check-in
+   is also set to off when it is disabled (js/manage.js), so its knob slides left with the normal
+   transition; no transition is turned off here, so keep it that way.
+   A switch whose own change is saving is disabled too, but marked aria-busy and keeps its look
+   (js/photo-settings.js photoSwitches), so nothing flashes while it saves. */
+.switch-row input[role="switch"]:disabled:not([aria-busy="true"]),
+.account-switch input[role="switch"]:disabled:not([aria-busy="true"]) {
+  background: #c8c8cf;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.switch-row input[role="switch"]:disabled:not([aria-busy="true"])::after,
+.account-switch input[role="switch"]:disabled:not([aria-busy="true"])::after {
+  box-shadow: none;
+}
+
+.switch-row:has(input[role="switch"]:disabled:not([aria-busy="true"])),
+.account-switch:has(input[role="switch"]:disabled:not([aria-busy="true"])) {
+  cursor: not-allowed;
+}
+
+.account-switch:has(input[role="switch"]:disabled:not([aria-busy="true"])) .account-switch-title {
+  color: var(--grey);
+}
+
+.switch-row input[role="switch"][aria-busy="true"],
+.account-switch input[role="switch"][aria-busy="true"],
+.account-switch:has(input[role="switch"][aria-busy="true"]) {
+  cursor: progress;
 }
 
 /* People, Family info and Personal details: Top Nav, then white r16 cards on Cloud. */
@@ -7518,6 +7544,12 @@ body.parent-album .parent-header .parent-title {
   text-decoration: none;
 }
 
+/* .photo-source-btn sets display, which beats [hidden]. Sitters don't get the album link while
+   a parent has Allow photos off (js/care-log-page.js, showAlbum). */
+.care-hub-album[hidden] {
+  display: none;
+}
+
 .care-hub-note {
   padding: 0 4px;
 }
@@ -8223,15 +8255,31 @@ select.entry-input {
   font-size: var(--text-sub1);
 }
 
-/* ------------------------------------------------------------------ Timed moments (optional)
-   The sitter's timed "Share a moment" prompt uses the album's share card and share screens
-   (Figma 2065:978, 2143:1836, 2143:1891), with a countdown, an Optional tag, and Dismiss. */
+/* ------------------------------------------------------------------ Photo check-in (optional)
+   The sitter's photo check-in card uses the album's share card and share screens (Figma 2065:978,
+   2143:1836, 2143:1891), with the family's invitation, an Optional tag, and Not now. No countdown. */
 .moment-banner.share-card {
   gap: 12px;
 }
 
-.moment-banner .moment-timer {
+.moment-banner .moment-note {
+  font-size: var(--text-sm);
+}
+
+/* "Photos are turned off for this family." where a photo button would be (Allow photos off). */
+.photos-off-note {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--blue);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.photos-off-note[hidden],
+.share-card .primary-btn[hidden] {
+  display: none;
 }
 
 .share-dismiss {
@@ -9980,4 +10028,47 @@ body.parent-album #photos-fold > summary {
     max-width: 720px;
     margin: 0 auto;
   }
+}
+
+/* Disabled buttons (#34): a disabled Secondary or Delete button used to look the same as an
+   enabled one (Log out and the family switch while the account is being deleted, say). They now
+   turn Cloud with a grey outline and Cool Gray text (5.3:1 on Cloud, still readable), and hover
+   or focus no longer fills them. Last in the file, with the Profile panel's own selectors, so it
+   wins over each enabled and hover style. The Family info arrows keep their own faded look. */
+.photo-source-btn:disabled:not(.manage-icon-btn),
+.photo-source-btn:disabled:not(.manage-icon-btn):hover,
+.photo-source-btn:disabled:not(.manage-icon-btn):focus-visible,
+.danger-btn:disabled,
+.danger-btn:disabled:hover,
+.danger-btn:disabled:focus-visible,
+.profile-page .account-panel .photo-source-btn:disabled,
+.profile-page .account-panel .photo-source-btn:disabled:hover,
+.profile-page .account-panel .photo-source-btn:disabled:focus-visible,
+.profile-page .account-panel .danger-btn:disabled,
+.profile-page .account-panel .danger-btn:disabled:hover,
+.profile-page .account-panel .danger-btn:disabled:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--grey);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* People and invites' Remove is a text-only Delete button (no fill, no outline), with
+   a more specific rule than the one above: disabled, it keeps that form in Cool Gray. */
+.people-main .danger-btn.people-action:disabled,
+.people-main .danger-btn.people-action:disabled:hover,
+.people-main .danger-btn.people-action:disabled:focus-visible {
+  border: 0;
+  background: transparent;
+  color: var(--grey);
+  cursor: not-allowed;
+}
+
+/* Links held while the account is being deleted (js/auth.js holdLinks): faded, and a tap does
+   nothing until the deletion ends or fails. */
+a[data-held] {
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.6;
 }

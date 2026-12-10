@@ -45,8 +45,8 @@
     event.preventDefault();
     showError("");
     const name = form.household_name.value.trim();
-    const childName = form.child_name.value.trim();
-    const childAge = form.child_age_label.value.trim();
+    const childName = form.first_child_name.value.trim();
+    const childAge = form.first_child_age.value.trim();
     if (!name) {
       showError("Please give your family space a name.");
       form.household_name.focus();

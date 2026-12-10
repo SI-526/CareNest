@@ -107,7 +107,7 @@
     return data.schedule.map((item) => `<li class="secondary-row"><span class="secondary-time">${esc(displayTime(item.time) || "Any time")}</span><span><strong>${esc(item.title)}</strong><small>${esc(item.detail || item.location || "Details available in the session")}</small></span>${editable ? `<button class="photo-source-btn secondary-row-action" type="button" data-edit="task" data-id="${esc(item.id)}">Edit</button>` : ""}</li>`).join("");
   }
 
-  const { dateKey, parseDate, addDays, clockMinutes, endsNextDay, sessionLength, formatLength, sessionsOverlap, continuingSessions, isLongSession } = window.CareNestDates;
+  const { dateKey, parseDate, addDays, clockMinutes, endsNextDay, sessionLength, formatLength, sessionsOverlap, continuingSessions, isLongSession, newSessionTimes } = window.CareNestDates;
   // A saved session ({ date, start_time, end_time }) in the shape CareNestDates reads.
   const sessionTimes = (item) => ({ date: item.date, start: item.start_time, end: item.end_time });
   // Activities in session order: an overnight session's 12:30am (up to its end) comes after its
@@ -622,6 +622,7 @@
     }
     // Parent schedule page: one notice per open request.
     function noticeHtml(request) {
+      // The sitter's profile name, else their name in the family (js/family-data.js).
       const name = request.requesterName || "Your sitter";
       const canAdd = request.date >= today; // booking starts today
       return `<div class="auth-status schedule-request-notice"><p>${esc(name)} asked for a schedule for ${esc(displayDate(request.date))}.</p><div class="schedule-request-actions">${canAdd ? `<button type="button" class="primary-btn" data-request-add="${esc(request.date)}">Add schedule</button>` : ""}<button type="button" class="photo-source-btn" data-request-dismiss="${esc(request.id)}">Dismiss</button></div></div>`;
@@ -676,8 +677,12 @@
       // Booking starts today, but a session already under way from yesterday (an overnight one at
       // 12:30 AM) keeps its own date, or the browser would refuse to save it.
       const minDate = existing && existing.date < today ? existing.date : today;
-      const startValue = inputTime(existing && existing.start_time, "15:00");
-      const endValue = inputTime(existing && existing.end_time, "19:00");
+      // A new session starts with the hours of the family's most recent one (latest date, then
+      // latest start), else 3:00 to 7:00 PM, which is also used when those hours would clash with
+      // a session already on the day it opens for. An overnight session's hours carry over as they are.
+      const usual = existing ? null : newSessionTimes(appointments, sessionTimes, { date: date || selected });
+      const startValue = existing ? inputTime(existing.start_time, "15:00") : usual.start;
+      const endValue = existing ? inputTime(existing.end_time, "19:00") : usual.end;
       const childChip = (child, attr, pressed) => `<button type="button" class="schedule-choice${pressed ? " selected" : ""}" ${attr}="${esc(child.id)}" aria-pressed="${pressed}"><span class="schedule-avatar"${window.CareNestChildPhoto.attr(child)} aria-hidden="true">${esc(initials(child.name))}</span>${esc(firstName(child))}</button>`;
       const childrenGroup = kids.length
         ? `<div class="schedule-child-choices" role="group" aria-label="Children for this session">${kids.map((child) => childChip(child, "data-session-child", sessionIds.includes(child.id))).join("")}</div>`

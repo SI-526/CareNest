@@ -534,10 +534,7 @@
     const id = scope.id;
     let createdId = null;
     if (table === "households" && action === "update") {
-      // An old-style save of the first child's name or age, as the database's sync trigger does.
-      const first = data.children[0];
-      if (first && "child_name" in values) first.name = values.child_name || "";
-      if (first && "child_age_label" in values) first.age = values.child_age_label || "";
+      // Children are their own rows (table "children" below); a household save is the address.
       if ("home_address" in values) data.homeAddress = values.home_address || "";
     } else if (table === "children") {
       const fields = {};

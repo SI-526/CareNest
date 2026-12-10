@@ -1,16 +1,21 @@
 // Shared sign-in state, the auth guard, role routing, the account panel, and the data notice.
 //
 // Every app page loads, in order: the pinned supabase-js UMD build, js/config.js,
-// js/supabase.js, then this file, then its own scripts. Pages start hidden (class
+// js/supabase.js, js/page-cache.js, js/active-family.js, then this file, then its own scripts. Pages start hidden (class
 // "auth-pending" on <html>); this file checks the session and the family space, redirects when
 // the page is wrong for this person, fills in names, and only then reveals the page and resolves
-// CareNestAuth.ready, which the page scripts wait on before rendering.
+// CareNestAuth.ready, which the page scripts wait on before rendering. A later page in the same
+// tab decides from the stored session and the cached roster (js/page-cache.js) without waiting
+// on the network, and confirms with the auth server in the background (confirmInBackground).
 //
 // The guard is a convenience, not the security boundary: Row Level Security in the database
 // decides what each signed-in person can read and change.
 (function () {
   const client = window.CareNestSupabase;
   const families = window.CareNestFamilies; // js/active-family.js, loaded before this file
+  // js/page-cache.js, loaded before js/active-family.js. Optional: without it every page loads
+  // the way it did before the cache existed.
+  const pageCache = window.CareNestPageCache || null;
   const page = document.body.dataset.page;
 
   // Which roles may open which app page. Pages not listed here are not guarded.
@@ -43,6 +48,9 @@
     // Before photos_remaining: friendlyError matches the first key the message contains.
     child_photos_remaining: "A child photo was added while your account was being deleted. Please try again.",
     photos_remaining: "A photo was added while your account was being deleted. Please try again.",
+    // A child photo upload into a family space whose sole parent is deleting their account
+    // (20261208000000_carenest_deletion_upload_freeze.sql; shift photos map it in js/shift-data.js).
+    household_being_deleted: "A parent is deleting this family space, so photos can't be added.",
     invalid_email: "Please enter a valid email address.",
     invite_not_found: "We couldn't find this invite. Check that you opened the whole link.",
     invite_revoked: "This invite was cancelled. Ask the family to send you a new link.",
@@ -83,6 +91,9 @@
   // Set while this tab signs out or deletes the account itself, so the auth listener below
   // leaves the redirect to that flow.
   let endingSession = false;
+  // Set when the background sign-in check gives up on this page (sign-in, reload or error screen)
+  // and clears the cache, so a late roster load cannot write the cache back afterwards.
+  let checkAbandoned = false;
 
   function userStoreKey(userId) {
     return `${USER_STORE_PREFIX}${userId}`;
@@ -191,7 +202,9 @@
 
   // Loads who is signed in and the family space they are looking at. Returns null when signed
   // out. getUser() asks the auth server (so a deleted or revoked account counts as signed out);
-  // the roster query runs alongside it so the check costs one round trip, not two.
+  // the roster query runs alongside it so the check costs one round trip, not two. The roster is
+  // kept for this tab (js/page-cache.js) so the next page can route and fill in names without
+  // waiting; guard() then runs this same check in the background.
   //
   // An account can be in several families (a parent in at most one, a sitter in any number), so
   // the roster holds every member of every one of them. js/active-family.js picks the active
@@ -211,7 +224,7 @@
       // RLS returns the rosters of every family space the caller belongs to.
       client
         .from("household_members")
-        .select("household_id, user_id, role, email, display_name, households(id, name, child_name, child_age_label)")
+        .select("household_id, user_id, role, email, display_name, households(id, name)")
         .order("created_at", { ascending: true }),
     ]);
 
@@ -227,8 +240,18 @@
     if (rosterResult.error) throw rosterResult.error;
 
     const user = userResult.data.user;
+    const rows = rosterResult.data || [];
+    // Not after this tab signed out or the background check gave up: forget() already ran.
+    if (pageCache && !endingSession && !checkAbandoned) {
+      pageCache.saveRoster(pageCache.tabStorage(), user.id, rows);
+    }
+    return contextFrom(user, rows);
+  }
+
+  // The context for one person from their roster rows, fresh or cached.
+  function contextFrom(user, rows) {
     const { memberships, membership, members } = families.splitRoster(
-      rosterResult.data || [],
+      rows,
       user.id,
       families.remembered(user.id)
     );
@@ -271,13 +294,11 @@
     return ctx.role ? HOME[ctx.role] : "onboarding.html";
   }
 
-  // Replaces the sample names in js/data.js with real ones where that is trivial. Schedule,
-  // care info, contacts, and photos stay sample data until T2c/T3 move them to Supabase.
+  // Replaces the sample people's names in js/data.js with real ones. The children (and
+  // data.child) come from the children table, through js/family-data.js.
   function fillNames(ctx) {
     const data = window.CareNestData;
     if (!data || !ctx.household) return;
-    if (ctx.household.child_name) data.child.name = ctx.household.child_name;
-    if (ctx.household.child_age_label) data.child.age = ctx.household.child_age_label;
     const sitter =
       ctx.role === "caretaker" ? ctx.membership : ctx.members.find((m) => m.role === "caretaker");
     if (sitter) data.babysitter.name = firstName(sitter);
@@ -330,12 +351,18 @@
       }
       return ctx;
     }
-    let ctx;
-    try {
-      ctx = await loadContext();
-    } catch (e) {
-      showFatal("We couldn't reach CareNest. Check your connection and try again.");
-      return new Promise(() => {});
+    // A later page in this tab: decide from the session supabase-js keeps on this device (no
+    // network) and the roster the last page read, draw at once, and confirm in the background.
+    let ctx = await cachedContext();
+    if (ctx) {
+      confirmInBackground(ctx);
+    } else {
+      try {
+        ctx = await loadContext();
+      } catch (e) {
+        showFatal("We couldn't reach CareNest. Check your connection and try again.");
+        return new Promise(() => {});
+      }
     }
     if (!ctx) return go("signin.html");
     if (!ctx.role) {
@@ -364,6 +391,83 @@
     return ctx;
   }
 
+  // The context from this device's session and this tab's cached roster, or null when either is
+  // missing (the first page in a tab, or signed out: loadContext() then decides as before).
+  // getSession() reads the stored session and only reaches the network to refresh an expired
+  // access token; it is not proof the account still exists, which is why confirmInBackground()
+  // follows.
+  async function cachedContext() {
+    if (!client || !pageCache) return null;
+    try {
+      const { data } = await client.auth.getSession();
+      const user = data && data.session ? data.session.user : null;
+      if (!user) return null;
+      const rows = pageCache.readRoster(pageCache.tabStorage(), user.id);
+      if (!rows) return null;
+      const ctx = contextFrom(user, rows);
+      ctx.fromCache = true;
+      return ctx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // The check loadContext() makes before every page, run after a cached page is already showing.
+  // A revoked or deleted account goes to sign-in, with this tab's cache cleared. A changed role,
+  // active family, or a removal from the family clears the cache and reloads, and the reload
+  // routes from the fresh roster the way the first page in a tab does. A server that cannot be
+  // reached (network error, 5xx, 429, a roster error, or no answer within
+  // CareNestPageCache.CONFIRM_TIMEOUT_MS) gets one retry after CONFIRM_RETRY_DELAY_MS; after that the cache is cleared and the
+  // page shows "We couldn't reach CareNest", as the first page in a tab does. Cached family data
+  // never stays up for someone the server has not confirmed. The decisions are pure functions in
+  // js/page-cache.js (classifyConfirmation, confirmAction), unit-tested.
+  async function confirmInBackground(cached) {
+    let fresh = null;
+    for (let attempt = 1; ; attempt += 1) {
+      let result;
+      try {
+        result = { context: await pageCache.withTimeout(loadContext(), pageCache.CONFIRM_TIMEOUT_MS) };
+      } catch (e) {
+        console.warn(`CareNest: background sign-in check failed (attempt ${attempt})`, e);
+        result = { failed: true };
+      }
+      if (endingSession) return; // this tab's own sign-out/delete redirects itself
+      const action = pageCache.confirmAction(pageCache.classifyConfirmation(cached, result), attempt);
+      if (action === "retry") {
+        await new Promise((resolve) => setTimeout(resolve, pageCache.CONFIRM_RETRY_DELAY_MS));
+        if (endingSession) return;
+        continue;
+      }
+      if (action === "signin") {
+        storeKey = null; // js/store.js now refuses writes
+        checkAbandoned = true;
+        pageCache.forget();
+        window.location.replace("signin.html");
+        return;
+      }
+      if (action === "reload") {
+        checkAbandoned = true;
+        pageCache.forget();
+        window.location.reload();
+        return;
+      }
+      if (action === "fatal") {
+        storeKey = null;
+        checkAbandoned = true;
+        pageCache.forget();
+        showFatal("We couldn't reach CareNest. Check your connection and try again.");
+        return;
+      }
+      fresh = result.context; // "keep"
+      break;
+    }
+    // Same person, role and family: keep the cached context's roster in step (names, members).
+    cached.user = fresh.user;
+    cached.members = fresh.members;
+    cached.memberships = fresh.memberships;
+    cached.membership = fresh.membership;
+  }
+
   // storeKey is fixed for the life of the page, so follow sign-in changes (including those from
   // other tabs, which supabase-js relays) and stop writing the moment this account is no longer
   // the one signed in. INITIAL_SESSION and TOKEN_REFRESHED for the same user change nothing.
@@ -372,6 +476,8 @@
       const userId = session && session.user ? session.user.id : null;
       if (event !== "SIGNED_OUT" && userId === loadedUserId) return;
       storeKey = null; // js/store.js now refuses writes
+      // Signed out (here or in another tab) or another account: this tab's cache is not theirs.
+      if (pageCache) pageCache.forget();
       if (endingSession) return; // this tab's own sign-out/delete redirects itself
       // Navigate outside the auth callback so supabase-js finishes its own bookkeeping first.
       setTimeout(() => {
@@ -608,6 +714,35 @@
     return go("signin.html");
   }
 
+  // While the account is being deleted, the page's links wait too (the Profile list's Manage
+  // household and Profile management rows, the nav, Privacy and Terms): leaving mid-way stops the
+  // deletion part done. Each link gets aria-disabled and leaves the tab order, CSS stops pointer
+  // clicks (a[data-held]), and a capturing listener stops any click or Enter that still gets
+  // through. Returns the function that puts every link back as it was.
+  function holdLinks() {
+    const links = Array.from(document.querySelectorAll("a[href]")).filter((link) => !link.hasAttribute("data-held"));
+    const saved = links.map((link) => [link, link.getAttribute("aria-disabled"), link.getAttribute("tabindex")]);
+    links.forEach((link) => {
+      link.setAttribute("data-held", "");
+      link.setAttribute("aria-disabled", "true");
+      link.setAttribute("tabindex", "-1");
+    });
+    const block = (event) => {
+      const link = event.target && event.target.closest ? event.target.closest("a[data-held]") : null;
+      if (link) event.preventDefault();
+    };
+    document.addEventListener("click", block, true);
+    const restore = (link, name, value) => (value === null ? link.removeAttribute(name) : link.setAttribute(name, value));
+    return () => {
+      document.removeEventListener("click", block, true);
+      saved.forEach(([link, ariaDisabled, tabindex]) => {
+        link.removeAttribute("data-held");
+        restore(link, "aria-disabled", ariaDisabled);
+        restore(link, "tabindex", tabindex);
+      });
+    };
+  }
+
   async function deleteAccount(ctx, panel) {
     const memberships = ctx.memberships || [];
     const consequence = families.deleteConsequence(memberships);
@@ -621,9 +756,19 @@
     const errorEl = panel && panel.querySelector("[data-account-error]");
     const button = panel && panel.querySelector("[data-delete-account]");
     const label = button ? button.textContent : "";
-    // Sign out and family switching wait too, so they can't race the deletion.
-    const others = panel ? panel.querySelectorAll("[data-sign-out], [data-switch-family]") : [];
+    // Sign out and family switching wait too, so they can't race the deletion: the panel's
+    // buttons and the family bar at the top of the page (mountFamilyBar), whose change would
+    // leave the page after the photos are removed but before the account is. Only controls that
+    // were enabled are re-enabled afterwards.
+    const others = Array.from(document.querySelectorAll("[data-sign-out], [data-switch-family], #family-bar-select")).filter((control) => !control.disabled);
     others.forEach((control) => (control.disabled = true));
+    const releaseLinks = holdLinks();
+    // Back, a reload, or a typed address would stop the deletion part done: the browser asks first.
+    const stay = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", stay);
     if (button) {
       button.disabled = true;
       button.textContent = "Deleting…";
@@ -639,8 +784,22 @@
       // kept, and a retry repeats both steps. For a caretaker, or a parent with a co-parent, the
       // list is empty. It runs whichever family is showing: a parent viewing a family where they
       // sit still owns their own family's photos.
-      let error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
-      if (!error) ({ error } = await client.rpc("delete_my_account"));
+      // The first remove_all_photos() also freezes uploads into those family spaces (issue #26),
+      // so only an upload that was already on its way can land after it. delete_my_account()
+      // then refuses with photos_remaining or child_photos_remaining (issue #34), and the steps
+      // repeat by themselves for up to about 20 seconds (deleteRetryPause) before the parent is
+      // asked to try again. Any other error stops at once, and a success is never repeated.
+      let error = null;
+      const startedAt = Date.now();
+      for (let attempt = 1; ; attempt += 1) {
+        error = families.isParentAnywhere(memberships) ? (await removeAllPhotos()) || (await removeChildPhotos()) : null;
+        if (!error) ({ error } = await client.rpc("delete_my_account"));
+        if (!error || !photosLeft(error)) break;
+        const pause = deleteRetryPause(attempt, Date.now() - startedAt);
+        if (pause === null) break;
+        if (button) button.textContent = "Still deleting…";
+        await new Promise((resolve) => setTimeout(resolve, pause));
+      }
       if (error) {
         if (errorEl) {
           errorEl.textContent = typeof error === "string" ? error : friendlyError(error);
@@ -650,6 +809,7 @@
       }
       deleted = true;
       storeKey = null;
+      if (pageCache) pageCache.forget();
       // This browser's own copies (every carenest:* key: photos, messages, demo data) go too.
       try {
         Object.keys(localStorage)
@@ -660,6 +820,7 @@
       }
       // The account no longer exists, so only the local session needs clearing.
       await client.auth.signOut({ scope: "local" }).catch(() => {});
+      window.removeEventListener("beforeunload", stay);
       window.location.replace("signin.html?deleted=1");
     } catch (e) {
       // A thrown network error (not an { error } result): the account is kept, say so.
@@ -670,13 +831,35 @@
     } finally {
       if (!deleted) {
         endingSession = false;
+        window.removeEventListener("beforeunload", stay);
         others.forEach((control) => (control.disabled = false));
+        releaseLinks();
         if (button) {
           button.disabled = false;
           button.textContent = label;
+          // Back on the button that failed, so a keyboard or screen reader user can retry.
+          button.focus();
         }
       }
     }
+  }
+
+  // Account deletion repeats its photo steps while delete_my_account() reports a photo left in
+  // Storage: an upload that was already on its way when the freeze started. How long such an
+  // upload can take depends on the connection and on whether the gateway buffers the body, so the
+  // retries run on time, not on a count: pauses of 1, 2, then 3 seconds, while the next attempt
+  // still starts within DELETE_RETRY_WINDOW_MS. DELETE_MAX_ATTEMPTS is only a backstop.
+  const DELETE_RETRY_WINDOW_MS = 20000;
+  const DELETE_MAX_ATTEMPTS = 10;
+  // The pause before attempt `attempt + 1`, or null when it is time to stop and show the error.
+  function deleteRetryPause(attempt, elapsedMs) {
+    if (attempt >= DELETE_MAX_ATTEMPTS) return null;
+    const pause = Math.min(3000, 1000 * attempt);
+    return elapsedMs + pause > DELETE_RETRY_WINDOW_MS ? null : pause;
+  }
+  function photosLeft(error) {
+    // Matches child_photos_remaining too.
+    return typeof error === "object" && /photos_remaining/.test(String(error.message || ""));
   }
 
   // Deletes every photo file of the family space before the account goes. Each
@@ -684,8 +867,9 @@
   // still in the family's folder, so rounds repeat until it returns none. remove() returns the
   // objects it actually deleted, so a file it skipped comes back in the next round: a path seen
   // twice is a file that can't be deleted, and stops here. Only new paths (someone still sending
-  // photos) get more rounds. ponytail: 5 rounds converge unless someone keeps sending photos.
-  // Resolves null when done, else an { error } object or the message to show.
+  // photos) get more rounds. The first call freezes new uploads into those family spaces for 10
+  // minutes (each call renews it), so the rounds converge in two or three; the 5-round cap stays
+  // as a backstop. Resolves null when done, else an { error } object or the message to show.
   async function removeAllPhotos() {
     let requested = new Set();
     for (let round = 0; ; round += 1) {
